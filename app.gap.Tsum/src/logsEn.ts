@@ -67,6 +67,8 @@ var LogsEn = {
   [Log.Skill.AliceCheshireFire]: '[Alice & Cheshire] Skill fired',
   [Log.Skill.AliceCheshireHeld]: "[Alice & Cheshire] Alice held for Cheshire's skill",
   [Log.Skill.AliceCheshireFace]: '[Alice & Cheshire] Cheshire face tapped',
+  [Log.Skill.AliceCheshireWindow]: "[Alice & Cheshire] Cheshire's skill window changed",
+  [Log.Skill.AliceCheshireNoWindow]: "[Alice & Cheshire] Cheshire fired but her skill window was not seen",
   [Log.Skill.NbcDice]: '[NBC Set] Dice read',
   [Log.Skill.NbcDiceUnread]: '[NBC Set] Dice not read',
   [Log.Play.GameStart]: 'Game Start',

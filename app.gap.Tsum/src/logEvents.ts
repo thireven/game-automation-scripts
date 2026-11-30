@@ -257,8 +257,12 @@ namespace Log {
     AliceCheshireFire     = 'skill.aliceCheshire.fire',
     /** Alice & Cheshire: Alice is full and held for Cheshire's window. */
     AliceCheshireHeld     = 'skill.aliceCheshire.held',
-    /** Alice & Cheshire: a Cheshire face was tapped (`from`: late, or the half about to fire). */
+    /** Alice & Cheshire: a Cheshire face was tapped (`from`: scan, or the half about to fire). */
     AliceCheshireFace     = 'skill.aliceCheshire.face',
+    /** Alice & Cheshire: Cheshire's window (the violet HUD corner) opened or closed. */
+    AliceCheshireWindow   = 'skill.aliceCheshire.window',
+    /** Alice & Cheshire: Cheshire fired but her window was never read open. */
+    AliceCheshireNoWindow = 'skill.aliceCheshire.noWindow',
     FeverHoldOff          = 'skill.feverHoldOff',
     FormalBeastModeEnd    = 'skill.formalBeast.modeEnd',
     FormalBeastModeStart  = 'skill.formalBeast.modeStart',

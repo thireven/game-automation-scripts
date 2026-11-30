@@ -2,68 +2,69 @@
 //
 // One button split on the diagonal: Cheshire bottom-right (gameSkill1), Alice
 // top-left (gameSkill2).
-//   - Cheshire: the Cheshire tsums vanish for a while (8-14 s by level).
+//   - Cheshire: the Cheshire tsums vanish for a while.
 //   - Alice: the Alices on the board grow big. Used *during* Cheshire's skill
 //     she alternates a centre clear that drops big Alices with a vertical-line
 //     clear that drops small ones (cleared along with any chain).
 //   - While Cheshire's skill lasts, chains make a Cheshire face (a violet disc
-//     with a grin) that a tap clears like a Bomb, and its clear stacks up.
+//     with a grin) that a tap clears like a Bomb.
 //
 // So, on top of Pair Tsum (`pickHalves`):
-//   - Cheshire fires whenever full. Her gauge refills in ~7.5 s in fever, and
-//     a refire inside the window kept it going in the 2026-11-30 recording.
-//   - Alice is held until Cheshire's window is open (Cheshire's cut-in over,
-//     `aliceMinLeftMs` left), then fires inside it. Both full: Cheshire first,
-//     Alice on the play loop's next `useSkill`. A hold past `aliceHoldMaxMs`
-//     fires her alone, so a misread Cheshire gauge cannot hold her all round.
-//   - The face is left to stack: the Bubble Strategy may not pop it
-//     (`watchBubbles`). It is tapped late in the window (`watchScan`) and right
-//     before any activation (`beforeActivate`): the recording lost every face
-//     to the next activation's cut-in.
+//   - Cheshire fires whenever full.
+//   - Alice is held until Cheshire's window is open, then fires inside it.
+//     Both full: Cheshire first, Alice on the play loop's next `useSkill`. A
+//     hold past `aliceHoldMaxMs` fires her alone, so a missed window read
+//     cannot hold her all round.
+//   - Each scan inside the window taps every face it sees (`watchScan`), and
+//     one more look goes before each activation (`beforeActivate`): an
+//     activation's cut-in took the face with it in the recording.
 //
-// The window is a clock off the Cheshire tap, since nothing on screen marks it.
-// The game's clock stops for cut-ins, so each Alice cut-in inside it moves
-// its end on; faces are still tapped for `faceTrailMs` past that end.
+// The window is read off the screen, not timed: while it is open the HUD's
+// top-left chrome turns violet (cyan normally, dark teal in fever). It lasted
+// 28-32 s in the 2026-11-30 JP recording, far past the 8-14 s the skill text
+// gives, because every Alice cut-in inside it stops its clock.
 
 // ---- Tuning data ----------------------------------------------------------
 
 var AliceCheshireConfig = {
-  /**
-   * Cheshire's window by skill level, seconds. Only SL1 (8) and SL6 (14) are
-   * known (the JP skill text); the steps between are a guess, kept low so the
-   * late tap comes early rather than after the window.
-   */
-  cheshireSec: [8, 9, 10, 11, 12, 14],
-  /** Cheshire's cut-in, tap to board back (~1 s in the recording). */
+  /** Cheshire's cut-in, tap to window open (1.1-1.3 s in the recording). */
   cheshireCutInMs: 1200,
-  /** Alice's cut-in, added to the window when she fires inside it. */
-  aliceCutInMs: 1500,
-  /** Alice fires inside the window only with at least this much of it left. */
-  aliceMinLeftMs: 1500,
-  /** Alice held full this long with no window fires her alone. */
+  /**
+   * Alice held full this long with no window fires her alone. Her gauge
+   * refills in ~5-6 s, so this decides how often she fires outside windows:
+   * A/B it on coins before promoting.
+   */
   aliceHoldMaxMs: 20000,
-  /** The late tap starts this long before the window's end... */
-  faceLeadMs: 1500,
-  /** ...and goes on this long past it, for a window longer than the clock. */
-  faceTrailMs: 2500,
-  /** Least gap between late taps: an exploding face stays violet a moment. */
+  /** A face tapped at about this spot this recently is its own blast still showing. */
   faceRetapMs: 700,
+  faceSameSpot: 12,
   /** After a pre-activation face tap, so its clear starts before the cut-in. */
   faceSettleMs: 200,
 };
 
+// The HUD's top-left chrome, in the 1080x1920 layout (540-space x 8-30,
+// y 62-72). Read (33,25,157) to (88,39,255) for the whole of each window and
+// never outside one: (3,154,207) normally, (0,29,37) in fever.
+var AliceCheshireCurtain = {
+  points: [{x: 20, y: 128}, {x: 38, y: 134}, {x: 56, y: 140}] as Point[],
+  minLit: 2,
+  /** One-frame gaps (a cut-in flash) do not close the window. */
+  closeAfterMs: 1500,
+  /** A Cheshire fire with no window this long after it is logged once. */
+  missingAfterMs: 4000,
+};
+
 // The face in the 200px play square (`Config.screenResize`), measured on the
-// 2026-11-30 JP recording: a vivid violet disc ~46px across, 61-124 grid hits
-// at step 4 (fading at the window's end: 37). Nothing else on those boards
-// passed 31, the fever's purple curtain included (it is less saturated).
+// 2026-11-30 JP recording: a vivid violet disc ~46 px across, 60-124 grid hits
+// at step 4, 11-14 cells square, at least 45% filled. Cut-in rays reach 65
+// hits but are long and thin (7x20), which the aspect test drops.
 var AliceCheshireFace = {
   gridStep: 4,
-  minHits: 34,
-  /** A component wider or taller than this (cells) is a cut-in or a burst, not a face. */
+  minHits: 50,
+  /** A component this wide or tall (cells) is a cut-in or a burst, not a face. */
   maxSpan: 22,
-  /** Bubble-pass circles: points at this share of the radius off the centre. */
-  bubbleProbe: 0.4,
-  bubbleMinViolet: 3,
+  minFill: 0.4,
+  maxAspect: 1.6,
 };
 
 // ---- State ----------------------------------------------------------------
@@ -73,14 +74,18 @@ var gAliceCheshire = {
   round: '',
   /** When Cheshire was last tapped; 0 none this round. */
   cheshireAt: 0,
-  /** When her window is expected to close (epoch ms); 0 none. */
-  windowEnd: 0,
+  /** When the window was last read open; 0 not this window. */
+  curtainAt: 0,
+  /** The window as last logged, so each change is logged once. */
+  logged: false,
+  /** The last Cheshire fire whose missing window was already logged. */
+  missingLogged: 0,
   /** When Alice was first read full and not fired; 0 not held. */
   aliceHeldSince: 0,
   /** The half `pickHalves` last chose, for `afterActivate`. */
   firing: '' as '' | 'cheshire' | 'alice',
-  /** The last late face tap. */
-  faceTapAt: 0,
+  /** The last face tap. */
+  face: {x: 0, y: 0, at: 0},
 };
 
 function aliceCheshireState(ts: Tsum): typeof gAliceCheshire {
@@ -88,30 +93,69 @@ function aliceCheshireState(ts: Tsum): typeof gAliceCheshire {
   if (s.round !== ts.roundUid) {
     s.round = ts.roundUid;
     s.cheshireAt = 0;
-    s.windowEnd = 0;
+    s.curtainAt = 0;
+    s.logged = false;
+    s.missingLogged = 0;
     s.aliceHeldSince = 0;
     s.firing = '';
-    s.faceTapAt = 0;
+    s.face = {x: 0, y: 0, at: 0};
   }
   return s;
 }
 
-/** Cheshire's window in ms at this skill level. */
-function aliceCheshireWindowMs(level: number): number {
-  const table = AliceCheshireConfig.cheshireSec;
-  const i = Math.max(1, Math.min(table.length, Math.round(level || 1))) - 1;
-  return table[i] * 1000;
+// ---- Window read ----------------------------------------------------------
+
+/** The window's violet: blue well over green, red no lower than green. */
+function aliceCheshireCurtainColor(c: Color): boolean {
+  return c.b >= 120 && c.b - c.g >= 50 && c.r >= c.g - 10;
 }
 
-/** A face may be on the board: the window is open or just past its clock. */
-function aliceCheshireFaceTime(s: typeof gAliceCheshire, now: number): boolean {
-  return s.windowEnd > 0 && now <= s.windowEnd + AliceCheshireConfig.faceTrailMs;
+/** Whether the chrome is violet now, off a native crop of the corner (~2 ms). */
+function aliceCheshireCurtainSeen(ts: Tsum): boolean {
+  const pts = AliceCheshireCurtain.points;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const p of pts) {
+    minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+    minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+  }
+  const topLeft = ts.toRealXY(minX, minY);
+  const bottomRight = ts.toRealXY(maxX, maxY);
+  const x = Math.max(0, topLeft.x);
+  const y = Math.max(0, topLeft.y);
+  const img = getScreenshotModify(x, y, Math.max(1, bottomRight.x - x + 1),
+    Math.max(1, bottomRight.y - y + 1), 0, 0, 100);
+  try {
+    const local = pts.map((p) => {
+      const r = ts.toRealXY(p.x, p.y);
+      return {x: r.x - x, y: r.y - y};
+    });
+    let lit = 0;
+    for (const c of getImageColors(img, local)) {
+      if (aliceCheshireCurtainColor(c)) { lit++; }
+    }
+    return lit >= AliceCheshireCurtain.minLit;
+  } finally {
+    releaseImage(img);
+  }
 }
 
-/** The late phase: tap the face before the window closes. */
-function aliceCheshireLate(s: typeof gAliceCheshire, now: number): boolean {
-  return aliceCheshireFaceTime(s, now)
-    && now >= s.windowEnd - AliceCheshireConfig.faceLeadMs;
+/** Read the window now and remember it. True while it is open. */
+function aliceCheshireLook(ts: Tsum, s: typeof gAliceCheshire): boolean {
+  const cfg = AliceCheshireCurtain;
+  const now = Date.now();
+  if (aliceCheshireCurtainSeen(ts)) { s.curtainAt = now; }
+  const open = s.curtainAt > 0 && now - s.curtainAt < cfg.closeAfterMs;
+  if (open !== s.logged) {
+    s.logged = open;
+    logInfo(Log.Skill.AliceCheshireWindow, { open: open });
+  }
+  // The read never matched after a Cheshire fire: say so once, it holds Alice.
+  if (s.cheshireAt > 0 && s.missingLogged !== s.cheshireAt && s.curtainAt < s.cheshireAt
+      && now - s.cheshireAt > cfg.missingAfterMs) {
+    s.missingLogged = s.cheshireAt;
+    logWarn(Log.Skill.AliceCheshireNoWindow, { sinceMs: now - s.cheshireAt });
+  }
+  return open;
 }
 
 // ---- Face read ------------------------------------------------------------
@@ -161,31 +205,32 @@ function aliceCheshireFindFaces(img: NativeImage): Point[] {
         }
       }
     }
-    if (n >= cfg.minHits && maxX - minX < cfg.maxSpan && maxY - minY < cfg.maxSpan) {
+    const w = maxX - minX + 1, h = maxY - minY + 1;
+    if (n >= cfg.minHits && w < cfg.maxSpan && h < cfg.maxSpan && n >= cfg.minFill * w * h
+        && Math.max(w, h) <= cfg.maxAspect * Math.min(w, h)) {
       faces.push({x: (sx / n) * step + step / 2, y: (sy / n) * step + step / 2});
     }
   }
   return faces;
 }
 
-/** Whether a bubble-pass circle sits on a face. */
-function aliceCheshireOnFace(colors: Color[], at: number): boolean {
-  let violet = 0;
-  for (let k = 0; k < 5; k++) {
-    if (aliceCheshireViolet(colors[at + k])) { violet++; }
-  }
-  return violet >= AliceCheshireFace.bubbleMinViolet;
-}
-
-/** Tap every face on `img` (a play-square frame). How many were tapped. */
-function aliceCheshireTapFaces(ts: Tsum, img: NativeImage, from: string): number {
+/** Tap every face on `img` (a play-square frame), less one just tapped. How many. */
+function aliceCheshireTapFaces(ts: Tsum, s: typeof gAliceCheshire, img: NativeImage, from: string): number {
   if (!ts.mayTouchBoard()) { return 0; }
-  const faces = aliceCheshireFindFaces(img);
-  for (const f of faces) {
+  const cfg = AliceCheshireConfig;
+  const now = Date.now();
+  let tapped = 0;
+  for (const f of aliceCheshireFindFaces(img)) {
+    const dx = f.x - s.face.x, dy = f.y - s.face.y;
+    if (now - s.face.at < cfg.faceRetapMs && dx * dx + dy * dy <= cfg.faceSameSpot * cfg.faceSameSpot) {
+      continue;
+    }
     tapGameBubble(ts, {x: f.x, y: f.y, r: 0});
+    s.face = {x: f.x, y: f.y, at: now};
+    tapped++;
     logInfo(Log.Skill.AliceCheshireFace, { x: Math.round(f.x), y: Math.round(f.y), from: from });
   }
-  return faces.length;
+  return tapped;
 }
 
 // ---- Handler --------------------------------------------------------------
@@ -206,52 +251,30 @@ registerSkill({
     let pick: '' | 'cheshire' | 'alice' = '';
     if (cheshire) {
       pick = 'cheshire';
-    } else if (alice) {
-      const inWindow = s.cheshireAt > 0 && now >= s.cheshireAt + cfg.cheshireCutInMs
-        && s.windowEnd - now >= cfg.aliceMinLeftMs;
-      if (inWindow || now - s.aliceHeldSince >= cfg.aliceHoldMaxMs) {
+    } else if (alice && now >= s.cheshireAt + cfg.cheshireCutInMs) {
+      if (aliceCheshireLook(ts, s) || now - s.aliceHeldSince >= cfg.aliceHoldMaxMs) {
         pick = 'alice';
       } else if (!heldBefore) {
-        logInfo(Log.Skill.AliceCheshireHeld, { windowLeftMs: Math.max(0, s.windowEnd - now) });
+        logInfo(Log.Skill.AliceCheshireHeld, {});
       }
     }
     s.firing = pick;
     return {first: pick === 'cheshire', second: pick === 'alice'};
   },
-  // The board scan's own bubble pass may find the face; it is the late tap's.
-  watchBubbles: function(ts, img, bubbles) {
-    const s = aliceCheshireState(ts);
-    if (!aliceCheshireFaceTime(s, Date.now())) { return bubbles; }
-    const p = AliceCheshireFace.bubbleProbe;
-    const pts: Point[] = [];
-    for (const b of bubbles) {
-      const d = p * (b.r || GameBubbleConfig.minRadius);
-      pts.push({x: Math.round(b.x), y: Math.round(b.y)},
-        {x: Math.round(b.x - d), y: Math.round(b.y)}, {x: Math.round(b.x + d), y: Math.round(b.y)},
-        {x: Math.round(b.x), y: Math.round(b.y - d)}, {x: Math.round(b.x), y: Math.round(b.y + d)});
-    }
-    const colors = getImageColors(img, pts);
-    return bubbles.filter(function(b, i) { return !aliceCheshireOnFace(colors, i * 5); });
-  },
-  // Late in the window: tap the face off the scan's frame, then let it capture again.
+  // Reads the window every scan; inside it, taps the faces off the scan's frame.
   watchScan: function(ts, img) {
     const s = aliceCheshireState(ts);
-    const now = Date.now();
-    if (!aliceCheshireLate(s, now) || now - s.faceTapAt < AliceCheshireConfig.faceRetapMs) {
-      return false;
-    }
-    if (aliceCheshireTapFaces(ts, img, 'late') === 0) { return false; }
-    s.faceTapAt = now;
-    return true;
+    if (!aliceCheshireLook(ts, s)) { return false; }
+    return aliceCheshireTapFaces(ts, s, img, 'scan') > 0;
   },
-  // An activation's cut-in took the face with it in the recording: cash it first.
+  // A face seen between the last scan and this activation goes before its cut-in.
   beforeActivate: function(ts) {
     const s = aliceCheshireState(ts);
-    if (!aliceCheshireFaceTime(s, Date.now())) { return; }
+    if (!aliceCheshireLook(ts, s)) { return; }
     const img = ts.playScreenshotSquare();
     let tapped = 0;
     try {
-      tapped = aliceCheshireTapFaces(ts, img, s.firing || 'activate');
+      tapped = aliceCheshireTapFaces(ts, s, img, s.firing || 'activate');
     } finally {
       releaseImage(img);
     }
@@ -260,19 +283,15 @@ registerSkill({
     }
   },
   afterActivate: function(ts, board, activatedAt) {
-    const cfg = AliceCheshireConfig;
     const s = aliceCheshireState(ts);
     const at = activatedAt || Date.now();
-    const inWindow = s.windowEnd > at;
+    const inWindow = s.curtainAt > 0 && at - s.curtainAt < AliceCheshireCurtain.closeAfterMs;
     if (s.firing === 'cheshire') {
       s.cheshireAt = at;
-      s.windowEnd = at + cfg.cheshireCutInMs + aliceCheshireWindowMs(ts.skillLevel);
     } else if (s.firing === 'alice') {
-      if (inWindow) { s.windowEnd += cfg.aliceCutInMs; }
       s.aliceHeldSince = 0;
     }
-    logInfo(Log.Skill.AliceCheshireFire, { half: s.firing, inWindow: inWindow,
-      windowLeftMs: s.windowEnd > at ? s.windowEnd - at : 0 });
+    logInfo(Log.Skill.AliceCheshireFire, { half: s.firing, inWindow: inWindow });
     s.firing = '';
     skillRandomizeAndWait(ts);
   }

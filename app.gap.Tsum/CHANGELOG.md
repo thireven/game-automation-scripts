@@ -52,16 +52,17 @@ release note; they fold back in here when she ships.
 **Additions**
 
 *Skills*
-- Alice & Cheshire skill added (Alpha): Cheshire goes first, Alice waits for Cheshire's skill so her combo clears fire, and the Cheshire face is left to stack and tapped before the skill ends.
+- Alice & Cheshire skill added (Alpha): Cheshire goes first, Alice waits for Cheshire's skill so her combo clears fire, and Cheshire faces are tapped as soon as they appear.
 
 ### Added
 
 - **Alice & Cheshire skill** (`src/skills/aliceCheshire.ts`, `SkillType.AliceCheshire`,
   share `A`, Alpha). Pair Tsum's two buttons (Cheshire `gameSkill1`, Alice
-  `gameSkill2`); Alice is held until Cheshire's window (a clock off her tap, by
-  skill level) is open, capped at 20 s held. The violet Cheshire face is kept
-  from the Bubble Strategy and tapped late in the window and before each
-  activation, whose cut-in took it in the 2026-11-30 JP recording.
+  `gameSkill2`); Alice is held until Cheshire's window is open, capped at 20 s
+  held. The window is read off the HUD's top-left chrome (violet while it
+  lasts, 28-32 s in the 2026-11-30 JP recording against the 8-14 s skill text,
+  since Alice's cut-ins stop its clock). Inside it every scan taps the violet
+  Cheshire faces it sees, and once more before each activation.
 - **`SkillHandler.pickHalves`**: which ready halves of a two-button skill fire;
   a held half costs one gauge read. Pair Tsum declares none and is unchanged.
 
