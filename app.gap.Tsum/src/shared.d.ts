@@ -119,6 +119,12 @@ declare const enum SkillType {
    */
   KH2Cloud = 'cloud',
   PairTsum = 'pair_tsum',
+  /**
+   * Alice & Cheshire (Pair). Two buttons like Pair Tsum, but Alice is held
+   * for Cheshire's window and the Cheshire face is tapped late in it -- see
+   * `src/skills/aliceCheshire.ts`.
+   */
+  AliceCheshire = 'alice_cheshire',
   /** Offered in the dropdown; short-circuited in useSkill, so it has no handler. */
   NoSkill = 'nokill',
   /** Not offered: what the Tsum constructor holds until start() reads the setting. */

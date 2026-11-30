@@ -269,6 +269,7 @@ i18nRegister(Locale.English, 'English', {
     [UiText.SkillSorcererMickeyPlus]: 'Sorcerer Mickey+',
     [UiText.SkillLorcanaAurora]: 'Lorcana Aurora',
     [UiText.SkillPairTsum]: 'Pair Tsum',
+    [UiText.SkillAliceCheshire]: 'Alice & Cheshire',
     [UiText.SkillNoSkill]: 'No Skill',
 
     [UiText.ButtonCopy]: 'Copy',

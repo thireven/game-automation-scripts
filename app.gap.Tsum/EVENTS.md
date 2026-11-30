@@ -22,12 +22,12 @@ Names are declared once, in `src/scriptEvents.ts`, and reached through
 | `round.over` | `src/play.ts:543` | `id`, `round`, `seconds` |
 | `round.start` | `src/play.ts:738` | `id`, `round`, `myTsum`, `myTsumName`, `myTsumNameEn`, `skill`, `build`, `settings` |
 | `round.end` | `src/play.ts:1201` | `id`, `round`, `myTsum`, `myTsumName`, `myTsumNameEn`, `skill`, `build`, `seconds`, `score`, `baseCoins`, `finalCoins`, `medals`, `settings` |
-| `workflow.end` | `src/gapWorkflow.ts:739` | `id`, `rev`, `status`, `reason`, `loop`, `index` |
-| `workflow.start` | `src/gapWorkflow.ts:803` | `id`, `rev`, `name`, `total`, `resumed` |
-| `workflow.node` | `src/gapWorkflow.ts:847` | `id`, `loop`, `index`, `nodeId`, `node` |
-| `workflow.loop` | `src/gapWorkflow.ts:863` | `id`, `loop` |
-| `workflow.nodeFailed` | `src/gapWorkflow.ts:912`<br>`src/gapWorkflow.ts:1014` | `id`, `loop`, `index`, `nodeId`, `node`, `error`, `tries` |
-| `workflow.restart` | `src/gapWorkflow.ts:1003` | `id`, `nodeId`, `index`, `loop`, `outcome`, `error`, `why`, `fps`, `captureMs` |
+| `workflow.end` | `src/gapWorkflow.ts:772` | `id`, `rev`, `status`, `reason`, `loop`, `index` |
+| `workflow.start` | `src/gapWorkflow.ts:836` | `id`, `rev`, `name`, `total`, `resumed` |
+| `workflow.node` | `src/gapWorkflow.ts:880` | `id`, `loop`, `index`, `nodeId`, `node` |
+| `workflow.loop` | `src/gapWorkflow.ts:896` | `id`, `loop` |
+| `workflow.nodeFailed` | `src/gapWorkflow.ts:945`<br>`src/gapWorkflow.ts:1047` | `id`, `loop`, `index`, `nodeId`, `node`, `error`, `tries` |
+| `workflow.restart` | `src/gapWorkflow.ts:1036` | `id`, `nodeId`, `index`, `loop`, `outcome`, `error`, `why`, `fps`, `captureMs` |
 | `gap.presets` | `src/gapPresets.ts:852` | `script` |
 | `run.started` | `src/index.ts:110` | `version`, `channel`, `skill`, `locale` |
 | `run.stopped` | `src/index.ts:1002` | `rounds` |
@@ -120,7 +120,7 @@ Emitted from:
 
 Emitted from:
 
-- `src/gapWorkflow.ts:739` — `gapWorkflowHooksOf().emit('workflow.end', …)`
+- `src/gapWorkflow.ts:772` — `gapWorkflowHooksOf().emit('workflow.end', …)`
 
 ### `workflow.start`
 
@@ -136,7 +136,7 @@ Emitted from:
 
 Emitted from:
 
-- `src/gapWorkflow.ts:803` — `gapWorkflowHooksOf().emit('workflow.start', …)`
+- `src/gapWorkflow.ts:836` — `gapWorkflowHooksOf().emit('workflow.start', …)`
 
 ### `workflow.node`
 
@@ -152,7 +152,7 @@ Emitted from:
 
 Emitted from:
 
-- `src/gapWorkflow.ts:847` — `gapWorkflowHooksOf().emit('workflow.node', …)`
+- `src/gapWorkflow.ts:880` — `gapWorkflowHooksOf().emit('workflow.node', …)`
 
 ### `workflow.loop`
 
@@ -165,7 +165,7 @@ Emitted from:
 
 Emitted from:
 
-- `src/gapWorkflow.ts:863` — `gapWorkflowHooksOf().emit('workflow.loop', …)`
+- `src/gapWorkflow.ts:896` — `gapWorkflowHooksOf().emit('workflow.loop', …)`
 
 ### `workflow.nodeFailed`
 
@@ -183,8 +183,8 @@ Emitted from:
 
 Emitted from:
 
-- `src/gapWorkflow.ts:912` — `gapWorkflowHooksOf().emit('workflow.nodeFailed', …)`
-- `src/gapWorkflow.ts:1014` — `gapWorkflowHooksOf().emit('workflow.nodeFailed', …)`
+- `src/gapWorkflow.ts:945` — `gapWorkflowHooksOf().emit('workflow.nodeFailed', …)`
+- `src/gapWorkflow.ts:1047` — `gapWorkflowHooksOf().emit('workflow.nodeFailed', …)`
 
 ### `workflow.restart`
 
@@ -204,7 +204,7 @@ Emitted from:
 
 Emitted from:
 
-- `src/gapWorkflow.ts:1003` — `gapWorkflowHooksOf().emit('workflow.restart', …)`
+- `src/gapWorkflow.ts:1036` — `gapWorkflowHooksOf().emit('workflow.restart', …)`
 
 ### `gap.presets`
 

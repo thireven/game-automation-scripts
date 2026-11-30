@@ -119,6 +119,7 @@
     "src/skills/skillCore.ts",
     "src/skills/burst.ts",
     "src/skills/pairTsum.ts",
+    "src/skills/aliceCheshire.ts",
     "src/skills/donald.ts",
     "src/skills/lukeJ.ts",
     "src/skills/snowWhite.ts",

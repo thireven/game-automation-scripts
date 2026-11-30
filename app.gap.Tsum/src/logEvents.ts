@@ -253,6 +253,12 @@ namespace Log {
     CloudSecondCharge     = 'skill.cloud.secondCharge',
     /** KH2 Cloud: the round clock is nearly out, so the 1st charge is fired. */
     CloudOutOfTime        = 'skill.cloud.outOfTime',
+    /** Alice & Cheshire: a half fired (`half`), and whether inside Cheshire's window. */
+    AliceCheshireFire     = 'skill.aliceCheshire.fire',
+    /** Alice & Cheshire: Alice is full and held for Cheshire's window. */
+    AliceCheshireHeld     = 'skill.aliceCheshire.held',
+    /** Alice & Cheshire: a Cheshire face was tapped (`from`: late, or the half about to fire). */
+    AliceCheshireFace     = 'skill.aliceCheshire.face',
     FeverHoldOff          = 'skill.feverHoldOff',
     FormalBeastModeEnd    = 'skill.formalBeast.modeEnd',
     FormalBeastModeStart  = 'skill.formalBeast.modeStart',

@@ -298,6 +298,7 @@ declare const enum UiText {
   SkillSorcererMickeyPlus = 'skill.sorcererMickeyPlus',
   SkillLorcanaAurora = 'skill.lorcanaAurora',
   SkillPairTsum = 'skill.pairTsum',
+  SkillAliceCheshire = 'skill.aliceCheshire',
   SkillNoSkill = 'skill.noSkill',
 
   // --- buttons ------------------------------------------------------------
