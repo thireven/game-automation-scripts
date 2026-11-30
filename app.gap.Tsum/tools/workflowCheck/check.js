@@ -487,6 +487,19 @@ const tsums = JSON.parse(ctx.gapWorkflowCatalog()).lists.tsums;
 check('tsum list: catalog lists the named rows by full name',
   JSON.stringify(tsums) === JSON.stringify([{ value: 'arielplus', label: 'Ariel+' }, { value: 'mickey', label: 'Mickey' }]),
   tsums);
+let tsumInfo = JSON.parse(ctx.gapWorkflowCatalog()).listInfo.tsums;
+check('tsum list: chips named Lv and SL; a file without levels says to export',
+  tsumInfo.tagLabels.join() === 'Lv,SL' && tsumInfo.note === 'Levels show after the next Export Tsum List', tsumInfo);
+// A file with levels: [level, 50] and [skill, its max]; an unread one is null, neither read is no chips.
+fs.writeFileSync(listFile, JSON.stringify({ at: '2026-11-28T12:00:00.000', build: 'global', tsums: [
+  { order: 1, tsum: 'arielplus', name: 'Ariel+', level: 50, levelCap: 50, skill: 3, skillMax: 6 },
+  { order: 2, tsum: 'mickey', name: 'Mickey', level: null, levelCap: null, skill: 2, skillMax: null },
+  { order: 3, tsum: 'goofy', name: 'Goofy', level: null, levelCap: null, skill: null, skillMax: null }] }));
+const tagged = JSON.parse(ctx.gapWorkflowCatalog());
+check('tsum list: level and skill level chips', JSON.stringify(tagged.lists.tsums.map((t) => t.tags)) === JSON.stringify(
+  [[[50, 50], [3, 6]], [null, [2]], undefined]), tagged.lists.tsums);
+check('tsum list: note dates the levels', tagged.listInfo.tsums.note === 'Levels from the Tsum List of Nov 28',
+  tagged.listInfo.tsums);
 
 // --- Tsum's workflow run mode (buildRun) ----------------------------------------------
 const base = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'dispatchEval', 'presets', 'base.json'), 'utf8'));

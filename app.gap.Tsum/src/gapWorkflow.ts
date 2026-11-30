@@ -48,17 +48,27 @@ type GapWorkflowScalar = string | number | boolean;
 /** A node param value: a scalar, or one value per loop pass (they cycle). */
 type GapWorkflowValue = GapWorkflowScalar | { perLoop: GapWorkflowScalar[] };
 
+/** A chip's number and, optionally, its top value (the chip turns green there); null: unread. */
+type GapWorkflowTag = [number] | [number, number] | null;
+
 interface GapWorkflowListItem {
   value: string;
   label: string;
   favorite?: boolean; // the phone lists it first, starred
   en?: string; // its English name when `label` is in another language
+  tags?: GapWorkflowTag[]; // small chips beside it, named by the list's `tagLabels`
 }
 
-/** What the phone shows for a list that is `null` on this device. */
+/**
+ * What the phone shows about a list: its name, what to do when it is `null` on
+ * this device, the names of its items' `tags` chips, and `note`, asked on each
+ * catalog: a line under the picker (null for none).
+ */
 interface GapWorkflowListInfo {
   label: string;
   missing: string;
+  tagLabels?: string[];
+  note?: () => string | null;
 }
 
 /** One param of a node: an adapter field, plus `lists`, `perLoop`, `perDevice`, `optional`. */
@@ -351,6 +361,29 @@ function gapWorkflowListValues(): { [name: string]: GapWorkflowListItem[] | null
   return out;
 }
 
+/** The catalog's `listInfo`: each list's info with its `note` asked now (a throw is no note). */
+function gapWorkflowListInfoValues(): { [name: string]: unknown } {
+  const out: { [name: string]: unknown } = {};
+  for (const name of Object.keys(gapWorkflowListInfos)) {
+    const i = gapWorkflowListInfos[name];
+    const info: { [key: string]: unknown } = { label: i.label, missing: i.missing };
+    if (i.tagLabels !== undefined) {
+      info.tagLabels = i.tagLabels;
+    }
+    let note: string | null = null;
+    try {
+      note = i.note === undefined ? null : i.note();
+    } catch (e) {
+      note = null;
+    }
+    if (note) {
+      info.note = note;
+    }
+    out[name] = info;
+  }
+  return out;
+}
+
 /** JSON `{api, nodes, lists, listInfo?}` -- the companion adapter adds `syncHash`, `presetFields`, `stats` and `screens`. */
 function gapWorkflowCatalog(): string {
   const nodes: { [key: string]: unknown }[] = [];
@@ -371,7 +404,7 @@ function gapWorkflowCatalog(): string {
     api: GAP_WORKFLOW_API, nodes: nodes, lists: gapWorkflowListValues(),
   };
   if (Object.keys(gapWorkflowListInfos).length > 0) {
-    catalog.listInfo = gapWorkflowListInfos;
+    catalog.listInfo = gapWorkflowListInfoValues();
   }
   if (gapWorkflowPresetLinks.length > 0) {
     catalog.presetLinks = gapWorkflowPresetLinks;

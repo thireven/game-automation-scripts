@@ -740,7 +740,9 @@ function tsumListCellRect(slot: number): MyTsumRect {
 interface TsumListFile {
   at: string;
   build: GameBuild;
-  tsums: { order: number; tsum: string; name: string; favorite: boolean; skill: number | null }[];
+  /** `level`, `levelCap`, `skillMax`: null in a file from before they were kept, or unread. */
+  tsums: { order: number; tsum: string; name: string; favorite: boolean; level: number | null;
+    levelCap: number | null; skill: number | null; skillMax: number | null }[];
 }
 
 /** Where this device's list file is; '' on a host without the natives. */
@@ -760,7 +762,7 @@ function tsumListSaveFile(rows: TsumListRow[], build: GameBuild): void {
   const file: TsumListFile = { at: new Date().toISOString(), build: build, tsums: [] };
   for (let i = 0; i < rows.length; i++) {
     file.tsums.push({ order: rows[i].order, tsum: rows[i].tsum, name: rows[i].name, favorite: rows[i].favorite === true,
-      skill: rows[i].skill });
+      level: rows[i].level, levelCap: rows[i].levelCap, skill: rows[i].skill, skillMax: rows[i].skillMax });
   }
   try {
     writeFile(path, JSON.stringify(file));
@@ -784,12 +786,14 @@ function tsumListLoadFile(): TsumListFile | null {
       return null;
     }
     const tsums: TsumListFile['tsums'] = [];
+    const num = (v: unknown) => typeof v === 'number' ? v : null;
     for (let i = 0; i < parsed.tsums.length; i++) {
       const row = parsed.tsums[i];
       if (row !== null && typeof row === 'object' && typeof row.order === 'number'
           && typeof row.tsum === 'string') {
         tsums.push({ order: row.order, tsum: row.tsum, name: typeof row.name === 'string' ? row.name : '',
-          favorite: row.favorite === true, skill: typeof row.skill === 'number' ? row.skill : null });
+          favorite: row.favorite === true, level: num(row.level), levelCap: num(row.levelCap),
+          skill: num(row.skill), skillMax: num(row.skillMax) });
       }
     }
     return { at: String(parsed.at || ''), build: parsed.build, tsums: tsums };

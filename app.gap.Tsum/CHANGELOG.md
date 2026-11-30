@@ -49,8 +49,21 @@ release note; they fold back in here when she ships.
 
 ### Summary
 
+**Additions**
+
+*Companion*
+- The companion app's tsum pickers show each tsum's level and skill level from the last Tsum List export (export again to see them).
+
 **Fixes**
 - If a sudden device shutdown corrupts the saved heart totals, the script now resets them instead of stopping at "Screen offset and size" on every start (merged up from 5.8).
+
+### Added
+
+- **Level chips for the companion's tsum pickers.** `tsum_list_state.json` now
+  keeps each tsum's `level`, `levelCap` and `skillMax` too; the `tsums` list
+  sends `tags: [[level, 50], [skill, skillMax]]` (null when unread), and its
+  listInfo `tagLabels: ['Lv', 'SL']` and a `note` dating them. `gapWorkflowDefineList`'s
+  info takes `tagLabels` and a `note()` asked on each catalog.
 
 ### Fixed
 

@@ -356,7 +356,7 @@ function workflowNodeLabel(type: string): string {
 
 // --- Lists and the check --------------------------------------------------------
 
-/** `tsums`: this device's Tsum List, by its build's full names, favorites flagged; null without the file. */
+/** `tsums`: this device's Tsum List, by its build's full names, favorites flagged, with level chips; null without the file. */
 function workflowTsumsList(): GapWorkflowListItem[] | null {
   const file = tsumListLoadFile();
   if (file === null) {
@@ -379,9 +379,37 @@ function workflowTsumsList(): GapWorkflowListItem[] | null {
     if (row.favorite) {
       item.favorite = true;
     }
+    const tags = workflowTsumTags(row);
+    if (tags !== null) {
+      item.tags = tags;
+    }
     items.push(item);
   }
   return items;
+}
+
+/** The game's top tsum level: the level chip turns green there. */
+const WorkflowTsumMaxLevel = 50;
+
+/** The `tsums` chips, Lv then SL (`tagLabels`); null when the export read neither. */
+function workflowTsumTags(row: TsumListFile['tsums'][number]): GapWorkflowTag[] | null {
+  const level: GapWorkflowTag = row.level === null ? null : [row.level, WorkflowTsumMaxLevel];
+  const skill: GapWorkflowTag = row.skill === null ? null : row.skillMax === null ? [row.skill] : [row.skill, row.skillMax];
+  return level === null && skill === null ? null : [level, skill];
+}
+
+/** Under the tsum pickers: when the levels were read, or that this list has none yet. */
+function workflowTsumsNote(): string | null {
+  const file = tsumListLoadFile();
+  if (file === null) {
+    return null;
+  }
+  if (!file.tsums.some((r) => r.level !== null)) {
+    return 'Levels show after the next Export Tsum List';
+  }
+  const at = new Date(file.at);
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return isNaN(at.getTime()) ? null : 'Levels from the Tsum List of ' + months[at.getMonth()] + ' ' + at.getDate();
 }
 
 /**
@@ -528,8 +556,8 @@ function workflowSay(event: string, data: { [key: string]: unknown }): void {
 for (let i = 0; i < WorkflowTsumNodes.length; i++) {
   gapWorkflowDefineNode(WorkflowTsumNodes[i]);
 }
-gapWorkflowDefineList('tsums', workflowTsumsList,
-  { label: 'Tsum List', missing: 'Run Export Tsum List on the device' });
+gapWorkflowDefineList('tsums', workflowTsumsList, { label: 'Tsum List', missing: 'Run Export Tsum List on the device',
+  tagLabels: ['Lv', 'SL'], note: workflowTsumsNote });
 gapWorkflowDefineList('skills', workflowSkillsList);
 gapWorkflowSetHooks({
   emit: function(event: string, data: { [key: string]: unknown }) {
