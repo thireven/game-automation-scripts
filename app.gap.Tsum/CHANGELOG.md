@@ -58,9 +58,10 @@ release note; they fold back in here when she ships.
 
 - **Alice & Cheshire skill** (`src/skills/aliceCheshire.ts`, `SkillType.AliceCheshire`,
   share `A`, Alpha). Pair Tsum's two buttons (Cheshire `gameSkill1`, Alice
-  `gameSkill2`); Alice fires when full unless Cheshire's gauge is almost full
-  (read off its pie sweep, `AliceCheshireGauge`), then waits for her, at most
-  12 s. After Cheshire's tap the skill watches for her window and fires Alice
+  `gameSkill2`); Alice fires when full unless Cheshire's gauge is almost full,
+  then waits for her, at most 10 s. Each half's full and Cheshire's fill are
+  read off points inside that half (`AliceCheshireButton`): orange is full, and
+  the stock read alone took one half's glow or fill flash for the other full. After Cheshire's tap the skill watches for her window and fires Alice
   the moment it opens, through `useSkill` itself. The window is read off the violet forest background either side of
   the timer (28-32 s in the 2026-11-30 JP recording against the 8-14 s skill
   text, since Alice's cut-ins stop its clock). Inside it every scan taps the

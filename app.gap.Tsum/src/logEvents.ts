@@ -255,7 +255,7 @@ namespace Log {
     CloudOutOfTime        = 'skill.cloud.outOfTime',
     /** Alice & Cheshire: a half fired (`half`), and whether inside Cheshire's window. */
     AliceCheshireFire     = 'skill.aliceCheshire.fire',
-    /** Alice & Cheshire: Alice is full and waits, Cheshire's gauge almost full (`cheshireFill` %). */
+    /** Alice & Cheshire: Alice is full and waits, Cheshire's gauge almost full (`cheshireLit` of 10 points). */
     AliceCheshireHeld     = 'skill.aliceCheshire.held',
     /** Alice & Cheshire: a Cheshire face was tapped (`from`: scan, or the half about to fire). */
     AliceCheshireFace     = 'skill.aliceCheshire.face',

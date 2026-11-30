@@ -11,10 +11,14 @@
 //
 // So, on top of Pair Tsum (`pickHalves`):
 //   - Cheshire fires whenever full.
-//   - Alice fires whenever full, except while Cheshire's gauge is almost full
-//     (`AliceCheshireGauge`): then she waits for Cheshire, at most
-//     `aliceHoldMaxMs`. After Cheshire's tap the skill watches for her window
-//     and fires a full Alice the moment it opens.
+//   - Alice fires whenever full, except while Cheshire's gauge is almost full:
+//     then she waits for Cheshire, at most `aliceHoldMaxMs`. After Cheshire's
+//     tap the skill watches for her window and fires a full Alice the moment
+//     it opens.
+//   - "Full" is read off each half's own colour (`AliceCheshireButton`), on
+//     top of the stock gauge read: that one reads anything but navy or light
+//     blue as full, and the glow of one full half or the flash as it fills
+//     made the other read full too.
 //   - Each scan inside the window taps every face it sees (`watchScan`), and
 //     one more look goes before each activation (`beforeActivate`): an
 //     activation's cut-in took the face with it in the recording.
@@ -24,10 +28,7 @@
 // side of the timer. It lasted 28-32 s in the 2026-11-30 JP recording, far
 // past the 8-14 s the skill text gives, because every Alice cut-in inside it
 // stops its clock.
-//
-// Each half's cut-in ends on a flash that reads as a full gauge for a moment,
-// so neither half is picked again until its gauge could really have refilled
-// (`cheshireRefireMs`, `aliceRefireMs`).
+
 
 // ---- Tuning data ----------------------------------------------------------
 
@@ -40,15 +41,17 @@ var AliceCheshireConfig = {
   /** After Cheshire's tap, how long to watch for her window, and how often. */
   cheshireWindowWaitMs: 2500,
   windowPollMs: 80,
-  /** Least gap between Cheshire fires: her gauge took 21-32 s to refill. */
-  cheshireRefireMs: 10000,
-  /** Least gap between Alice fires: her gauge refills in ~5-6 s. */
-  aliceRefireMs: 3000,
   /**
-   * The longest Alice waits for an almost full Cheshire. Cheshire went from
-   * ~85% to full in 5-10 s in the recording; this bounds a misread.
+   * Least gap between taps on one half: it still shows full for a moment
+   * after its tap. A tap that did not take is tried again after this.
    */
-  aliceHoldMaxMs: 12000,
+  cheshireRefireMs: 2500,
+  aliceRefireMs: 1500,
+  /**
+   * The longest Alice waits for an almost full Cheshire, who took 3-7 s
+   * from `almostLit` to full in the recording; this bounds a misread.
+   */
+  aliceHoldMaxMs: 10000,
   /** A face tapped at about this spot this recently is its own blast still showing. */
   faceRetapMs: 700,
   faceSameSpot: 12,
@@ -71,23 +74,21 @@ var AliceCheshireCurtain = {
   missingAfterMs: 4000,
 };
 
-// Cheshire's half of the button fills as a pie sweep about the button's
-// bottom-left corner, from the bottom edge (0 deg) up to the split diagonal
-// (45 deg); her face is clear of this arc. Light blue while filling, orange
-// full, navy empty. In the 1080x1920 layout, measured on the recording.
-var AliceCheshireGauge = {
-  pivot: {x: 56, y: 1732} as Point,
-  radius: 120,
-  /** Short of the diagonal, where Alice's own fill shows. */
-  fromDeg: 3,
-  toDeg: 39,
-  stepDeg: 3,
-  /**
-   * Alice waits for Cheshire from this share of the arc lit. The arc stops
-   * short of the diagonal, so all of it lit is ~85% of her sweep: 5-10 s
-   * before she was ready in the recording, 0.69 some 7-9 s before.
-   */
-  almostFull: 0.9,
+// Points inside each half of the button, clear of the faces, in the 1080x1920
+// layout (measured on both recordings). A half fills light blue over navy and
+// turns orange all at once when full; a flash, the other half's glow or a
+// tsum flying over shows none of that orange.
+var AliceCheshireButton = {
+  cheshire: [{x: 224, y: 1576}, {x: 236, y: 1594}, {x: 248, y: 1612}, {x: 260, y: 1636},
+    {x: 260, y: 1660}, {x: 128, y: 1714}, {x: 152, y: 1714}, {x: 176, y: 1720},
+    {x: 200, y: 1714}, {x: 212, y: 1702}] as Point[],
+  alice: [{x: 80, y: 1552}, {x: 110, y: 1546}, {x: 140, y: 1546}, {x: 170, y: 1552},
+    {x: 56, y: 1600}, {x: 56, y: 1630}, {x: 68, y: 1660}, {x: 92, y: 1654},
+    {x: 116, y: 1654}, {x: 140, y: 1648}] as Point[],
+  /** Full: at least this many orange, and more orange than blue. */
+  fullMin: 4,
+  /** Cheshire almost full: this many lit (light blue or orange), 3-7 s before full. */
+  almostLit: 7,
 };
 
 // The face in the 200px play square (`Config.screenResize`), measured on the
@@ -197,23 +198,19 @@ function aliceCheshireLook(ts: Tsum, s: typeof gAliceCheshire): boolean {
   return open;
 }
 
-// ---- Cheshire's gauge -----------------------------------------------------
+// ---- Button read ---------------------------------------------------------
 
-/** Points along Cheshire's fill arc, in the 1080x1920 layout. */
-function aliceCheshireGaugePoints(): Point[] {
-  const g = AliceCheshireGauge;
-  const pts: Point[] = [];
-  for (let a = g.fromDeg; a <= g.toDeg; a += g.stepDeg) {
-    const r = a * Math.PI / 180;
-    pts.push({x: Math.round(g.pivot.x + g.radius * Math.cos(r)),
-      y: Math.round(g.pivot.y - g.radius * Math.sin(r))});
-  }
-  return pts;
+interface AliceCheshireHalves {
+  cheshireFull: boolean;
+  aliceFull: boolean;
+  /** Cheshire's points lit (light blue or orange). */
+  cheshireLit: number;
 }
 
-/** How full Cheshire's gauge is, 0-1: the share of the arc lit (light blue or orange). */
-function aliceCheshireFill(ts: Tsum): number {
-  const pts = aliceCheshireGaugePoints();
+/** Both halves off one native crop of the button. */
+function aliceCheshireButtonRead(ts: Tsum): AliceCheshireHalves {
+  const cfg = AliceCheshireButton;
+  const pts = cfg.cheshire.concat(cfg.alice);
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const p of pts) {
     minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
@@ -225,21 +222,41 @@ function aliceCheshireFill(ts: Tsum): number {
   const y = Math.max(0, topLeft.y);
   const img = getScreenshotModify(x, y, Math.max(1, bottomRight.x - x + 1),
     Math.max(1, bottomRight.y - y + 1), 0, 0, 100);
+  let colors: Color[];
   try {
-    const local = pts.map((p) => {
+    colors = getImageColors(img, pts.map((p) => {
       const r = ts.toRealXY(p.x, p.y);
       return {x: r.x - x, y: r.y - y};
-    });
-    let lit = 0;
-    for (const c of getImageColors(img, local)) {
-      const blue = c.g >= 150 && c.b >= 180 && c.r <= 120;
-      const orange = c.r >= 200 && c.g >= 100 && c.g <= 200 && c.b <= 100;
-      if (blue || orange) { lit++; }
-    }
-    return lit / pts.length;
+    }));
   } finally {
     releaseImage(img);
   }
+  const count = function(from: number, to: number) {
+    let orange = 0, blue = 0;
+    for (let i = from; i < to; i++) {
+      const c = colors[i];
+      if (c.r >= 200 && c.g >= 90 && c.g <= 215 && c.b <= 110) {
+        orange++;
+      } else if (c.r <= 140 && c.b >= 80 && (c.g >= 150 ? c.b >= 180 : c.g <= 120 && c.b <= 190)) {
+        blue++;  // light blue (filling) or navy (empty)
+      }
+    }
+    return {orange: orange, blue: blue};
+  };
+  const n = cfg.cheshire.length;
+  const ch = count(0, n);
+  const al = count(n, pts.length);
+  let lit = 0;
+  for (let i = 0; i < n; i++) {
+    const c = colors[i];
+    if ((c.r >= 200 && c.g >= 90 && c.g <= 215 && c.b <= 110)
+        || (c.g >= 150 && c.b >= 180 && c.r <= 140)) { lit++; }
+  }
+  return {
+    cheshireFull: ch.orange >= cfg.fullMin && ch.orange > ch.blue,
+    aliceFull: al.orange >= cfg.fullMin && al.orange > al.blue,
+    cheshireLit: lit,
+  };
 }
 
 // ---- Face read ------------------------------------------------------------
@@ -326,15 +343,19 @@ registerSkill({
     const cfg = AliceCheshireConfig;
     const s = aliceCheshireState(ts);
     const now = Date.now();
+    // The stock read says either half may be full; the halves' colours say
+    // which really is.
+    const button = cheshire || alice ? aliceCheshireButtonRead(ts) : undefined;
+    cheshire = cheshire && !!button && button.cheshireFull
+      && (s.cheshireAt === 0 || now - s.cheshireAt >= cfg.cheshireRefireMs);
+    alice = alice && !!button && button.aliceFull
+      && (s.aliceAt === 0 || now - s.aliceAt >= cfg.aliceRefireMs);
     const heldBefore = s.aliceHeldSince > 0;
     if (!alice) {
       s.aliceHeldSince = 0;
     } else if (s.aliceHeldSince === 0) {
       s.aliceHeldSince = now;
     }
-    // A read this soon after a fire is the cut-in's flash, not a refill.
-    cheshire = cheshire && (s.cheshireAt === 0 || now - s.cheshireAt >= cfg.cheshireRefireMs);
-    alice = alice && (s.aliceAt === 0 || now - s.aliceAt >= cfg.aliceRefireMs);
     let pick: '' | 'cheshire' | 'alice' = '';
     if (cheshire) {
       pick = 'cheshire';
@@ -342,13 +363,12 @@ registerSkill({
       // Inside Cheshire's window: at once. Outside it: at once, unless
       // Cheshire is almost full and worth waiting for.
       pick = 'alice';
-      if (!aliceCheshireLook(ts, s) && now - s.aliceHeldSince < cfg.aliceHoldMaxMs) {
-        const fill = aliceCheshireFill(ts);
-        if (fill >= AliceCheshireGauge.almostFull) {
-          pick = '';
-          if (!heldBefore) {
-            logInfo(Log.Skill.AliceCheshireHeld, { cheshireFill: Math.round(fill * 100) });
-          }
+      const lit = button ? button.cheshireLit : 0;
+      if (lit >= AliceCheshireButton.almostLit && now - s.aliceHeldSince < cfg.aliceHoldMaxMs
+          && !aliceCheshireLook(ts, s)) {
+        pick = '';
+        if (!heldBefore) {
+          logInfo(Log.Skill.AliceCheshireHeld, { cheshireLit: lit });
         }
       }
     }
