@@ -45,6 +45,15 @@ long reasoning belong in the design docs (`OBSCURED_BOARD.md`, `LOGGING.md`,
 while she stays off the production build, so her work does not reach the
 release note; they fold back in here when she ships.
 
+## [6.0b38]
+
+### Summary
+
+**Additions**
+
+*Companion*
+- When the script raises a tsum's level cap, the companion app's tsum pickers show its new level without another Tsum List export.
+
 ## [6.0b37]
 
 ### Summary
