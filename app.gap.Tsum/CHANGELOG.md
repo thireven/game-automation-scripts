@@ -45,7 +45,7 @@ long reasoning belong in the design docs (`OBSCURED_BOARD.md`, `LOGGING.md`,
 while she stays off the production build, so her work does not reach the
 release note; they fold back in here when she ships.
 
-## [6.0b36]
+## [6.0b37]
 
 ### Summary
 
@@ -54,9 +54,6 @@ release note; they fold back in here when she ships.
 *Companion*
 - The companion app's tsum pickers show each tsum's level and skill level from the last Tsum List export (export again to see them).
 
-**Fixes**
-- If a sudden device shutdown corrupts the saved heart totals, the script now resets them instead of stopping at "Screen offset and size" on every start (merged up from 5.8).
-
 ### Added
 
 - **Level chips for the companion's tsum pickers.** `tsum_list_state.json` now
@@ -64,6 +61,13 @@ release note; they fold back in here when she ships.
   sends `tags: [[level, 50], [skill, skillMax]]` (null when unread), and its
   listInfo `tagLabels: ['Lv', 'SL']` and a `note` dating them. `gapWorkflowDefineList`'s
   info takes `tagLabels` and a `note()` asked on each catalog.
+
+## [6.0b36]
+
+### Summary
+
+**Fixes**
+- If a sudden device shutdown corrupts the saved heart totals, the script now resets them instead of stopping at "Screen offset and size" on every start (merged up from 5.8).
 
 ### Fixed
 
