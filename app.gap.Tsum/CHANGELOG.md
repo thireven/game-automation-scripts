@@ -45,6 +45,15 @@ long reasoning belong in the design docs (`OBSCURED_BOARD.md`, `LOGGING.md`,
 while she stays off the production build, so her work does not reach the
 release note; they fold back in here when she ships.
 
+## [6.0b39]
+
+### Summary
+
+**Additions**
+
+*Skills*
+- Alice & Cheshire skill added (Alpha): Cheshire goes first, Alice waits for Cheshire's skill so her combo clears fire, and the Cheshire face is left to stack and tapped before the skill ends.
+
 ## [6.0b38]
 
 ### Summary

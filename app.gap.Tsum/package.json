@@ -1,6 +1,6 @@
 {
   "name": "app.gap.tsum",
-  "version": "6.0b38",
+  "version": "6.0b39",
   "description": "General Automation Platform automation script for Tsum Tsum.",
   "main": "src/index.ts",
   "scripts": {
