@@ -34,10 +34,13 @@
 
 var AliceCheshireConfig = {
   /**
-   * No Alice this soon after Cheshire's tap: her cut-in. The window shows
-   * 1.1-1.3 s after the tap, so this only matters if it is already open.
+   * No Alice this soon after Cheshire's tap: her cut-in, then her tail sweep
+   * as her tsums vanish, which takes taps no more (~1.6 s on the emulator,
+   * though the window shows from ~1.2 s). An Alice tap at 1.4 s was lost.
    */
-  cheshireCutInMs: 900,
+  cheshireCutInMs: 1800,
+  /** No Cheshire this soon after Alice's tap: her cut-in would take it. */
+  aliceCutInMs: 2000,
   /** After Cheshire's tap, how long to watch for her window, and how often. */
   cheshireWindowWaitMs: 2500,
   windowPollMs: 80,
@@ -121,6 +124,11 @@ var gAliceCheshire = {
   missingLogged: 0,
   /** When Alice was first read full and not fired; 0 not held. */
   aliceHeldSince: 0,
+  /**
+   * Alice is waiting for an almost full Cheshire. Kept until Cheshire fires
+   * or the cap: the burst as Cheshire fills covers her half and reads empty.
+   */
+  holding: false,
   /** The half `pickHalves` last chose, for `afterActivate`. */
   firing: '' as '' | 'cheshire' | 'alice',
   /** The last face tap. */
@@ -137,6 +145,7 @@ function aliceCheshireState(ts: Tsum): typeof gAliceCheshire {
     s.logged = false;
     s.missingLogged = 0;
     s.aliceHeldSince = 0;
+    s.holding = false;
     s.firing = '';
     s.face = {x: 0, y: 0, at: 0};
   }
@@ -350,24 +359,25 @@ registerSkill({
       && (s.cheshireAt === 0 || now - s.cheshireAt >= cfg.cheshireRefireMs);
     alice = alice && !!button && button.aliceFull
       && (s.aliceAt === 0 || now - s.aliceAt >= cfg.aliceRefireMs);
-    const heldBefore = s.aliceHeldSince > 0;
     if (!alice) {
       s.aliceHeldSince = 0;
+      s.holding = false;
     } else if (s.aliceHeldSince === 0) {
       s.aliceHeldSince = now;
     }
     let pick: '' | 'cheshire' | 'alice' = '';
-    if (cheshire) {
+    if (cheshire && now - s.aliceAt >= cfg.aliceCutInMs) {
       pick = 'cheshire';
     } else if (alice && now - s.cheshireAt >= cfg.cheshireCutInMs) {
       // Inside Cheshire's window: at once. Outside it: at once, unless
       // Cheshire is almost full and worth waiting for.
       pick = 'alice';
       const lit = button ? button.cheshireLit : 0;
-      if (lit >= AliceCheshireButton.almostLit && now - s.aliceHeldSince < cfg.aliceHoldMaxMs
-          && !aliceCheshireLook(ts, s)) {
+      if ((s.holding || lit >= AliceCheshireButton.almostLit)
+          && now - s.aliceHeldSince < cfg.aliceHoldMaxMs && !aliceCheshireLook(ts, s)) {
         pick = '';
-        if (!heldBefore) {
+        if (!s.holding) {
+          s.holding = true;
           logInfo(Log.Skill.AliceCheshireHeld, { cheshireLit: lit });
         }
       }
@@ -407,6 +417,7 @@ registerSkill({
       if (half === 'alice') {
         s.aliceAt = at;
         s.aliceHeldSince = 0;
+        s.holding = false;
       }
       skillRandomizeAndWait(ts);
       return;
@@ -416,9 +427,13 @@ registerSkill({
     // `maybeAutoTapSkill` returns to a chain batch, not to the loop's
     // `while (useSkill)`.
     s.cheshireAt = at;
+    s.holding = false;
     const cfg = AliceCheshireConfig;
     while (ts.isRunning && Date.now() - at < cfg.cheshireWindowWaitMs) {
       if (aliceCheshireLook(ts, s)) {
+        // Open, but her tail sweep may still be taking taps.
+        const left = at + cfg.cheshireCutInMs - Date.now();
+        if (left > 0) { ts.sleep(left); }
         ts.useSkill(board);
         return;
       }
