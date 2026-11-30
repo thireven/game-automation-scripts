@@ -1686,6 +1686,8 @@ interface Tsum {
   readTsumFavorite(): boolean;
   /** The Tsum List export. False only when it stood aside for a round. */
   taskExportTsumList(): boolean;
+  /** After a level-cap raise: write the panel's tsum's new level and cap into the list file. */
+  noteRaisedLevelCap(): void;
   /** How many of the eight cards are still loading placeholders. */
   collectionLoadingCards(): number;
   /** Wait for the grid's placeholder cards to load; false when they did not in time. */

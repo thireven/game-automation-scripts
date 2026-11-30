@@ -500,6 +500,28 @@ check('tsum list: level and skill level chips', JSON.stringify(tagged.lists.tsum
   [[[50, 50], [3, 6]], [null, [2]], undefined]), tagged.lists.tsums);
 check('tsum list: note dates the levels', tagged.listInfo.tsums.note === 'Levels from the Tsum List of Nov 28',
   tagged.listInfo.tsums);
+// A level-cap raise writes the panel's tsum's new level and cap back (noteRaisedLevelCap), off a fake panel.
+fs.writeFileSync(listFile, JSON.stringify({ at: '2026-11-28T12:00:00.000', build: 'global', tsums: [
+  { order: 1, tsum: 'arielplus', name: 'Ariel+', level: 50, levelCap: 50, skill: 3, skillMax: 6 },
+  { order: 2, tsum: 'mickey', name: 'Mickey', level: null, levelCap: null, skill: 2, skillMax: null },
+  { order: 3, tsum: 'goofy', name: 'Goofy', level: 20, levelCap: 20, skill: 1, skillMax: 6 }] }));
+const raiseNoted = (short, read, build) => {
+  ctx.Tsum.prototype.noteRaisedLevelCap.call({
+    gameBuild: () => build || 'global', collectionOffersRaise: () => false, readStatsNumbers: () => read,
+    identifyCollectionTsum: () => ({ short: short, confident: true }) });
+  return JSON.parse(fs.readFileSync(listFile, 'utf8'));
+};
+let noted = raiseNoted('goofy', [20, 25]);
+check('tsum list: a raise updates only its tsum\'s level and cap', noted.tsums[2].level === 20
+  && noted.tsums[2].levelCap === 25 && noted.tsums[2].skill === 1 && noted.tsums[0].levelCap === 50
+  && noted.at === '2026-11-28T12:00:00.000', noted);
+const notedBefore = JSON.stringify(noted);
+noted = raiseNoted('arielplus', [30, 35]);
+check('tsum list: a raise read below the listed cap is not written', JSON.stringify(noted) === notedBefore, noted);
+noted = raiseNoted('donald', [10, 15]);
+check('tsum list: a raise of an unlisted tsum changes nothing', JSON.stringify(noted) === notedBefore, noted);
+noted = raiseNoted('goofy', [25, 30], 'jp');
+check('tsum list: a raise on another build leaves the list alone', JSON.stringify(noted) === notedBefore, noted);
 
 // --- Tsum's workflow run mode (buildRun) ----------------------------------------------
 const base = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'dispatchEval', 'presets', 'base.json'), 'utf8'));

@@ -115,12 +115,15 @@ restartIfSlow, loop, stop`), offered only when the engine has `gapRestartDevice`
 
 A node param on the `tsums` list needs this device's list, where each tsum's
 `order` is its card's position in the collection: `<device folder>/tsum_list_state.json` (`getDevicePath()`, which is per device),
-`{at, build, tsums: [{order, tsum, name, favorite, skill}]}`. `skill` is the tsum's skill level (null when unread), which Auto Set Skill Level reads; a file from before it has none.
+`{at, build, tsums: [{order, tsum, name, favorite, level, levelCap, skill, skillMax}]}`. `skill` is the tsum's skill level (null when unread), which Auto Set Skill Level reads; `level`, `levelCap` and `skillMax` feed the pickers' level chips. A file from before a field was kept has it null.
 
 - The Export Tsum List chore writes it, overwriting, only when an export ends
   with reason `end of list`. A partial export (stopped, page limit, page turn
   failed) does not. The CSV beside it is unchanged, so the stats site reading it
   is unaffected.
+- Each level-cap raise (the sweep, or Auto Unlock MyTsum Level) rewrites that
+  tsum's `level` and `levelCap` in it, off the panel after the raise; `at` stays
+  the export's date. A tsum it cannot name, or not listed once, is left alone.
 - Keyed by the device id, not the CSV's `device` column: device names need not
   be unique, and a storage folder may be seen by more than one install. Nothing
   here assumes a particular emulator.

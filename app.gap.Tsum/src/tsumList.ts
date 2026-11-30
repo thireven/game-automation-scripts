@@ -26,6 +26,8 @@
 // GAP Companion workflow's `tsums` option list reads (src/workflow.ts). Keyed by the
 // device id rather than the name in the CSV's `device` column, because names
 // need not be unique and the storage folder may be seen by more than one install.
+// A level-cap raise (levelCap.ts) updates that tsum's level and cap in it
+// (`noteRaisedLevelCap`).
 // ---------------------------------------------------------------------------
 
 /** 797 tsums is 100 pages; a runaway guard. */
@@ -133,13 +135,17 @@ function tsumListReadPair(ts: Tsum, region: StatsRegion): number[] | null {
   return null;
 }
 
-/** The detail panel's level and skill, each `[now, max]` or null. */
-Tsum.prototype.readTsumDetail = function() {
+/** The detail panel's level `[now, cap]`, or null. */
+function tsumListReadLevel(ts: Tsum): number[] | null {
   const r = TsumListRegions;
   // The level row moves right to make room for the raise-cap padlock.
-  const dx = this.collectionOffersRaise() ? r.levelCappedDx : 0;
-  const level = Object.assign({}, r.level, {x: r.level.x + dx});
-  return {level: tsumListReadPair(this, level), skill: tsumListReadPair(this, r.skill)};
+  const dx = ts.collectionOffersRaise() ? r.levelCappedDx : 0;
+  return tsumListReadPair(ts, Object.assign({}, r.level, {x: r.level.x + dx}));
+}
+
+/** The detail panel's level and skill, each `[now, max]` or null. */
+Tsum.prototype.readTsumDetail = function() {
+  return {level: tsumListReadLevel(this), skill: tsumListReadPair(this, TsumListRegions.skill)};
 }
 
 /**
@@ -755,21 +761,59 @@ function tsumListFilePath(): string {
 
 /** Writes this device's list file from a whole export. Never throws. */
 function tsumListSaveFile(rows: TsumListRow[], build: GameBuild): void {
-  const path = tsumListFilePath();
-  if (path === '') {
-    return;
-  }
   const file: TsumListFile = { at: new Date().toISOString(), build: build, tsums: [] };
   for (let i = 0; i < rows.length; i++) {
     file.tsums.push({ order: rows[i].order, tsum: rows[i].tsum, name: rows[i].name, favorite: rows[i].favorite === true,
       level: rows[i].level, levelCap: rows[i].levelCap, skill: rows[i].skill, skillMax: rows[i].skillMax });
   }
+  if (tsumListWriteFile(file)) {
+    logInfo(Log.TsumList.FileWritten, 'Saved the Tsum list for workflows',
+      { file: tsumListFilePath(), tsums: rows.length });
+  }
+}
+
+/** Writes `file` as this device's list file; false (logged) when it could not. */
+function tsumListWriteFile(file: TsumListFile): boolean {
+  const path = tsumListFilePath();
+  if (path === '') {
+    return false;
+  }
   try {
     writeFile(path, JSON.stringify(file));
-    logInfo(Log.TsumList.FileWritten, 'Saved the Tsum list for workflows',
-      { file: path, tsums: rows.length });
+    return true;
   } catch (e) {
     logWarn(Log.TsumList.WriteFailed, 'Could not write the Tsum list', { file: path, errorText: String(e) });
+    return false;
+  }
+}
+
+/**
+ * After a level-cap raise, while the detail panel still shows the raised tsum:
+ * write its new level and cap into the list file, so the companion's level
+ * chips need no new export. Reads nothing without a list file that has levels.
+ * Skips a tsum it cannot name, one not listed exactly once, and a cap read
+ * lower than the list's (a misread or the wrong tsum). `at` keeps the export's date.
+ */
+Tsum.prototype.noteRaisedLevelCap = function() {
+  const file = tsumListLoadFile();
+  if (file === null || file.build !== this.gameBuild() || !file.tsums.some((r) => r.level !== null)) {
+    return;
+  }
+  const id = this.identifyCollectionTsum();
+  const level = tsumListReadLevel(this);
+  const rows = id === null || !id.confident ? [] : file.tsums.filter((r) => r.tsum === id.short);
+  const row = rows.length === 1 ? rows[0] : null;
+  if (row === null || level === null || (row.levelCap !== null && level[1] < row.levelCap)) {
+    logDebug(Log.TsumList.RaiseSkipped, {tsum: id === null ? null : id.short, confident: id !== null && id.confident,
+      rows: rows.length, read: level, listedCap: row === null ? null : row.levelCap});
+    return;
+  }
+  const was = [row.level, row.levelCap];
+  row.level = level[0];
+  row.levelCap = level[1];
+  if (tsumListWriteFile(file)) {
+    logInfo(Log.TsumList.RaiseNoted, 'Updated the Tsum List with the raised level cap',
+      {tsum: row.tsum, level: row.level, levelCap: row.levelCap, was: was});
   }
 }
 

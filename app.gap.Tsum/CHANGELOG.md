@@ -54,6 +54,16 @@ release note; they fold back in here when she ships.
 *Companion*
 - When the script raises a tsum's level cap, the companion app's tsum pickers show its new level without another Tsum List export.
 
+### Added
+
+- **Level-cap raises update `tsum_list_state.json`.** After each raise (the
+  sweep and Auto Unlock MyTsum Level, via `raiseSelectedLevelCap`),
+  `noteRaisedLevelCap` names the panel's tsum and re-reads its level, then
+  writes that row's `level`/`levelCap`. Skipped with no list (or one without
+  levels, or another build's), an unnamed or unlisted tsum, or a cap read below
+  the list's. `at` keeps the export's date. Logs `tsumList.raiseNoted` /
+  `tsumList.raiseSkipped`.
+
 ## [6.0b37]
 
 ### Summary

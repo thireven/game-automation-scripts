@@ -492,6 +492,10 @@ namespace Log {
     WriteFailed     = 'tsumList.writeFailed',
     /** `tsum_list_<device id>.json`, the workflow's `tsums` list, was written. */
     FileWritten     = 'tsumList.fileWritten',
+    /** A level-cap raise updated its tsum's level and cap in the list file. */
+    RaiseNoted      = 'tsumList.raiseNoted',
+    /** A level-cap raise left the list file alone: tsum unnamed or not listed, or the cap unread. */
+    RaiseSkipped    = 'tsumList.raiseSkipped',
     /** Auto Set Skill Level took the level from the list. */
     SkillApplied    = 'tsumList.skillApplied',
     /** Auto Set Skill Level found no level for the selected tsum and kept the typed one. */

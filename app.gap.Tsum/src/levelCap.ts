@@ -644,6 +644,8 @@ Tsum.prototype.raiseSelectedLevelCap = function(fields) {
     return false;
   }
   logInfo(Log.Unlock.Raised, fields);
+  // The panel still shows the raised tsum: keep the Tsum List's level chips current.
+  this.noteRaisedLevelCap();
   return true;
 }
 
