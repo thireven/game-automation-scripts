@@ -52,12 +52,12 @@ release note; they fold back in here when she ships.
 **Additions**
 
 *Skills*
-- Alice & Cheshire skill added (Alpha): plays as Pair Tsum and taps the Cheshire faces as soon as they appear.
+- Alice & Cheshire skill added (Beta): plays as Pair Tsum and taps the Cheshire faces as soon as they appear.
 
 ### Added
 
 - **Alice & Cheshire skill** (`src/skills/aliceCheshire.ts`, `SkillType.AliceCheshire`,
-  share `A`, Alpha). Pair Tsum's two buttons, plus the faces Cheshire's skill
+  share `A`, Beta). Pair Tsum's two buttons, plus the faces Cheshire's skill
   leaves: each scan inside her window taps the violet faces it sees, and once
   more before each activation, whose cut-in took them in the 2026-11-30 JP
   recording. The window is read off the violet forest background beside the

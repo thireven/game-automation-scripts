@@ -91,9 +91,9 @@ interface SkillOption {
  */
 var SkillsDeclared: SkillOption[] = [
     // --- Burst: fires, clears, hands the board back --------------------------
-    // A pair: Alice held for Cheshire's window, the Cheshire face tapped late.
+    // A pair: Pair Tsum's activation, plus the Cheshire faces tapped.
     {key: SkillType.AliceCheshire, share: 'A', title: UiText.SkillAliceCheshire,
-     status: ReleaseStatus.Alpha, group: UiText.SkillGroupBurst},
+     status: ReleaseStatus.Beta, group: UiText.SkillGroupBurst},
     {key: SkillType.Burst, share: 'b', title: UiText.SkillBurst,
      status: ReleaseStatus.Production, group: UiText.SkillGroupBurst},
     {key: SkillType.CabbageMickey, share: 'g', title: UiText.SkillCabbageMickey,
