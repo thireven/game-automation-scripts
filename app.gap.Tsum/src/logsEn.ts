@@ -65,7 +65,7 @@ var LogsEn = {
   [Log.Skill.CloudSecondCharge]: '[KH2 Cloud] Second charge ready',
   [Log.Skill.CloudOutOfTime]: '[KH2 Cloud] Round nearly over, firing the first charge',
   [Log.Skill.AliceCheshireFire]: '[Alice & Cheshire] Skill fired',
-  [Log.Skill.AliceCheshireHeld]: "[Alice & Cheshire] Alice held for Cheshire's skill",
+  [Log.Skill.AliceCheshireHeld]: '[Alice & Cheshire] Alice waiting: Cheshire almost full',
   [Log.Skill.AliceCheshireFace]: '[Alice & Cheshire] Cheshire face tapped',
   [Log.Skill.AliceCheshireWindow]: "[Alice & Cheshire] Cheshire's skill window changed",
   [Log.Skill.AliceCheshireNoWindow]: "[Alice & Cheshire] Cheshire fired but her skill window was not seen",

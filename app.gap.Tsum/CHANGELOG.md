@@ -52,14 +52,16 @@ release note; they fold back in here when she ships.
 **Additions**
 
 *Skills*
-- Alice & Cheshire skill added (Alpha): Cheshire goes first, Alice waits for Cheshire's skill so her combo clears fire, and Cheshire faces are tapped as soon as they appear.
+- Alice & Cheshire skill added (Alpha): Alice fires the moment Cheshire's skill starts so her combo clears go off, waits only when Cheshire is almost full, and Cheshire faces are tapped as soon as they appear.
 
 ### Added
 
 - **Alice & Cheshire skill** (`src/skills/aliceCheshire.ts`, `SkillType.AliceCheshire`,
   share `A`, Alpha). Pair Tsum's two buttons (Cheshire `gameSkill1`, Alice
-  `gameSkill2`); Alice is held until Cheshire's window is open, capped at 20 s
-  held. The window is read off the violet forest background either side of
+  `gameSkill2`); Alice fires when full unless Cheshire's gauge is almost full
+  (read off its pie sweep, `AliceCheshireGauge`), then waits for her, at most
+  12 s. After Cheshire's tap the skill watches for her window and fires Alice
+  the moment it opens, through `useSkill` itself. The window is read off the violet forest background either side of
   the timer (28-32 s in the 2026-11-30 JP recording against the 8-14 s skill
   text, since Alice's cut-ins stop its clock). Inside it every scan taps the
   violet Cheshire faces it sees, and once more before each activation. A half
