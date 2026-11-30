@@ -69,7 +69,9 @@ release note; they fold back in here when she ships.
   is not picked again within its refill time: each cut-in ends on a flash that
   reads as a full gauge.
 - **`SkillHandler.pickHalves`**: which ready halves of a two-button skill fire;
-  a held half costs one gauge read. Pair Tsum declares none and is unchanged.
+  a held half costs one gauge read. Also asked by `maybeAutoTapSkill`, which
+  then reads both buttons, so a ready half fires between chains. Pair Tsum
+  declares none and is unchanged.
 
 ## [6.0b38]
 

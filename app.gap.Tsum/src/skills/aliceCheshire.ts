@@ -39,8 +39,11 @@ var AliceCheshireConfig = {
    * though the window shows from ~1.2 s). An Alice tap at 1.4 s was lost.
    */
   cheshireCutInMs: 1800,
-  /** No Cheshire this soon after Alice's tap: her cut-in would take it. */
-  aliceCutInMs: 2000,
+  /**
+   * No Cheshire this soon after Alice's tap: her cut-in and her Alices growing
+   * stop the round clock ~2.7 s, and a Cheshire tap at 2.05 s was lost.
+   */
+  aliceCutInMs: 3000,
   /** After Cheshire's tap, how long to watch for her window, and how often. */
   cheshireWindowWaitMs: 2500,
   windowPollMs: 80,
@@ -122,13 +125,13 @@ var gAliceCheshire = {
   logged: false,
   /** The last Cheshire fire whose missing window was already logged. */
   missingLogged: 0,
-  /** When Alice was first read full and not fired; 0 not held. */
-  aliceHeldSince: 0,
   /**
-   * Alice is waiting for an almost full Cheshire. Kept until Cheshire fires
-   * or the cap: the burst as Cheshire fills covers her half and reads empty.
+   * When Alice began waiting for an almost full Cheshire; 0 not waiting. Kept
+   * until a half fires or the cap, whatever the reads do meanwhile: the burst
+   * as Cheshire fills reads her half empty, and an effect over Alice's half
+   * reads it not full.
    */
-  holding: false,
+  holdSince: 0,
   /** The half `pickHalves` last chose, for `afterActivate`. */
   firing: '' as '' | 'cheshire' | 'alice',
   /** The last face tap. */
@@ -144,8 +147,7 @@ function aliceCheshireState(ts: Tsum): typeof gAliceCheshire {
     s.curtainAt = 0;
     s.logged = false;
     s.missingLogged = 0;
-    s.aliceHeldSince = 0;
-    s.holding = false;
+    s.holdSince = 0;
     s.firing = '';
     s.face = {x: 0, y: 0, at: 0};
   }
@@ -359,12 +361,6 @@ registerSkill({
       && (s.cheshireAt === 0 || now - s.cheshireAt >= cfg.cheshireRefireMs);
     alice = alice && !!button && button.aliceFull
       && (s.aliceAt === 0 || now - s.aliceAt >= cfg.aliceRefireMs);
-    if (!alice) {
-      s.aliceHeldSince = 0;
-      s.holding = false;
-    } else if (s.aliceHeldSince === 0) {
-      s.aliceHeldSince = now;
-    }
     let pick: '' | 'cheshire' | 'alice' = '';
     if (cheshire && now - s.aliceAt >= cfg.aliceCutInMs) {
       pick = 'cheshire';
@@ -372,13 +368,14 @@ registerSkill({
       // Inside Cheshire's window: at once. Outside it: at once, unless
       // Cheshire is almost full and worth waiting for.
       pick = 'alice';
-      const lit = button ? button.cheshireLit : 0;
-      if ((s.holding || lit >= AliceCheshireButton.almostLit)
-          && now - s.aliceHeldSince < cfg.aliceHoldMaxMs && !aliceCheshireLook(ts, s)) {
-        pick = '';
-        if (!s.holding) {
-          s.holding = true;
+      if (!aliceCheshireLook(ts, s)) {
+        const lit = button ? button.cheshireLit : 0;
+        if (s.holdSince === 0 && lit >= AliceCheshireButton.almostLit) {
+          s.holdSince = now;
           logInfo(Log.Skill.AliceCheshireHeld, { cheshireLit: lit });
+        }
+        if (s.holdSince > 0 && now - s.holdSince < cfg.aliceHoldMaxMs) {
+          pick = '';
         }
       }
     }
@@ -416,8 +413,7 @@ registerSkill({
     if (half !== 'cheshire') {
       if (half === 'alice') {
         s.aliceAt = at;
-        s.aliceHeldSince = 0;
-        s.holding = false;
+        s.holdSince = 0;
       }
       skillRandomizeAndWait(ts);
       return;
@@ -427,7 +423,7 @@ registerSkill({
     // `maybeAutoTapSkill` returns to a chain batch, not to the loop's
     // `while (useSkill)`.
     s.cheshireAt = at;
-    s.holding = false;
+    s.holdSince = 0;
     const cfg = AliceCheshireConfig;
     while (ts.isRunning && Date.now() - at < cfg.cheshireWindowWaitMs) {
       if (aliceCheshireLook(ts, s)) {

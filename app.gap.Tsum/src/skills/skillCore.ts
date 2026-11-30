@@ -747,6 +747,13 @@ Tsum.prototype.maybeAutoTapSkill = function(board) {
     const img = this.screenshot();
     try {
       status = this.checkSkillReadiness(img, Button.gameSkill1);
+      // A pair that picks its halves: either may be the one, and only the
+      // skill knows whether a ready one fires now (a held half stays put).
+      if (handler && handler.usesSecondButton && handler.pickHalves) {
+        const pick = handler.pickHalves(this, status === SkillReadiness.Active,
+          this.checkSkillReadiness(img, Button.gameSkill2) === SkillReadiness.Active);
+        status = pick.first || pick.second ? SkillReadiness.Active : SkillReadiness.Far;
+      }
     } finally {
       releaseImage(img);
     }
