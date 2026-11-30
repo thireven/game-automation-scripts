@@ -1,100 +1,33 @@
-// Alice & Cheshire (Pair). A pair tsum whose two halves combine.
+// Alice & Cheshire (Pair). Plays as Pair Tsum, plus the Cheshire faces.
 //
 // One button split on the diagonal: Cheshire bottom-right (gameSkill1), Alice
-// top-left (gameSkill2).
-//   - Cheshire: the Cheshire tsums vanish for a while.
-//   - Alice: the Alices on the board grow big. Used *during* Cheshire's skill
-//     she alternates a centre clear that drops big Alices with a vertical-line
-//     clear that drops small ones (cleared along with any chain).
-//   - While Cheshire's skill lasts, chains make a Cheshire face (a violet disc
-//     with a grin) that a tap clears like a Bomb.
+// top-left (gameSkill2), each fired when ready as Pair Tsum does. While
+// Cheshire's skill lasts, chains make a Cheshire face (a violet disc with a
+// grin) that a tap clears like a Bomb. Each scan inside her window taps every
+// face it sees (`watchScan`), and one more look goes before each activation
+// (`beforeActivate`): an activation's cut-in took the face with it in the
+// recording.
 //
-// So, on top of Pair Tsum (`pickHalves`):
-//   - Cheshire fires whenever full.
-//   - Alice fires whenever full, except while Cheshire's gauge is almost full:
-//     then she waits for Cheshire, at most `aliceHoldMaxMs`. After Cheshire's
-//     tap the skill watches for her window and fires a full Alice the moment
-//     it opens.
-//   - "Full" is read off each half's own colour (`AliceCheshireButton`), on
-//     top of the stock gauge read: that one reads anything but navy or light
-//     blue as full, and the glow of one full half or the flash as it fills
-//     made the other read full too.
-//   - Each scan inside the window taps every face it sees (`watchScan`), and
-//     one more look goes before each activation (`beforeActivate`): an
-//     activation's cut-in took the face with it in the recording.
+// The window is read off the screen: while it is open the game's background
+// is a violet forest (`game_skill_eff_alicepr_bg_01`), seen either side of
+// the timer. Faces are looked for only then.
 //
-// The window is read off the screen, not timed: while it is open the game's
-// background is a violet forest (`game_skill_eff_alicepr_bg_01`), seen either
-// side of the timer. It lasted 28-32 s in the 2026-11-30 JP recording, far
-// past the 8-14 s the skill text gives, because every Alice cut-in inside it
-// stops its clock.
-
+// The fuller version (Alice held for Cheshire's window, each half's gauge read
+// off its colour) is on the local branch `alice-cheshire-pickhalves`.
 
 // ---- Tuning data ----------------------------------------------------------
 
-var AliceCheshireConfig = {
-  /**
-   * No Alice this soon after Cheshire's tap: her cut-in, then her tail sweep
-   * as her tsums vanish, which takes taps no more (~1.6 s on the emulator,
-   * though the window shows from ~1.2 s). An Alice tap at 1.4 s was lost.
-   */
-  cheshireCutInMs: 1800,
-  /**
-   * No Cheshire this soon after Alice's tap: her cut-in and her Alices growing
-   * stop the round clock ~2.7 s, and a Cheshire tap at 2.05 s was lost.
-   */
-  aliceCutInMs: 3000,
-  /** After Cheshire's tap, how long to watch for her window, and how often. */
-  cheshireWindowWaitMs: 2500,
-  windowPollMs: 80,
-  /**
-   * Least gap between taps on one half: it still shows full for a moment
-   * after its tap. A tap that did not take is tried again after this.
-   */
-  cheshireRefireMs: 2500,
-  aliceRefireMs: 1500,
-  /**
-   * The longest Alice waits for an almost full Cheshire, who took 3-7 s
-   * from `almostLit` to full in the recording; this bounds a misread.
-   */
-  aliceHoldMaxMs: 10000,
-  /** A face tapped at about this spot this recently is its own blast still showing. */
-  faceRetapMs: 700,
-  faceSameSpot: 12,
-  /** After a pre-activation face tap, so its clear starts before the cut-in. */
-  faceSettleMs: 200,
-};
-
 // Background left and right of the timer, in the 1080x1920 layout. All six
-// read violet for the whole of each window in the recording and none outside
-// one (normal, fever, cut-ins); on a device that letterboxes the background
-// (black above y ~175) they still sit inside the game. Alice's clears can cover
-// one side, so half of them is enough.
+// read violet for the whole of each window in the 2026-11-30 JP recording and
+// none outside one (normal, fever, cut-ins); on a device that letterboxes the
+// background (black above y ~175) they still sit inside the game. Alice's
+// clears can cover one side, so half of them is enough.
 var AliceCheshireCurtain = {
   points: [{x: 56, y: 248}, {x: 56, y: 296}, {x: 56, y: 352},
     {x: 336, y: 272}, {x: 352, y: 256}, {x: 360, y: 280}] as Point[],
   minLit: 3,
   /** One-frame gaps (a cut-in flash) do not close the window. */
   closeAfterMs: 1500,
-  /** A Cheshire fire with no window this long after it is logged once. */
-  missingAfterMs: 4000,
-};
-
-// Points inside each half of the button, clear of the faces, in the 1080x1920
-// layout (measured on both recordings). A half fills light blue over navy and
-// turns orange all at once when full; a flash, the other half's glow or a
-// tsum flying over shows none of that orange.
-var AliceCheshireButton = {
-  cheshire: [{x: 224, y: 1576}, {x: 236, y: 1594}, {x: 248, y: 1612}, {x: 260, y: 1636},
-    {x: 260, y: 1660}, {x: 128, y: 1714}, {x: 152, y: 1714}, {x: 176, y: 1720},
-    {x: 200, y: 1714}, {x: 212, y: 1702}] as Point[],
-  alice: [{x: 80, y: 1552}, {x: 110, y: 1546}, {x: 140, y: 1546}, {x: 170, y: 1552},
-    {x: 56, y: 1600}, {x: 56, y: 1630}, {x: 68, y: 1660}, {x: 92, y: 1654},
-    {x: 116, y: 1654}, {x: 140, y: 1648}] as Point[],
-  /** Full: at least this many orange, and more orange than blue. */
-  fullMin: 4,
-  /** Cheshire almost full: this many lit (light blue or orange), 3-7 s before full. */
-  almostLit: 7,
 };
 
 // The face in the 200px play square (`Config.screenResize`), measured on the
@@ -108,6 +41,11 @@ var AliceCheshireFace = {
   maxSpan: 22,
   minFill: 0.4,
   maxAspect: 1.6,
+  /** A face tapped at about this spot this recently is its own blast still showing. */
+  retapMs: 700,
+  sameSpot: 12,
+  /** After a pre-activation face tap, so its clear starts before the cut-in. */
+  settleMs: 200,
 };
 
 // ---- State ----------------------------------------------------------------
@@ -115,25 +53,10 @@ var AliceCheshireFace = {
 var gAliceCheshire = {
   /** `ts.roundUid` this state belongs to; a new round starts it over. */
   round: '',
-  /** When Cheshire was last tapped; 0 none this round. */
-  cheshireAt: 0,
-  /** When Alice was last tapped; 0 none this round. */
-  aliceAt: 0,
   /** When the window was last read open; 0 not this window. */
   curtainAt: 0,
   /** The window as last logged, so each change is logged once. */
   logged: false,
-  /** The last Cheshire fire whose missing window was already logged. */
-  missingLogged: 0,
-  /**
-   * When Alice began waiting for an almost full Cheshire; 0 not waiting. Kept
-   * until a half fires or the cap, whatever the reads do meanwhile: the burst
-   * as Cheshire fills reads her half empty, and an effect over Alice's half
-   * reads it not full.
-   */
-  holdSince: 0,
-  /** The half `pickHalves` last chose, for `afterActivate`. */
-  firing: '' as '' | 'cheshire' | 'alice',
   /** The last face tap. */
   face: {x: 0, y: 0, at: 0},
 };
@@ -142,13 +65,8 @@ function aliceCheshireState(ts: Tsum): typeof gAliceCheshire {
   const s = gAliceCheshire;
   if (s.round !== ts.roundUid) {
     s.round = ts.roundUid;
-    s.cheshireAt = 0;
-    s.aliceAt = 0;
     s.curtainAt = 0;
     s.logged = false;
-    s.missingLogged = 0;
-    s.holdSince = 0;
-    s.firing = '';
     s.face = {x: 0, y: 0, at: 0};
   }
   return s;
@@ -192,82 +110,14 @@ function aliceCheshireCurtainSeen(ts: Tsum): boolean {
 
 /** Read the window now and remember it. True while it is open. */
 function aliceCheshireLook(ts: Tsum, s: typeof gAliceCheshire): boolean {
-  const cfg = AliceCheshireCurtain;
   const now = Date.now();
   if (aliceCheshireCurtainSeen(ts)) { s.curtainAt = now; }
-  const open = s.curtainAt > 0 && now - s.curtainAt < cfg.closeAfterMs;
+  const open = s.curtainAt > 0 && now - s.curtainAt < AliceCheshireCurtain.closeAfterMs;
   if (open !== s.logged) {
     s.logged = open;
     logInfo(Log.Skill.AliceCheshireWindow, { open: open });
   }
-  // The read never matched after a Cheshire fire: say so once, it holds Alice.
-  if (s.cheshireAt > 0 && s.missingLogged !== s.cheshireAt && s.curtainAt < s.cheshireAt
-      && now - s.cheshireAt > cfg.missingAfterMs) {
-    s.missingLogged = s.cheshireAt;
-    logWarn(Log.Skill.AliceCheshireNoWindow, { sinceMs: now - s.cheshireAt });
-  }
   return open;
-}
-
-// ---- Button read ---------------------------------------------------------
-
-interface AliceCheshireHalves {
-  cheshireFull: boolean;
-  aliceFull: boolean;
-  /** Cheshire's points lit (light blue or orange). */
-  cheshireLit: number;
-}
-
-/** Both halves off one native crop of the button. */
-function aliceCheshireButtonRead(ts: Tsum): AliceCheshireHalves {
-  const cfg = AliceCheshireButton;
-  const pts = cfg.cheshire.concat(cfg.alice);
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  for (const p of pts) {
-    minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
-    minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
-  }
-  const topLeft = ts.toRealXY(minX, minY);
-  const bottomRight = ts.toRealXY(maxX, maxY);
-  const x = Math.max(0, topLeft.x);
-  const y = Math.max(0, topLeft.y);
-  const img = getScreenshotModify(x, y, Math.max(1, bottomRight.x - x + 1),
-    Math.max(1, bottomRight.y - y + 1), 0, 0, 100);
-  let colors: Color[];
-  try {
-    colors = getImageColors(img, pts.map((p) => {
-      const r = ts.toRealXY(p.x, p.y);
-      return {x: r.x - x, y: r.y - y};
-    }));
-  } finally {
-    releaseImage(img);
-  }
-  const count = function(from: number, to: number) {
-    let orange = 0, blue = 0;
-    for (let i = from; i < to; i++) {
-      const c = colors[i];
-      if (c.r >= 200 && c.g >= 90 && c.g <= 215 && c.b <= 110) {
-        orange++;
-      } else if (c.r <= 140 && c.b >= 80 && (c.g >= 150 ? c.b >= 180 : c.g <= 120 && c.b <= 190)) {
-        blue++;  // light blue (filling) or navy (empty)
-      }
-    }
-    return {orange: orange, blue: blue};
-  };
-  const n = cfg.cheshire.length;
-  const ch = count(0, n);
-  const al = count(n, pts.length);
-  let lit = 0;
-  for (let i = 0; i < n; i++) {
-    const c = colors[i];
-    if ((c.r >= 200 && c.g >= 90 && c.g <= 215 && c.b <= 110)
-        || (c.g >= 150 && c.b >= 180 && c.r <= 140)) { lit++; }
-  }
-  return {
-    cheshireFull: ch.orange >= cfg.fullMin && ch.orange > ch.blue,
-    aliceFull: al.orange >= cfg.fullMin && al.orange > al.blue,
-    cheshireLit: lit,
-  };
 }
 
 // ---- Face read ------------------------------------------------------------
@@ -329,12 +179,12 @@ function aliceCheshireFindFaces(img: NativeImage): Point[] {
 /** Tap every face on `img` (a play-square frame), less one just tapped. How many. */
 function aliceCheshireTapFaces(ts: Tsum, s: typeof gAliceCheshire, img: NativeImage, from: string): number {
   if (!ts.mayTouchBoard()) { return 0; }
-  const cfg = AliceCheshireConfig;
+  const cfg = AliceCheshireFace;
   const now = Date.now();
   let tapped = 0;
   for (const f of aliceCheshireFindFaces(img)) {
     const dx = f.x - s.face.x, dy = f.y - s.face.y;
-    if (now - s.face.at < cfg.faceRetapMs && dx * dx + dy * dy <= cfg.faceSameSpot * cfg.faceSameSpot) {
+    if (now - s.face.at < cfg.retapMs && dx * dx + dy * dy <= cfg.sameSpot * cfg.sameSpot) {
       continue;
     }
     tapGameBubble(ts, {x: f.x, y: f.y, r: 0});
@@ -350,38 +200,6 @@ function aliceCheshireTapFaces(ts: Tsum, s: typeof gAliceCheshire, img: NativeIm
 registerSkill({
   types: [SkillType.AliceCheshire],
   usesSecondButton: true,
-  pickHalves: function(ts, cheshire, alice) {
-    const cfg = AliceCheshireConfig;
-    const s = aliceCheshireState(ts);
-    const now = Date.now();
-    // The stock read says either half may be full; the halves' colours say
-    // which really is.
-    const button = cheshire || alice ? aliceCheshireButtonRead(ts) : undefined;
-    cheshire = cheshire && !!button && button.cheshireFull
-      && (s.cheshireAt === 0 || now - s.cheshireAt >= cfg.cheshireRefireMs);
-    alice = alice && !!button && button.aliceFull
-      && (s.aliceAt === 0 || now - s.aliceAt >= cfg.aliceRefireMs);
-    let pick: '' | 'cheshire' | 'alice' = '';
-    if (cheshire && now - s.aliceAt >= cfg.aliceCutInMs) {
-      pick = 'cheshire';
-    } else if (alice && now - s.cheshireAt >= cfg.cheshireCutInMs) {
-      // Inside Cheshire's window: at once. Outside it: at once, unless
-      // Cheshire is almost full and worth waiting for.
-      pick = 'alice';
-      if (!aliceCheshireLook(ts, s)) {
-        const lit = button ? button.cheshireLit : 0;
-        if (s.holdSince === 0 && lit >= AliceCheshireButton.almostLit) {
-          s.holdSince = now;
-          logInfo(Log.Skill.AliceCheshireHeld, { cheshireLit: lit });
-        }
-        if (s.holdSince > 0 && now - s.holdSince < cfg.aliceHoldMaxMs) {
-          pick = '';
-        }
-      }
-    }
-    s.firing = pick;
-    return {first: pick === 'cheshire', second: pick === 'alice'};
-  },
   // Reads the window every scan; inside it, taps the faces off the scan's frame.
   watchScan: function(ts, img) {
     const s = aliceCheshireState(ts);
@@ -395,45 +213,15 @@ registerSkill({
     const img = ts.playScreenshotSquare();
     let tapped = 0;
     try {
-      tapped = aliceCheshireTapFaces(ts, s, img, s.firing || 'activate');
+      tapped = aliceCheshireTapFaces(ts, s, img, 'activate');
     } finally {
       releaseImage(img);
     }
     if (tapped > 0) {
-      ts.sleep(AliceCheshireConfig.faceSettleMs);
+      ts.sleep(AliceCheshireFace.settleMs);
     }
   },
-  afterActivate: function(ts, board, activatedAt) {
-    const s = aliceCheshireState(ts);
-    const at = activatedAt || Date.now();
-    const inWindow = s.curtainAt > 0 && at - s.curtainAt < AliceCheshireCurtain.closeAfterMs;
-    const half = s.firing;
-    s.firing = '';
-    logInfo(Log.Skill.AliceCheshireFire, { half: half, inWindow: inWindow });
-    if (half !== 'cheshire') {
-      if (half === 'alice') {
-        s.aliceAt = at;
-        s.holdSince = 0;
-      }
-      skillRandomizeAndWait(ts);
-      return;
-    }
-    // Cheshire: watch for her window rather than settle the board, then let a
-    // held Alice fire the moment it opens. Through `useSkill` itself, since
-    // `maybeAutoTapSkill` returns to a chain batch, not to the loop's
-    // `while (useSkill)`.
-    s.cheshireAt = at;
-    s.holdSince = 0;
-    const cfg = AliceCheshireConfig;
-    while (ts.isRunning && Date.now() - at < cfg.cheshireWindowWaitMs) {
-      if (aliceCheshireLook(ts, s)) {
-        // Open, but her tail sweep may still be taking taps.
-        const left = at + cfg.cheshireCutInMs - Date.now();
-        if (left > 0) { ts.sleep(left); }
-        ts.useSkill(board);
-        return;
-      }
-      ts.sleep(cfg.windowPollMs);
-    }
+  afterActivate: function(ts) {
+    skillRandomizeAndWait(ts);
   }
 });

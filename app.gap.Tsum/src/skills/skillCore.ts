@@ -21,12 +21,6 @@ interface SkillGaugeRead {
   classify: (colors: Color[], ts: Tsum) => SkillReadiness;
 }
 
-/** The halves of a two-button skill to fire. See `SkillHandler.pickHalves`. */
-interface SkillHalves {
-  first: boolean;
-  second: boolean;
-}
-
 /** The play loop's chain limits for one skill. See `SkillHandler.chainLimits`. */
 interface SkillChainLimits {
   maxChain?: number;
@@ -45,13 +39,6 @@ interface SkillHandler {
   // The skill has two halves on two buttons (Pair Tsum): gameSkill2 counts
   // towards readiness and gets its own activation tap.
   usesSecondButton?: boolean;
-  // Which ready halves of a two-button skill fire now (`usesSecondButton`).
-  // For a pair whose halves combine (Alice & Cheshire: Alice only during
-  // Cheshire). Asked on each gauge read with what reads ready; a half it drops
-  // is held, and nothing left means no activation. Set, gameSkill1 is tapped
-  // only when picked; without it every ready half fires and gameSkill1 is
-  // always tapped.
-  pickHalves?: (ts: Tsum, first: boolean, second: boolean) => SkillHalves;
   // EXPERIMENTAL. The skill is choreographed but its choreography is anchored
   // to the activation instant rather than to its own entry, so it survives
   // being fired mid-chain for the overload. Opts the skill into the cheap
@@ -747,13 +734,6 @@ Tsum.prototype.maybeAutoTapSkill = function(board) {
     const img = this.screenshot();
     try {
       status = this.checkSkillReadiness(img, Button.gameSkill1);
-      // A pair that picks its halves: either may be the one, and only the
-      // skill knows whether a ready one fires now (a held half stays put).
-      if (handler && handler.usesSecondButton && handler.pickHalves) {
-        const pick = handler.pickHalves(this, status === SkillReadiness.Active,
-          this.checkSkillReadiness(img, Button.gameSkill2) === SkillReadiness.Active);
-        status = pick.first || pick.second ? SkillReadiness.Active : SkillReadiness.Far;
-      }
     } finally {
       releaseImage(img);
     }
@@ -884,8 +864,6 @@ Tsum.prototype.useSkill = function(board, fast) {
   let lookFrame = look.frame;
   const handler = SkillHandlers[this.skillType];
   const usesSecondButton = !!(handler && handler.usesSecondButton);
-  const pickHalves = usesSecondButton && handler ? handler.pickHalves : undefined;
-  let skillActive1 = false;
   let skillActive2 = false;
   // The look matched nothing but the board was scanned full a moment ago
   // (`SkillHudMissGraceMs`): the HUD rail was covered, not gone.
@@ -914,6 +892,7 @@ Tsum.prototype.useSkill = function(board, fast) {
     // filling and the tap that spends it.
     const cropped = !!fast && !usesSecondButton;
     for (let i = 0; i < 2; i++) {
+      let skillActive1: boolean;
       if (cropped) {
         skillActive1 = this.checkSkillReadinessFast() === SkillReadiness.Active;
       } else {
@@ -926,12 +905,6 @@ Tsum.prototype.useSkill = function(board, fast) {
         } finally {
           releaseImage(img);
         }
-      }
-      // A held half counts as not ready, so a hold costs one read, not two.
-      if (pickHalves) {
-        const pick = pickHalves(this, skillActive1, skillActive2);
-        skillActive1 = pick.first;
-        skillActive2 = pick.second;
       }
       if (skillActive1 || skillActive2) {
         if (i === 0) {
@@ -1018,10 +991,8 @@ Tsum.prototype.useSkill = function(board, fast) {
     }
     return true;
   }
-  if (!pickHalves || skillActive1) {
-    this.tap(Button.gameSkill1);
-    this.sleep(30);
-  }
+  this.tap(Button.gameSkill1);
+  this.sleep(30);
   if (skillActive2) {
     this.tap(Button.gameSkill2);
     this.sleep(30);

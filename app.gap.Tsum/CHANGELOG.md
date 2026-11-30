@@ -52,26 +52,17 @@ release note; they fold back in here when she ships.
 **Additions**
 
 *Skills*
-- Alice & Cheshire skill added (Alpha): Alice fires the moment Cheshire's skill starts so her combo clears go off, waits only when Cheshire is almost full, and Cheshire faces are tapped as soon as they appear.
+- Alice & Cheshire skill added (Alpha): plays as Pair Tsum and taps the Cheshire faces as soon as they appear.
 
 ### Added
 
 - **Alice & Cheshire skill** (`src/skills/aliceCheshire.ts`, `SkillType.AliceCheshire`,
-  share `A`, Alpha). Pair Tsum's two buttons (Cheshire `gameSkill1`, Alice
-  `gameSkill2`); Alice fires when full unless Cheshire's gauge is almost full,
-  then waits for her, at most 10 s. Each half's full and Cheshire's fill are
-  read off points inside that half (`AliceCheshireButton`): orange is full, and
-  the stock read alone took one half's glow or fill flash for the other full. After Cheshire's tap the skill watches for her window and fires Alice
-  the moment it opens, through `useSkill` itself. The window is read off the violet forest background either side of
-  the timer (28-32 s in the 2026-11-30 JP recording against the 8-14 s skill
-  text, since Alice's cut-ins stop its clock). Inside it every scan taps the
-  violet Cheshire faces it sees, and once more before each activation. A half
-  is not picked again within its refill time: each cut-in ends on a flash that
-  reads as a full gauge.
-- **`SkillHandler.pickHalves`**: which ready halves of a two-button skill fire;
-  a held half costs one gauge read. Also asked by `maybeAutoTapSkill`, which
-  then reads both buttons, so a ready half fires between chains. Pair Tsum
-  declares none and is unchanged.
+  share `A`, Alpha). Pair Tsum's two buttons, plus the faces Cheshire's skill
+  leaves: each scan inside her window taps the violet faces it sees, and once
+  more before each activation, whose cut-in took them in the 2026-11-30 JP
+  recording. The window is read off the violet forest background beside the
+  timer. The fuller version (Alice held for Cheshire, colour gauge reads) is on
+  the local branch `alice-cheshire-pickhalves`.
 
 ## [6.0b38]
 
