@@ -19,16 +19,25 @@
 //     one more look goes before each activation (`beforeActivate`): an
 //     activation's cut-in took the face with it in the recording.
 //
-// The window is read off the screen, not timed: while it is open the HUD's
-// top-left chrome turns violet (cyan normally, dark teal in fever). It lasted
-// 28-32 s in the 2026-11-30 JP recording, far past the 8-14 s the skill text
-// gives, because every Alice cut-in inside it stops its clock.
+// The window is read off the screen, not timed: while it is open the game's
+// background is a violet forest (`game_skill_eff_alicepr_bg_01`), seen either
+// side of the timer. It lasted 28-32 s in the 2026-11-30 JP recording, far
+// past the 8-14 s the skill text gives, because every Alice cut-in inside it
+// stops its clock.
+//
+// Each half's cut-in ends on a flash that reads as a full gauge for a moment,
+// so neither half is picked again until its gauge could really have refilled
+// (`cheshireRefireMs`, `aliceRefireMs`).
 
 // ---- Tuning data ----------------------------------------------------------
 
 var AliceCheshireConfig = {
   /** Cheshire's cut-in, tap to window open (1.1-1.3 s in the recording). */
   cheshireCutInMs: 1200,
+  /** Least gap between Cheshire fires: her gauge took 21-32 s to refill. */
+  cheshireRefireMs: 10000,
+  /** Least gap between Alice fires: her gauge refills in ~5-6 s. */
+  aliceRefireMs: 3000,
   /**
    * Alice held full this long with no window fires her alone. Her gauge
    * refills in ~5-6 s, so this decides how often she fires outside windows:
@@ -42,12 +51,15 @@ var AliceCheshireConfig = {
   faceSettleMs: 200,
 };
 
-// The HUD's top-left chrome, in the 1080x1920 layout (540-space x 8-30,
-// y 62-72). Read (33,25,157) to (88,39,255) for the whole of each window and
-// never outside one: (3,154,207) normally, (0,29,37) in fever.
+// Background left and right of the timer, in the 1080x1920 layout. All six
+// read violet for the whole of each window in the recording and none outside
+// one (normal, fever, cut-ins); on a device that letterboxes the background
+// (black above y ~175) they still sit inside the game. Alice's clears can cover
+// one side, so half of them is enough.
 var AliceCheshireCurtain = {
-  points: [{x: 20, y: 128}, {x: 38, y: 134}, {x: 56, y: 140}] as Point[],
-  minLit: 2,
+  points: [{x: 56, y: 248}, {x: 56, y: 296}, {x: 56, y: 352},
+    {x: 336, y: 272}, {x: 352, y: 256}, {x: 360, y: 280}] as Point[],
+  minLit: 3,
   /** One-frame gaps (a cut-in flash) do not close the window. */
   closeAfterMs: 1500,
   /** A Cheshire fire with no window this long after it is logged once. */
@@ -74,6 +86,8 @@ var gAliceCheshire = {
   round: '',
   /** When Cheshire was last tapped; 0 none this round. */
   cheshireAt: 0,
+  /** When Alice was last tapped; 0 none this round. */
+  aliceAt: 0,
   /** When the window was last read open; 0 not this window. */
   curtainAt: 0,
   /** The window as last logged, so each change is logged once. */
@@ -93,6 +107,7 @@ function aliceCheshireState(ts: Tsum): typeof gAliceCheshire {
   if (s.round !== ts.roundUid) {
     s.round = ts.roundUid;
     s.cheshireAt = 0;
+    s.aliceAt = 0;
     s.curtainAt = 0;
     s.logged = false;
     s.missingLogged = 0;
@@ -105,12 +120,12 @@ function aliceCheshireState(ts: Tsum): typeof gAliceCheshire {
 
 // ---- Window read ----------------------------------------------------------
 
-/** The window's violet: blue well over green, red no lower than green. */
+/** The forest's violet: blue well over green and red; dark navy (8,11,128) counts. */
 function aliceCheshireCurtainColor(c: Color): boolean {
-  return c.b >= 120 && c.b - c.g >= 50 && c.r >= c.g - 10;
+  return c.b >= 90 && c.b - c.g >= 45 && c.b >= c.r + 20 && c.r >= c.g - 15;
 }
 
-/** Whether the chrome is violet now, off a native crop of the corner (~2 ms). */
+/** Whether the background is the forest now, off one native crop round the timer. */
 function aliceCheshireCurtainSeen(ts: Tsum): boolean {
   const pts = AliceCheshireCurtain.points;
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -248,6 +263,9 @@ registerSkill({
     } else if (s.aliceHeldSince === 0) {
       s.aliceHeldSince = now;
     }
+    // A read this soon after a fire is the cut-in's flash, not a refill.
+    cheshire = cheshire && (s.cheshireAt === 0 || now - s.cheshireAt >= cfg.cheshireRefireMs);
+    alice = alice && (s.aliceAt === 0 || now - s.aliceAt >= cfg.aliceRefireMs);
     let pick: '' | 'cheshire' | 'alice' = '';
     if (cheshire) {
       pick = 'cheshire';
@@ -289,6 +307,7 @@ registerSkill({
     if (s.firing === 'cheshire') {
       s.cheshireAt = at;
     } else if (s.firing === 'alice') {
+      s.aliceAt = at;
       s.aliceHeldSince = 0;
     }
     logInfo(Log.Skill.AliceCheshireFire, { half: s.firing, inWindow: inWindow });
