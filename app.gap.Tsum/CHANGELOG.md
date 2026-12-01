@@ -45,6 +45,13 @@ long reasoning belong in the design docs (`OBSCURED_BOARD.md`, `LOGGING.md`,
 while she stays off the production build, so her work does not reach the
 release note; they fold back in here when she ships.
 
+## [6.0b40]
+
+### Summary
+
+**Fixes**
+- Tall phones (Pixel 11 Pro and others with a letterboxed game) no longer loop tapping buttons on the home screen: the script finds where the game sits before it taps anything.
+
 ## [6.0b39]
 
 ### Summary
