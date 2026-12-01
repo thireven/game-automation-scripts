@@ -1335,6 +1335,8 @@ interface Tsum {
   measureGameArea(): void;
   gameAreaKnown(): boolean;
   startGameAreaMeasure(): void;
+  gameAreaUnready(): string;
+  pauseForGameArea(): void;
   readGameTop(): number;
   trustGameArea(page: PageName): void;
   loadGameArea(): boolean;

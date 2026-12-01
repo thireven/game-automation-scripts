@@ -1306,23 +1306,30 @@ function classifyTsums(points: TsumPoint[]): TsumCluster[] {
 const LetterboxColumns = [0.1, 0.25, 0.4, 0.6, 0.75, 0.9];
 /** How far, in screen px, two edge readings may differ and still agree. */
 const LetterboxTolerancePx = 6;
-/** Columns that must agree before a frame gives an answer. */
-const LetterboxMinColumns = 3;
+/**
+ * Columns that must agree before a frame gives an answer: four with GAP's
+ * windows in the frame, three with them hidden (`hideOverlay`).
+ */
+const LetterboxMinColumns = 4;
+const LetterboxMinColumnsHidden = 3;
 
 /**
  * Where the game's top edge is on a screen taller than the game, or -1.
  *
  * The game draws at `gameHeight` inside black bars, not always centred: a
  * Samsung or a Pixel keeps it out of the camera cutout's band and centres it in
- * what is left (Pixel 11 Pro: 330 px above, 160 below). Each column reads both
- * bars, and counts only when its top bar and its bottom bar put the game in the
- * same place. Anything drawn in a bar (GAP's own windows) or a dark screen (a
- * splash, a video's own letterbox) makes a column disagree with itself rather
- * than move the answer. 6.0b39 took either bar on its own, and GAP's bar
- * chips (top ~177) plus a dark boot frame (bottom read 181) agreed by chance.
- * At least `LetterboxMinColumns` columns must agree, with each other too.
+ * what is left (Pixel 11 Pro: 330 px above, 160 below), and older Android puts
+ * it flush with one edge (one bar, the other run 0). Each column reads both
+ * bars and counts only when they put the game in the same place, which makes
+ * anything drawn in a bar (GAP's own windows) or a dark screen (a splash, a
+ * video's own letterbox) break that column rather than move the answer.
+ *
+ * Not proof on its own: on a dark boot frame GAP's bar chips (top ~177) and the
+ * blacked-out bottom of the game (181) agreed in three columns, which is why
+ * an overlay-in-frame look needs four, a booting game is not looked at, and
+ * the result waits for an anchor page (`trustGameArea`).
  */
-function measureGameTop(gameHeight: number): number {
+function measureGameTop(gameHeight: number, minColumns: number): number {
   const img = getScreenshot();
   try {
     const size = getImageSize(img);
@@ -1343,13 +1350,14 @@ function measureGameTop(gameHeight: number): number {
       }
       const fromBottom = size.height - bottom - gameHeight;
       readings.push(top + '/' + fromBottom);
-      // A run of 0 is something drawn over the bar, and one past `slack` never
-      // met the game; neither says where the game is.
-      if (top > 0 && top <= slack && bottom > 0 && bottom <= slack
+      // A run well past `slack` never met the game. A run of 0 is either the
+      // game flush with that edge or something drawn over the bar, and only the
+      // other bar's agreement tells which.
+      if (top <= slack + LetterboxTolerancePx && bottom <= slack + LetterboxTolerancePx
           && Math.abs(top - fromBottom) <= LetterboxTolerancePx) {
         // Dark rows at the game's own edge lengthen a run, so the two differ by
         // a few px; the lower is the bottom bar's, usually the exact one.
-        tops.push(Math.min(top, fromBottom));
+        tops.push(Math.min(slack, Math.max(0, Math.min(top, fromBottom))));
       }
     }
 
@@ -1361,7 +1369,7 @@ function measureGameTop(gameHeight: number): number {
       }
     }
     bestVotes.sort((a, b) => a - b);
-    const top = bestVotes.length >= LetterboxMinColumns
+    const top = bestVotes.length >= minColumns
       ? bestVotes[Math.floor(bestVotes.length / 2)] : -1;
     logDebug(Log.Screen.DetectOffset, 'Measured the game area inside the device screen', {
       deviceWidth: size.width,

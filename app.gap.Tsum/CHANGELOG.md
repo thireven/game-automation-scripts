@@ -60,20 +60,25 @@ release note; they fold back in here when she ships.
   played on the centred guess (85 px off) or on tops read off boot frames
   (181, 70), recognised no hub in 20 hours, and its blind taps opened and
   closed Today's Mission in a loop.
-  - `measureGameTop` counts a column only when its top and bottom bars agree,
-    and needs three such columns.
-  - While pending: the status line is withdrawn (`setReadTop(-1)`), banners
-    are held, `sweep` answers only with anchor pages (`gameAreaAnchorPages`),
-    the unknown-screen escape and the boot tap send nothing
-    (`holdBlindInput`, `screen.blindHeld`), and the stall guard waits.
-  - A look is ignored from a game process under 15 s old, and GAP 4.16 hides
-    its windows for it (`hideOverlay`, backing off 2..16 s).
+  - `measureGameTop` counts a column only when its top and bottom bars agree
+    (a run of 0 allowed, for a game flush with one edge), and needs four such
+    columns with GAP's windows in the frame, three with them hidden.
+  - While pending: the status line is withdrawn (`setReadTop(-1)`, first look
+    300 ms later), banners are held, `sweep` answers only with anchor pages
+    (`gameAreaAnchorPages`), the unknown-screen escape, the boot tap and the
+    director ask send nothing (`holdBlindInput`, `screen.blindHeld`), and the
+    stall guard waits.
+  - A look needs the game process up 15 s and in front. GAP 4.16 hides its
+    windows for it (`hideOverlay`, in a run only, backing off 2..16 s, and not
+    again in that spell once a hidden look failed).
   - A measured top is provisional until an anchor page shows
     (`screen.areaTrusted`), and measured again after 90 s without one
-    (`screen.areaUnproven`). A confirmed top goes to `game-area.json` and the
-    next run starts from it (`screen.areaLoaded`).
+    (`screen.areaUnproven`). A confirmed top goes to `game-area.json`; the next
+    run checks it with one look and starts from it (`screen.areaLoaded`).
   - Past 90 s unmeasured it says so once ("Can't find the game on this screen
-    yet") and keeps looking every 5 s instead of keeping the centred guess.
+    yet") and looks every 5 s; past 3 min and 60 looks with the game in front
+    it pauses the run with a message (`screen.areaPaused`; stops on a host
+    without `pauseScript`).
 - **`EventCardReveal` no longer matches black frames**: two `match: false`
   "not black" probes in the card's text box.
 

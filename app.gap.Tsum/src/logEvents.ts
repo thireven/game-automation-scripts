@@ -70,6 +70,7 @@ namespace Log {
   /** Screen geometry, once per run, and waiting for the screen or the board to stop moving. */
   export const enum Screen {
     AreaLoaded    = 'screen.areaLoaded',
+    AreaPaused    = 'screen.areaPaused',
     AreaTrusted   = 'screen.areaTrusted',
     AreaUnproven  = 'screen.areaUnproven',
     BlindHeld     = 'screen.blindHeld',
