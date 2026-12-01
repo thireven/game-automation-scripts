@@ -747,19 +747,20 @@ Tsum.prototype.startGameAreaMeasure = function() {
 }
 
 /**
- * Why a look now would be wasted or misleading, or '' when it would not: no
- * game process, one still on its splash and logos, or the game not in front.
- * Up to three shell calls.
+ * Why a look now would be wasted or misleading, or '' when it would not: the
+ * game not in front, or still on its splash and logos. The process age needs
+ * `execute()`, which GAP turns off for a script not signed for the companion
+ * (a local build); then the script's own boot clock is all there is.
  */
 Tsum.prototype.gameAreaUnready = function() {
+  if (focusedGameBuild() === null) {
+    return 'behind';
+  }
   const startedAt = gameStartedAt(this.gameBuild());
   if (startedAt === 0) {
-    return 'noGame';
+    return this.inBoot() && Date.now() - this.bootStartedAt < GameAreaBootMs ? 'booting' : '';
   }
-  if (Date.now() - startedAt < GameAreaBootMs) {
-    return 'booting';
-  }
-  return focusedGameBuild() === null ? 'behind' : '';
+  return Date.now() - startedAt < GameAreaBootMs ? 'booting' : '';
 }
 
 /**
