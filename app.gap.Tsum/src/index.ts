@@ -934,6 +934,18 @@ function buildRun(settings: Settings, logs: LogCatalogue): void {
   if (!directOnly && !takeoverOnly) {
     gapAddonsRunStart(ts, gTaskController);
   }
+  // Every job switched off leaves the loop idling without a word, which reads
+  // as a hang ("stuck at Task loop started"). Say so; the run stays up so a Now
+  // button or a Companion request can still queue work into it.
+  if (!takeoverOnly && Object.keys(gTaskController.tasks).length === 0) {
+    logWarn(Log.Run.NoJobs, 'Nothing to do: every job is switched off', {
+      autoPlayGame: settings[SettingKey.AutoPlayGame] === true,
+      receiveHeartsOneByOne: settings[SettingKey.ReceiveHeartsOneByOne] === true,
+      receiveAllHearts: settings[SettingKey.ReceiveAllHearts] === true,
+      sendHeartsAuto: settings[SettingKey.SendHeartsAuto] === true,
+    });
+    ts.banner('Nothing to do: Auto Play Game and the heart settings are all off.', 10000, 3);
+  }
 }
 
 /**

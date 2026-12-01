@@ -45,6 +45,19 @@ long reasoning belong in the design docs (`OBSCURED_BOARD.md`, `LOGGING.md`,
 while she stays off the production build, so her work does not reach the
 release note; they fold back in here when she ships.
 
+## [6.0b41]
+
+### Summary
+
+**Fixes**
+- A run with Auto Play Game and every heart setting off now says "Nothing to do" instead of sitting silently after "Task loop started".
+
+### Fixed
+
+- **Empty run warns** (`src/index.ts`). `buildRun` logs `run.noJobs` and shows a
+  banner when no job was registered; the run stays up so a Now button or a
+  Companion request can still queue work.
+
 ## [6.0b40]
 
 ### Summary

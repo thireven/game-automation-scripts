@@ -20,6 +20,8 @@ namespace Log {
   /** One start()..stop(). */
   export const enum Run {
     BundleIncomplete = 'run.bundleIncomplete',
+    /** A run registered no jobs (Auto Play, hearts, Click Assist all off); it idles. */
+    NoJobs           = 'run.noJobs',
     /** `saveLastRunSettings` could not write its file; the run goes on. */
     LastSettingsNotSaved = 'run.lastSettingsNotSaved',
     /** `rememberRemoteSetting` could not write a GAP Companion change. */
