@@ -291,6 +291,20 @@ function pagesWithRole(role: PageRole): PageName[] {
 }
 
 /**
+ * The pages that prove where the game is on a tall screen (`trustGameArea`),
+ * and the only ones `sweep` may answer with while it is pending. Rich, lit
+ * fingerprints that no wrong offset has passed: an 85 px miss on a Pixel 11
+ * Pro matched `EventCardReveal`, `ClosePage`, `TsumLevelUp` and the native
+ * dialogs, never one of these. Not `TsumsPage`: the opening video passes it.
+ */
+function gameAreaAnchorPages(): PageName[] {
+  return pageSet('gameAreaAnchor', function() {
+    return [PageName.FriendPage, PageName.SquarePage, PageName.ProfilePage, PageName.StartPage,
+      PageName.ScorePage, PageName.TitleStart, PageName.GamePlaying];
+  });
+}
+
+/**
  * The screens a boot ends on: the hub's tabs, and the `GameUp` pages that are
  * only reachable from it. A short list rather than "anything in game", because
  * the startup screens pass entries they have nothing to do with: the splash
@@ -952,6 +966,11 @@ class PageRouter {
             if (def.targeted) {
               continue;
             }
+            // Probes placed off a guessed game area pass by chance; only an
+            // anchor may answer until it is measured.
+            if (!tsum.gameAreaKnown() && gameAreaAnchorPages().indexOf(def.name) === -1) {
+              continue;
+            }
             const match = this.score(tsum, img, key, def);
             scored++;
             if (!match.pass) {
@@ -1034,6 +1053,7 @@ class PageRouter {
             narrowed: expect !== undefined,
           });
           this.lookPage = best.page.name;
+          tsum.trustGameArea(best.page.name);
           return best;
         }
       }

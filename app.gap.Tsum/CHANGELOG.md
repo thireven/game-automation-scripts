@@ -52,6 +52,31 @@ release note; they fold back in here when she ships.
 **Fixes**
 - Tall phones (Pixel 11 Pro and others with a letterboxed game) no longer loop tapping buttons on the home screen: the script finds where the game sits before it taps anything.
 
+### Fixed
+
+- **Tall-screen game area** (`src/tsum.ts`, `src/pathfinding.ts`, `src/pages.ts`).
+  A Pixel 11 Pro (1080x2410, game at y 330..2250) never measured its letterbox:
+  GAP's status line, placed off the guessed top, sat in the bar being read. It
+  played on the centred guess (85 px off) or on tops read off boot frames
+  (181, 70), recognised no hub in 20 hours, and its blind taps opened and
+  closed Today's Mission in a loop.
+  - `measureGameTop` counts a column only when its top and bottom bars agree,
+    and needs three such columns.
+  - While pending: the status line is withdrawn (`setReadTop(-1)`), banners
+    are held, `sweep` answers only with anchor pages (`gameAreaAnchorPages`),
+    the unknown-screen escape and the boot tap send nothing
+    (`holdBlindInput`, `screen.blindHeld`), and the stall guard waits.
+  - A look is ignored from a game process under 15 s old, and GAP 4.16 hides
+    its windows for it (`hideOverlay`, backing off 2..16 s).
+  - A measured top is provisional until an anchor page shows
+    (`screen.areaTrusted`), and measured again after 90 s without one
+    (`screen.areaUnproven`). A confirmed top goes to `game-area.json` and the
+    next run starts from it (`screen.areaLoaded`).
+  - Past 90 s unmeasured it says so once ("Can't find the game on this screen
+    yet") and keeps looking every 5 s instead of keeping the centred guess.
+- **`EventCardReveal` no longer matches black frames**: two `match: false`
+  "not black" probes in the card's text box.
+
 ## [6.0b39]
 
 ### Summary

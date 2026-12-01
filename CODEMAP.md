@@ -157,7 +157,8 @@ enforces every row below, so these are true rather than approximate.
 | `Log` — the log event vocabulary namespace | `src/logEvents.ts` |
 | `Emit` — the emitted event vocabulary namespace | `src/scriptEvents.ts` |
 | `emitScriptEvent` — the one `typeof emitEvent` guard, which `Tsum#emit` and `src/index.ts` both go through | `src/tsum.ts` |
-| `declareReadTop` — the one caller of the host's `setReadTop`: the top-most row the tables read, handed over so the status line stays above it | `src/tsum.ts`, `src/globals.d.ts` |
+| `declareReadTop` — the one caller of the host's `setReadTop`: the top-most row the tables read, handed over so the status line stays above it (withdrawn while the game area is pending) | `src/tsum.ts`, `src/globals.d.ts` |
+| `gameArea*`, `readGameTop`, `trustGameArea`, `holdBlindInput`, `GameArea*` — where the game sits on a screen taller than it: pending (only anchor pages match, no blind input), provisional, trusted; `GameAreaFile` keeps a confirmed top on the device; GAP's windows hidden for a look (`hideOverlay`, GAP 4.16) | `src/tsum.ts`, `src/pathfinding.ts` (`measureGameTop`, the per-column letterbox read), `src/pages.ts` (`gameAreaAnchorPages`, the `sweep` filter and hook), `src/dialogs.ts` (the stall guard waits while pending), `src/globals.d.ts` (`hideOverlay`) |
 | `Logs*` — one table per language | `src/logsEn.ts`, `src/logsZhTw.ts`, `src/logsJa.ts` |
 | `LogCatalogue`, `LogCataloguePartial`, `logRegisterStrings`, `logStringsFor`, `gLogCatalogues` | `src/logs.ts` |
 | `i18n*`, `gLocales`, `gLocaleFallback` | `src/i18n.ts` |

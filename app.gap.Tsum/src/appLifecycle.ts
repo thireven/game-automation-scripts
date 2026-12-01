@@ -472,6 +472,10 @@ Tsum.prototype.tapThroughBoot = function() {
   if (this.dismissSystemDialog()) {
     return;
   }
+  if (!this.gameAreaKnown()) {
+    this.holdBlindInput('boot');
+    return;
+  }
   this.tap(Button.titleStart);
 }
 

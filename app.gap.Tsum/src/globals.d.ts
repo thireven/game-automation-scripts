@@ -1333,6 +1333,14 @@ interface Tsum {
   init(): void;
   placeGame(): void;
   measureGameArea(): void;
+  gameAreaKnown(): boolean;
+  startGameAreaMeasure(): void;
+  readGameTop(): number;
+  trustGameArea(page: PageName): void;
+  loadGameArea(): boolean;
+  saveGameArea(): void;
+  holdBlindInput(where: string): void;
+  releaseBanners(): void;
   screenshot(): NativeImage;
   playScreenshotSquare(): NativeImage;
   toResizeXY(x: number, y: number): Point;
@@ -2022,6 +2030,14 @@ declare function getDeviceName(): string;
  * `Tsum.prototype.declareReadTop` is the one caller.
  */
 declare function setReadTop(y: number): void;
+/**
+ * Hides every window GAP draws over the game for at most `ms` (the host caps
+ * it at 3000), returning once a frame without them is on screen; false when it
+ * could not. `0` brings them back. The host restores them by itself at the cap
+ * and when the run ends. GAP 4.16: reach for it behind
+ * `typeof hideOverlay === 'function'`. `Tsum.prototype.readGameTop` is the one caller.
+ */
+declare function hideOverlay(ms: number): boolean;
 /**
  * Shell as uid 2000. Prefer the named calls below: the host composes the
  * command, which is steadier across devices, and GAP may gate this.

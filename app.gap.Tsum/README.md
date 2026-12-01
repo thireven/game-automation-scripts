@@ -385,6 +385,7 @@ In a file manager that is **Download ▸ GeneralAutomationPlatform**. Inside it:
 | `reports/` | The report folders — one per **Report** press or automatic trigger, the newest eight — [Reporting a problem](#reporting-a-problem) |
 | `reports/` | The zips **Save to device** in Run History writes |
 | `hearts.json`, `stats/presets.txt` | The heart tally, and your exported presets |
+| `game-area.json` | Phones taller than the game only: where the game sits on the screen, kept once a known screen confirmed it so the next run starts there. Safe to delete; the next run measures again |
 | `corpus/`, `walkthrough/` | Unknown screens and walkthrough recordings — only with those [developer options](#developer-options) on |
 | `devices/<name>_<id>/last-settings.json` | The settings the last run on that device started with, as one JSON object (the `start()` settings, without the one-shot Now flags `unlockLevelsFirst`, `buyBoxesFirst`, `tsumListOnly`, `buyOpenCapsuleOnly` and `buyOpenTenOnly`), with changes made from GAP Companion on top. A start from GAP Companion runs with it. Rewritten at every start; `lastRunSettings()` reads it back. Safe to delete, but GAP Companion then starts with the defaults |
 | `devices/<name>_<id>/remote-settings.json` | Settings changed from GAP Companion that the settings page has not taken into its store yet. Safe to delete |

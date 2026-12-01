@@ -2279,6 +2279,12 @@ var Page = {
   // drawn across the left border band. Threshold 40, not 80, because
   // the nearest dim page is 90 away at the strongest probe, not 200.
   // `back` is on the card, which is the one place a tap is certain to count.
+  //
+  // The last two only ask that the card is not black, in the parchment strip
+  // under its type line (247,215,148 on the corpus card). Without them a black
+  // frame -- the splash, a dark scrim -- passed all ten, and a Pixel 11 Pro
+  // with its game area misplaced tapped "Tap to Next" over and over on its
+  // home screen. A card they miss reads unknown, whose escape taps it on too.
   EventCardReveal: {
     name: PageName.EventCardReveal,
     colors: [
@@ -2291,7 +2297,9 @@ var Page = {
       {x: 926, y:  800, r:  0, g: 12, b: 8, match: true, threshold: 40},  // card border right, stability 0
       {x: 908, y: 1004, r:  0, g: 12, b: 8, match: true, threshold: 40},  // card border right, stability 0
       {x: 176, y:  281, r:  0, g:  4, b: 8, match: true, threshold: 40},  // scrim above the card, stability 0; rejects TsumLevelUp by 209
-      {x: 854, y: 1556, r:  0, g:  4, b: 0, match: true, threshold: 40}   // scrim below the card, stability 0; rejects TsumLevelUp by 198
+      {x: 854, y: 1556, r:  0, g:  4, b: 0, match: true, threshold: 40},  // scrim below the card, stability 0; rejects TsumLevelUp by 198
+      {x: 600, y: 1120, r:  0, g:  0, b: 0, match: false, threshold: 200}, // card text box, not black
+      {x: 840, y: 1120, r:  0, g:  0, b: 0, match: false, threshold: 200}  // card text box, not black
     ],
     back: {x: 540, y: 1000},
     next: {x: 540, y: 1000}

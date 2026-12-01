@@ -129,11 +129,20 @@ class Tsum {
   playResizeHeight: number;
   /** On a screen taller than the game, whether the letterbox is still to be measured (`measureGameArea`). */
   gameAreaPending: boolean;
+  /** Whether an anchor page has confirmed the game's position; true from the start off a tall screen. */
+  gameAreaTrusted: boolean;
+  /** When a measured or loaded top started waiting for an anchor page; 0 when none is. */
+  gameAreaProvisionalAt: number;
   gameAreaTries: number;
-  /** The last measured top, -1 for a miss; a second agreeing one settles it. */
-  gameAreaLastTop: number;
   gameAreaNextAt: number;
   gameAreaSince: number;
+  gameAreaGaveUp: boolean;
+  gameAreaBlindLogged: boolean;
+  /** When the next look may hide GAP's windows, and the gap after that one. */
+  gameAreaHideAt: number;
+  gameAreaHideGapMs: number;
+  /** Banners asked for while the game area was pending (`banner`). */
+  heldBanners: {message: string, durationMs?: number, plays?: number}[];
   uniqueTsumCount: number;
   maxChainsPerScan: number;
   prioritizeMyTsum: boolean;
@@ -462,10 +471,16 @@ class Tsum {
     this.playResizeWidth = Config.screenResize;
     this.playResizeHeight = Config.screenResize;
     this.gameAreaPending = false;
+    this.gameAreaTrusted = true;
+    this.gameAreaProvisionalAt = 0;
     this.gameAreaTries = 0;
-    this.gameAreaLastTop = -1;
     this.gameAreaNextAt = 0;
     this.gameAreaSince = 0;
+    this.gameAreaGaveUp = false;
+    this.gameAreaBlindLogged = false;
+    this.gameAreaHideAt = 0;
+    this.gameAreaHideGapMs = 0;
+    this.heldBanners = [];
 
     this.uniqueTsumCount = 5;
     this.maxChainsPerScan = 6;
@@ -638,12 +653,15 @@ Tsum.prototype.init = function() {
   // noinspection JSSuspiciousNameCombination
   this.playHeight = this.playWidth; // game has square dimension
 
-  // Taller than the game: centred is only a first guess until the bars are measured.
-  this.gameAreaPending = !isFat && this.screenHeight - this.gameHeight > LetterboxTolerancePx;
-  this.gameAreaTries = 0;
-  this.gameAreaLastTop = -1;
-  this.gameAreaNextAt = 0;
-  this.gameAreaSince = 0;
+  // Taller than the game: centred is only a first guess. The bars are measured,
+  // unless a past run on this screen size confirmed a top (`loadGameArea`).
+  const tall = !isFat && this.screenHeight - this.gameHeight > LetterboxTolerancePx;
+  this.gameAreaTrusted = !tall;
+  this.gameAreaPending = false;
+  this.gameAreaProvisionalAt = 0;
+  if (tall && !this.loadGameArea()) {
+    this.startGameAreaMeasure();
+  }
   this.placeGame();
   makeDirs(this.devicePath + '/tmp');
   makeDirs(this.devicePath + '/' + Config.statsDir);
@@ -661,49 +679,210 @@ Tsum.prototype.placeGame = function() {
     measured: !this.gameAreaPending,
   });
   this.declareReadTop();
+  if (!this.gameAreaPending) {
+    this.releaseBanners();
+  }
 }
 
-/** How long a tall screen keeps trying before it settles for the centred guess. */
+// ---------------------------------------------------------------------------
+// The game area on a tall screen
+//
+// Three states. Pending: the top is a centred guess, so only an anchor page may
+// match (`sweep`) and no blind key or tap is sent (`holdBlindInput`); GAP's
+// status line and banners are kept out of the bars being read. Provisional:
+// measured or loaded, everything runs, and an anchor page must show within
+// GameAreaProveMs or it is measured again. Trusted: an anchor page matched; the
+// top is saved for the next run. A screen that is not tall starts trusted.
+// Built for a Pixel 11 Pro (2026-12-01) that played 20 hours on a guess 85 px
+// off, tapping its home screen blind.
+// ---------------------------------------------------------------------------
+
+/** How long a tall screen measures at full pace before it says so and slows down. */
 const GameAreaGiveUpMs = 90000;
 const GameAreaRetryMs = 1000;
+const GameAreaSlowRetryMs = 5000;
 /** The confirming second look after a hit. */
 const GameAreaConfirmMs = 200;
+/** A game process younger than this is on its splash or logos, dark enough to fool the bars. */
+const GameAreaBootMs = 15000;
+/** How long a measured or loaded top waits for an anchor page before it is measured again. */
+const GameAreaProveMs = 90000;
+/** GAP's windows are hidden at most this long for one look (`hideOverlay`). */
+const GameAreaHideMs = 2000;
+/** The user sees GAP blink on every hidden look, so they back off: 2 s, 4 s, ... 16 s. */
+const GameAreaHideFirstGapMs = 2000;
+const GameAreaHideMaxGapMs = 16000;
+/** Where a confirmed top is kept, under the device folder. */
+const GameAreaFile = 'game-area.json';
+
+/** Whether the game's position is known well enough for blind input and every page. */
+Tsum.prototype.gameAreaKnown = function() {
+  return !this.gameAreaPending;
+}
+
+/** Back to pending: the centred guess stays in place until a look lands. */
+Tsum.prototype.startGameAreaMeasure = function() {
+  this.gameAreaPending = true;
+  this.gameAreaTries = 0;
+  this.gameAreaNextAt = 0;
+  this.gameAreaSince = 0;
+  this.gameAreaGaveUp = false;
+  this.gameAreaBlindLogged = false;
+  this.gameAreaHideAt = 0;
+  this.gameAreaHideGapMs = GameAreaHideFirstGapMs;
+  // Withdraws the status line from the bar about to be read.
+  this.declareReadTop();
+}
 
 /**
- * Measures the letterbox on a screen taller than the game (`measureGameTop`).
+ * Measures the letterbox on a screen taller than the game (`readGameTop`).
  *
  * Retried from `screenshot` until it lands, so a run started with the game not
- * yet in front (Auto Launch) measures once it is. Two frames in a row must
- * agree, so one odd frame cannot move every probe.
+ * yet in front (Auto Launch) measures once it is. Also where a provisional top
+ * that no anchor page has confirmed goes back to pending.
  */
 Tsum.prototype.measureGameArea = function() {
-  if (!this.gameAreaPending || Date.now() < this.gameAreaNextAt) {
+  const now = Date.now();
+  if (this.gameAreaProvisionalAt > 0 && now - this.gameAreaProvisionalAt >= GameAreaProveMs) {
+    this.gameAreaProvisionalAt = 0;
+    logWarn(Log.Screen.AreaUnproven, 'No known screen under the measured game area; measuring again',
+      { gameOffsetY: this.gameOffsetY });
+    this.startGameAreaMeasure();
+  }
+  if (!this.gameAreaPending || now < this.gameAreaNextAt) {
     return;
   }
-  const now = Date.now();
   if (this.gameAreaTries === 0) {
     this.gameAreaSince = now;
   }
   this.gameAreaTries++;
-  const top = measureGameTop(this.gameHeight);
-  const agreed = top >= 0 && this.gameAreaLastTop >= 0
-    && Math.abs(top - this.gameAreaLastTop) <= LetterboxTolerancePx;
-  if (agreed) {
+  const top = this.readGameTop();
+  if (top >= 0) {
     this.gameAreaPending = false;
+    this.gameAreaProvisionalAt = Date.now();
     logInfo(Log.Screen.Detect, { top: top, tries: this.gameAreaTries });
-    if (top !== -this.gameOffsetY) {
-      this.gameOffsetY = -top;
-      this.placeGame();
-    }
+    this.gameOffsetY = -top;
+    // Also puts the status line back and lets the held banners out.
+    this.placeGame();
     return;
   }
-  this.gameAreaLastTop = top;
-  this.gameAreaNextAt = now + (top >= 0 ? GameAreaConfirmMs : GameAreaRetryMs);
-  if (now - this.gameAreaSince >= GameAreaGiveUpMs) {
-    this.gameAreaPending = false;
-    logWarn(Log.Screen.DetectFailed, 'Could not measure the game area; keeping it centred',
+  const late = now - this.gameAreaSince >= GameAreaGiveUpMs;
+  this.gameAreaNextAt = Date.now() + (late ? GameAreaSlowRetryMs : GameAreaRetryMs);
+  if (late && !this.gameAreaGaveUp) {
+    this.gameAreaGaveUp = true;
+    logWarn(Log.Screen.DetectFailed, 'Could not measure the game area; waiting for a known screen',
       { tries: this.gameAreaTries, gameOffsetY: this.gameOffsetY });
+    // Straight to the host: `banner` holds everything while pending.
+    if (typeof showBanner === 'function') {
+      showBanner('Can\'t find the game on this screen yet', 6000, 1);
+    }
   }
+}
+
+/**
+ * One look at the letterbox: two frames GameAreaConfirmMs apart that agree, or
+ * -1. GAP hides its windows for it where it can (`hideOverlay`, GAP 4.16),
+ * backing off between hidden looks; the looks between are taken as they are.
+ */
+Tsum.prototype.readGameTop = function() {
+  let asked = false;
+  let hidden = false;
+  if (typeof hideOverlay === 'function' && Date.now() >= this.gameAreaHideAt) {
+    asked = true;
+    hidden = hideOverlay(GameAreaHideMs);
+    this.gameAreaHideAt = Date.now() + this.gameAreaHideGapMs;
+    this.gameAreaHideGapMs = Math.min(this.gameAreaHideGapMs * 2, GameAreaHideMaxGapMs);
+  }
+  try {
+    const first = measureGameTop(this.gameHeight);
+    if (first < 0) {
+      return -1;
+    }
+    this.sleep(GameAreaConfirmMs);
+    const second = measureGameTop(this.gameHeight);
+    if (second < 0 || Math.abs(first - second) > LetterboxTolerancePx) {
+      return -1;
+    }
+    // Asked only on a hit: two shell calls.
+    const startedAt = gameStartedAt(this.gameBuild());
+    if (startedAt === 0 || Date.now() - startedAt < GameAreaBootMs) {
+      logDebug(Log.Screen.DetectOffset, { skipped: startedAt === 0 ? 'noGame' : 'booting', top: first });
+      return -1;
+    }
+    logDebug(Log.Screen.DetectOffset, { top: first, second: second, hidden: hidden });
+    return first;
+  } finally {
+    // Even after a `false`: the host may have hidden some of them.
+    if (asked) {
+      hideOverlay(0);
+    }
+  }
+}
+
+/**
+ * The game's position is confirmed by `page`, if it is an anchor
+ * (`gameAreaAnchorPages`): ends any measuring and keeps the top for this
+ * screen size. Called by `sweep` on every match.
+ */
+Tsum.prototype.trustGameArea = function(page) {
+  if (this.gameAreaTrusted || gameAreaAnchorPages().indexOf(page) === -1) {
+    return;
+  }
+  const wasPending = this.gameAreaPending;
+  this.gameAreaTrusted = true;
+  this.gameAreaPending = false;
+  this.gameAreaProvisionalAt = 0;
+  logInfo(Log.Screen.AreaTrusted, 'Game area confirmed by a known screen',
+    { page: page, top: -this.gameOffsetY, measured: !wasPending });
+  if (wasPending) {
+    this.placeGame();
+  }
+  this.saveGameArea();
+}
+
+/** Starts from a top a past run confirmed on this screen size; false when there is none. */
+Tsum.prototype.loadGameArea = function() {
+  const txt = readFile(this.devicePath + '/' + GameAreaFile);
+  if (txt === undefined || txt === '') {
+    return false;
+  }
+  let saved: {width?: unknown, height?: unknown, top?: unknown} | null = null;
+  try {
+    saved = JSON.parse(txt);
+  } catch (e) {
+    saved = null;
+  }
+  const top = saved !== null && typeof saved === 'object' ? saved.top : undefined;
+  if (saved === null || saved.width !== this.screenWidth || saved.height !== this.screenHeight
+      || typeof top !== 'number' || top < 0 || top > this.screenHeight - this.gameHeight) {
+    return false;
+  }
+  this.gameOffsetY = -top;
+  this.gameAreaProvisionalAt = Date.now();
+  logInfo(Log.Screen.AreaLoaded, 'Game area from a past run on this screen', { top: top });
+  return true;
+}
+
+Tsum.prototype.saveGameArea = function() {
+  writeFile(this.devicePath + '/' + GameAreaFile, JSON.stringify({
+    width: this.screenWidth,
+    height: this.screenHeight,
+    top: -this.gameOffsetY,
+    at: new Date().toISOString(),
+  }));
+}
+
+/**
+ * Sends nothing blind while the game area is pending: a key or a tap placed
+ * off a guess lands on whatever is there (the Pixel 11 Pro's Today's Mission).
+ * Looks again after a second instead. Logged once per pending spell.
+ */
+Tsum.prototype.holdBlindInput = function(where) {
+  if (!this.gameAreaBlindLogged) {
+    this.gameAreaBlindLogged = true;
+    logInfo(Log.Screen.BlindHeld, 'Not tapping blind until the game area is found', { where: where });
+  }
+  this.sleep(1000);
 }
 
 // Quality 100: no JPEG round-trip. This was 80 only because Robotmon captured
@@ -766,7 +945,21 @@ Tsum.prototype.banner = function(message, durationMs, plays) {
   if (typeof showBanner !== 'function') {
     return;
   }
+  // Held while the game area is pending: the banner sits in the bar being read.
+  if (this.gameAreaPending) {
+    this.heldBanners.push({message: message, durationMs: durationMs, plays: plays});
+    return;
+  }
   showBanner(message, durationMs, plays);
+}
+
+/** Shows what `banner` held while the game area was pending. */
+Tsum.prototype.releaseBanners = function() {
+  const held = this.heldBanners;
+  this.heldBanners = [];
+  for (const b of held) {
+    this.banner(b.message, b.durationMs, b.plays);
+  }
 }
 
 /**
@@ -812,14 +1005,21 @@ Tsum.prototype.emit = function(name, data) {
  * nothing keeps true. The scans that visit rows above these -- the system
  * dialog search, the letterbox detector -- look for a light panel or true
  * black, and the line is neither; the board and the name strips are all below
- * `PlayAreaTopY`.
+ * `PlayAreaTopY`. The letterbox detector is the exception: it reads the bar
+ * itself, so while the game area is pending the row is withdrawn (-1) and the
+ * line stays down. Placed off a guessed top, the line sat in the bar and no
+ * look could land (Pixel 11 Pro, 6.0b39).
  *
- * From `init`, after the geometry, because the row moves with `gameOffsetY`.
+ * From `placeGame`, after the geometry, because the row moves with `gameOffsetY`.
  * Guarded like `banner`: newer than the raw API, and a decoration must not be
  * able to end a run.
  */
 Tsum.prototype.declareReadTop = function() {
   if (typeof setReadTop !== 'function') {
+    return;
+  }
+  if (this.gameAreaPending) {
+    setReadTop(-1);
     return;
   }
   let top = Infinity;
@@ -1069,6 +1269,10 @@ Tsum.prototype.exitUnknownPage = function() {
   // the blind keycodes below can activate its *negative* button -- "REFUSE" on
   // the root warning quits the game. Handle it properly and leave.
   if (this.dismissSystemDialog()) {
+    return;
+  }
+  if (!this.gameAreaKnown()) {
+    this.holdBlindInput('unknownPage');
     return;
   }
   keycode(KeyCode.DpadDown, 50);

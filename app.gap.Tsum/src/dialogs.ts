@@ -517,6 +517,14 @@ Tsum.prototype.checkStall = function(guard, page) {
     guard.rounds = 0;
     return;
   }
+  // Nothing is tapped while the game area is pending (`holdBlindInput`): a still
+  // screen is waiting on the measurement, and a restart only delays it.
+  if (!this.gameAreaKnown()) {
+    guard.page = '';
+    guard.repeats = 0;
+    guard.rounds = 0;
+    return;
+  }
   guard.rounds++;
   if (page !== guard.page) {
     guard.page = page;

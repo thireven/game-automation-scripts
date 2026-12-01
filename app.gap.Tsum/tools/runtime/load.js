@@ -141,6 +141,11 @@ function createTsum(ctx, host, frame, meta) {
       if (typeof m.geometry[key] === 'number') ts[key] = m.geometry[key];
     }
   }
+  // A still frame's geometry is settled (by the sidecar or the derivation), so
+  // nothing is pending: `sweep` scores every entry, as it does once measured.
+  ts.gameAreaPending = false;
+  ts.gameAreaTrusted = true;
+  ts.gameAreaProvisionalAt = 0;
   ts.isRunning = true;
   ts.debug = false;
   ts.autoLaunch = false;

@@ -1306,19 +1306,21 @@ function classifyTsums(points: TsumPoint[]): TsumCluster[] {
 const LetterboxColumns = [0.1, 0.25, 0.4, 0.6, 0.75, 0.9];
 /** How far, in screen px, two edge readings may differ and still agree. */
 const LetterboxTolerancePx = 6;
+/** Columns that must agree before a frame gives an answer. */
+const LetterboxMinColumns = 3;
 
 /**
  * Where the game's top edge is on a screen taller than the game, or -1.
  *
- * The game draws at `gameHeight` and Android places it in the screen with black
- * bars, not always centred: a Samsung keeps it out of the camera cutout's band,
- * then centres it in what is left. So the bars are measured, in several columns
- * and from both edges, because anything can sit in a bar: GAP's own bar and
- * status line in the top one, the Quick Bar in the bottom one. Each column gives
- * a top from the top bar and another from the bottom bar minus `gameHeight`;
- * the answer is a value at least three of those agree on. A frame with no such
- * value (the game not in front, a black loading screen, both bars covered)
- * gives -1.
+ * The game draws at `gameHeight` inside black bars, not always centred: a
+ * Samsung or a Pixel keeps it out of the camera cutout's band and centres it in
+ * what is left (Pixel 11 Pro: 330 px above, 160 below). Each column reads both
+ * bars, and counts only when its top bar and its bottom bar put the game in the
+ * same place. Anything drawn in a bar (GAP's own windows) or a dark screen (a
+ * splash, a video's own letterbox) makes a column disagree with itself rather
+ * than move the answer. 6.0b39 took either bar on its own, and GAP's bar
+ * chips (top ~177) plus a dark boot frame (bottom read 181) agreed by chance.
+ * At least `LetterboxMinColumns` columns must agree, with each other too.
  */
 function measureGameTop(gameHeight: number): number {
   const img = getScreenshot();
@@ -1326,50 +1328,46 @@ function measureGameTop(gameHeight: number): number {
     const size = getImageSize(img);
     const slack = size.height - gameHeight;
     const black = {r: 0, g: 0, b: 0};
-    const xs = LetterboxColumns.map(f => Math.floor(size.width * f));
     const isBlack = (x: number, y: number) => isSameColor(black, getImageColor(img, x, y), 6);
-    // Whether row y is bar rather than game, in at least two columns.
-    const barAt = (y: number) => y < 0 || y >= size.height
-      || xs.filter(x => isBlack(x, y)).length >= 2;
     const tops: number[] = [];
-    for (const x of xs) {
-      // A run of 0 is something drawn over the bar, and one past `slack`
-      // never met the game; neither says where the game is. A run that does
-      // must also put a bar where the game's other edge would end.
+    const readings: string[] = [];
+    for (const f of LetterboxColumns) {
+      const x = Math.floor(size.width * f);
       let top = 0;
       while (top <= slack && isBlack(x, top)) {
         top++;
-      }
-      if (top > 0 && top <= slack && barAt(top + gameHeight + LetterboxTolerancePx)) {
-        tops.push(top);
       }
       let bottom = 0;
       while (bottom <= slack && isBlack(x, size.height - 1 - bottom)) {
         bottom++;
       }
       const fromBottom = size.height - bottom - gameHeight;
-      if (bottom > 0 && bottom <= slack && barAt(fromBottom - LetterboxTolerancePx - 1)) {
-        tops.push(fromBottom);
+      readings.push(top + '/' + fromBottom);
+      // A run of 0 is something drawn over the bar, and one past `slack` never
+      // met the game; neither says where the game is.
+      if (top > 0 && top <= slack && bottom > 0 && bottom <= slack
+          && Math.abs(top - fromBottom) <= LetterboxTolerancePx) {
+        // Dark rows at the game's own edge lengthen a run, so the two differ by
+        // a few px; the lower is the bottom bar's, usually the exact one.
+        tops.push(Math.min(top, fromBottom));
       }
     }
 
-    let best = -1;
     let bestVotes: number[] = [];
     for (const t of tops) {
       const votes = tops.filter(o => Math.abs(o - t) <= LetterboxTolerancePx);
       if (votes.length > bestVotes.length) {
-        best = t;
         bestVotes = votes;
       }
     }
-    const found = bestVotes.length >= 3 && best >= 0 && best <= slack;
     bestVotes.sort((a, b) => a - b);
-    const top = found ? bestVotes[Math.floor(bestVotes.length / 2)] : -1;
+    const top = bestVotes.length >= LetterboxMinColumns
+      ? bestVotes[Math.floor(bestVotes.length / 2)] : -1;
     logDebug(Log.Screen.DetectOffset, 'Measured the game area inside the device screen', {
       deviceWidth: size.width,
       deviceHeight: size.height,
       gameHeight: gameHeight,
-      readings: tops.join(','),
+      readings: readings.join(','),
       votes: bestVotes.length,
       top: top,
     });
