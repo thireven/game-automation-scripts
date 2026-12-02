@@ -6,7 +6,7 @@
       "type": "url",
       "label": "Round stats server",
       "help": "Where Share round stats sends new rows: the global Tsum Tsum Stats site unless changed. Needs network requests allowed.",
-      "default": "https://tsum-stats.gapscripts.app/api/v1/rounds"
+      "default": "https://tsumstats.page/api/v1/rounds"
     }
   ]
 }

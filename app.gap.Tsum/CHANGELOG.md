@@ -71,6 +71,12 @@ release note; they fold back in here when she ships.
   banner when no job was registered; the run stays up so a Now button or a
   Companion request can still queue work.
 
+### Changed
+
+- **Global stats site's new address** (`gap-env.json`, `src/companion.ts`): the
+  Round stats server default and Companion's "Share codes" link use
+  `https://tsumstats.page`. The old address still takes uploads and redirects the rest.
+
 ## [6.0b40]
 
 ### Summary

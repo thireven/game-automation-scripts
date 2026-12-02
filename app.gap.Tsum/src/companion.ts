@@ -408,7 +408,7 @@ function companionRate(total: unknown, playedSec: unknown): string | null {
  * Where the phone's Export sends presets to get Tsum share codes: the Tsum Tsum Stats Presets
  * page, which turns them into codes in the browser. `{p}` is filled by the phone; never fetched.
  */
-const CompanionPresetShare = { label: 'Share codes', url: 'https://tsum-stats.gapscripts.app/#/presets?p={p}' };
+const CompanionPresetShare = { label: 'Share codes', url: 'https://tsumstats.page/#/presets?p={p}' };
 
 /** What the phone shows for this script: readouts, stats rules, actions and the preset share page. */
 // noinspection JSUnusedGlobalSymbols
