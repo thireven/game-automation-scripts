@@ -701,6 +701,8 @@ namespace Log {
     /** A tsum picked for an unrecognised icon; `answer` is `myTsumPick`'s. */
     TsumPicked     = 'quickBar.tsumPicked',
     CopyShareAsked = 'quickBar.copyShareAsked',
+    /** The camera chip; `answer` is `quickBarScreenshot`'s. */
+    ScreenshotTaken = 'quickBar.screenshotTaken',
     /** The readout chip was tapped: the run's figures went to the clipboard. */
     StatsCopied    = 'quickBar.statsCopied',
     UnknownSetting = 'quickBar.unknownSetting',

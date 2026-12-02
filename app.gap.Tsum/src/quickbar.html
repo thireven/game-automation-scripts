@@ -63,6 +63,7 @@
           pressable mid-run as well as paused;
         * `.qb-time-out` is an action with no `data-key`, live only in a run,
           paused or not;
+        * `.qb-screenshot` is an action with no `data-key`, always live;
         * `.qb-page-toggle` flips `<body data-page>` between `1` and `2`, which
           is what the CSS shows a `.qb-page[data-page]` from. It sits in
           `.qb-side`, which with `.qb-readout-toggle` is the one patch
@@ -280,7 +281,9 @@
           they carry no `data-key`; quickbarPage.ts finds them by class.
           The Lvl chip (an open padlock) queues the level-cap sweep (`unlockLevelsNow`) and needs a
           run; Copy code asks the settings page, which owns the share-code
-          format, to put the code on the clipboard.
+          format, to put the code on the clipboard. The camera saves one frame
+          of the game with GAP's windows hidden (`quickBarScreenshot`), in any
+          run state, and sits inside the mid-run hotspot (`qbNameHotspot`).
         -->
         <div class="qb-page qb-rows" data-page="2">
           <div class="qb-cluster">
@@ -301,6 +304,15 @@
             </div>
             <div class="qb-cell">
               <button class="qb-action qb-copy-share" type="button" data-i18n="qb.copyShare">Copy code</button>
+            </div>
+            <div class="qb-cell">
+              <button class="qb-action qb-screenshot" type="button">
+                <svg class="qb-action-glyph" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 8h3l2-3h6l2 3h3v11H4z"/>
+                  <circle cx="12" cy="13" r="3.5"/>
+                </svg>
+                <span class="qb-sr" data-i18n="qb.screenshot">Screenshot</span>
+              </button>
             </div>
           </div>
 

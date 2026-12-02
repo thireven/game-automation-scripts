@@ -508,6 +508,11 @@ declare const enum UiText {
   /** The banner after Copy code; the panel's own lines point at a box the strip lacks. */
   QbCodeCopied = 'qb.codeCopied',
   QbCodeNotCopied = 'qb.codeNotCopied',
+  /** The camera chip (screen readers), and its banners: saved, saved with GAP's windows in it, failed. */
+  QbScreenshot = 'qb.screenshot',
+  QbScreenshotSaved = 'qb.screenshotSaved',
+  QbScreenshotOverlay = 'qb.screenshotOverlay',
+  QbScreenshotFailed = 'qb.screenshotFailed',
   /** The readout chip's accessible name, and the banner after tapping it. */
   QbCopyStats = 'qb.copyStats',
   QbStatsCopied = 'qb.statsCopied',

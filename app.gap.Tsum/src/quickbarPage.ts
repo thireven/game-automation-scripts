@@ -399,8 +399,8 @@ function qbSetEnabled(enabled: boolean): void {
         if (button.classList.contains('qb-page-toggle')) {
             continue;
         }
-        // Copy code only reads the store, so it is always live (`qbNameHotspot`).
-        if (button.classList.contains('qb-copy-share')) {
+        // Copy code only reads the store, and the camera works in any state, so both are always live (`qbNameHotspot`).
+        if (button.classList.contains('qb-copy-share') || button.classList.contains('qb-screenshot')) {
             continue;
         }
         // Stop after this round and Time out only need a run, paused or not (`qbNameHotspot`).
@@ -463,7 +463,7 @@ function qbNameHotspot(): void {
         bottom = Math.max(bottom, abox.bottom);
     }
     if (document.body.getAttribute('data-page') === '2') {
-        var extras = document.querySelectorAll('.qb-copy-share, .qb-time-out, .qb-wrap-up');
+        var extras = document.querySelectorAll('.qb-copy-share, .qb-screenshot, .qb-time-out, .qb-wrap-up');
         for (var i = 0; i < extras.length; i++) {
             var cbox = extras[i].getBoundingClientRect();
             leftEdge = Math.min(leftEdge, cbox.left);
@@ -1413,6 +1413,39 @@ function onQuickBarTimeOut(answer: string): void {
     }
 }
 
+/** The camera: a clean screenshot, in any run state (`quickBarScreenshot`). */
+function qbScreenshot(): void {
+    var bridge = qbBridge();
+    if (bridge === undefined) {
+        return;
+    }
+    if (!qbBusyStart('.qb-screenshot', function () { onQuickBarScreenshot('failed no answer'); })) {
+        return;
+    }
+    bridge.runScriptCallback('typeof quickBarScreenshot === "function" ? quickBarScreenshot() : "failed no script"',
+        'onQuickBarScreenshot');
+}
+
+/** The engine's answer to `qbScreenshot`: `clean <name>`, `overlay <name>` or `failed <why>`. */
+// noinspection JSUnusedGlobalSymbols
+function onQuickBarScreenshot(answer: string): void {
+    if (!qbBusyEnd('.qb-screenshot')) {
+        return;
+    }
+    var said = String(answer);
+    var space = said.indexOf(' ');
+    var kind = space < 0 ? said : said.substring(0, space);
+    var rest = space < 0 ? '' : said.substring(space + 1);
+    qbLogInfo(Log.QuickBar.ScreenshotTaken, 'Screenshot pressed on the Quick Bar', {answer: said});
+    if (kind === 'clean') {
+        qbBanner(i18nText(UiText.QbScreenshotSaved).replace('{0}', rest));
+    } else if (kind === 'overlay') {
+        qbBanner(i18nText(UiText.QbScreenshotOverlay).replace('{0}', rest));
+    } else {
+        qbBanner(i18nText(UiText.QbScreenshotFailed));
+    }
+}
+
 /**
  * Asks the settings page for the share code -- it owns the format. The store is
  * flushed first because that is what the code is built from; the answer comes
@@ -1815,6 +1848,10 @@ function qbBind(): void {
     var copyShare = document.querySelector('.qb-copy-share');
     if (copyShare !== null) {
         copyShare.addEventListener('click', qbCopyShare);
+    }
+    var screenshot = document.querySelector('.qb-screenshot');
+    if (screenshot !== null) {
+        screenshot.addEventListener('click', qbScreenshot);
     }
 
     // The readout's tables: a readout, and a tap target for the copy.

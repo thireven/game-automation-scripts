@@ -1050,6 +1050,53 @@ function maxChainSnap(value: string | number | boolean, current: number): number
   return n > 0 && n < 3 ? (current >= 3 ? 0 : 3) : n;
 }
 
+/** GAP's windows are hidden at most this long for one Quick Bar screenshot. */
+const QuickBarShotHideMs = 1500;
+
+/**
+ * The Quick Bar's camera: one full-screen frame with none of GAP's windows in
+ * it, saved as a PNG under the device folder's `screenshots/`. Running, paused
+ * or stopped: GAP 4.17 lets a page's call hide the overlay in any state (4.16
+ * only mid-run). Where it cannot hide, the frame is saved anyway.
+ *
+ * Returns `clean <name>`, `overlay <name>` or `failed <why>` for the page.
+ */
+// noinspection JSUnusedGlobalSymbols
+function quickBarScreenshot(): string {
+  const canHide = typeof hideOverlay === 'function';
+  let img: NativeImage;
+  let hidden = false;
+  try {
+    hidden = canHide && hideOverlay(QuickBarShotHideMs);
+    img = getScreenshot();
+  } catch (e) {
+    return 'failed ' + e;
+  } finally {
+    // Back before the slow PNG write; also after a false, which may have hidden some.
+    if (canHide) {
+      hideOverlay(0);
+    }
+  }
+  const dir = getDevicePath() + '/screenshots';
+  const name = 'tsum-' + quickBarShotStamp(new Date()) + '.png';
+  try {
+    makeDirs(dir);
+    saveImage(img, dir + '/' + name);
+  } catch (e) {
+    return 'failed ' + e;
+  } finally {
+    releaseImage(img);
+  }
+  return (hidden ? 'clean ' : 'overlay ') + name;
+}
+
+/** Local time as `YYYYMMDD-HHMMSS`, so the files sort and read as the clock did. */
+function quickBarShotStamp(d: Date): string {
+  const pad = (n: number) => (n < 10 ? '0' : '') + n;
+  return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate())
+    + '-' + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds());
+}
+
 /**
  * Called by the host once the pause has taken effect, and gated in for it.
  *

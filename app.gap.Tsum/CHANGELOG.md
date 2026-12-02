@@ -49,8 +49,21 @@ release note; they fold back in here when she ships.
 
 ### Summary
 
+**Additions**
+
+*Quick Bar*
+- Screenshot button: saves a clean screenshot of the game with GAP's bar hidden, whether the script is running, paused or stopped (needs GAP 4.17).
+
 **Fixes**
 - A run with Auto Play Game and every heart setting off now says "Nothing to do" instead of sitting silently after "Task loop started".
+
+### Added
+
+- **Quick Bar screenshot** (`src/quickbar.ts`, `src/quickbarPage.ts`,
+  `src/quickbar.html`). A camera chip on page two calls `quickBarScreenshot`:
+  `hideOverlay`, one `getScreenshot`, restore, then a PNG in the device
+  folder's `screenshots/`. Always enabled and in the mid-run hotspot. Older GAP
+  saves the frame with the overlay in it and says so.
 
 ### Fixed
 
