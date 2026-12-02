@@ -100,6 +100,12 @@ release note; they fold back in here when she ships.
   numeric `hearts_count` counts is kept now; anything else keeps the zeroed
   record, logs `hearts.recordUnreadable` and rewrites the file.
 
+### Changed
+
+- **Round stats server** default is `https://tsumstats.page/api/v1/rounds`, the
+  global stats site's new address. The old one still takes uploads, so a saved
+  value keeps working.
+
 ## [5.7]
 
 ### Summary
