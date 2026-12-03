@@ -605,7 +605,7 @@ function quickBarApplyOne(tsum: Tsum, key: SettingKey,
       quickBarSetRoundDelay(tsum, (applied as number) * 60 * 1000);
       break;
     case SettingKey.MaxRoundMinutes:
-      applied = quickBarClamp(value, 0, 60);
+      applied = quickBarClamp(value, 0, 1440);
       tsum.maxRoundMs = (applied as number) * 60 * 1000;
       break;
     // Anything unrecognised lands on Coast, the way `buildRun` defaults it: the

@@ -54,6 +54,9 @@ release note; they fold back in here when she ships.
 *Quick Bar*
 - Screenshot button: saves a clean screenshot of the game with GAP's bar hidden, whether the script is running, paused or stopped (needs GAP 4.17).
 
+*Settings*
+- Max round duration now goes up to 1440 minutes (24 hours), up from 60.
+
 **Fixes**
 - A run with Auto Play Game and every heart setting off now says "Nothing to do" instead of sitting silently after "Task loop started".
 
@@ -73,6 +76,8 @@ release note; they fold back in here when she ships.
 
 ### Changed
 
+- **Max Round Duration cap 60 → 1440 min** (`src/settings.ts`,
+  `src/quickbar.ts`): the setting row and the Quick Bar clamp now allow up to 24 hours.
 - **Global stats site's new address** (`gap-env.json`, `src/companion.ts`): the
   Round stats server default and Companion's "Share codes" link use
   `https://tsumstats.page`. The old address still takes uploads and redirects the rest.

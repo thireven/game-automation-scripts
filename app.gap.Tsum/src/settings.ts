@@ -741,7 +741,7 @@ var tabs: TabSpec[] = [
                         help: UiText.SettingMaxRoundHelp,
                         default: SettingDefaults[SettingKey.MaxRoundMinutes],
                         step: 1,
-                        max: 60,
+                        max: 1440,
                         min: 0,
                         // How long the *run* will spend on one round before
                         // giving up on it, not a rule the round is played under
