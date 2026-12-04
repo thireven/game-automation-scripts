@@ -45,6 +45,26 @@ long reasoning belong in the design docs (`OBSCURED_BOARD.md`, `LOGGING.md`,
 while she stays off the production build, so her work does not reach the
 release note; they fold back in here when she ships.
 
+## [6.0b42]
+
+### Summary
+
+**Additions**
+
+*Events*
+- Works with the GAP Companion Events add-on: monthly event screens are handled for you (picking a mission and pressing Play), and you are asked on your phone when a mission needs a different My Tsum.
+
+### Added
+
+- **Add-on screen handlers** (`src/addons.ts`, `src/pageHandlers.ts`).
+  `GapAddonHost.addScreenHandler({claims, handle})`: `dismiss.addonScreen`
+  offers each unknown screen, on every look, to add-ons before the score wait's
+  blind taps, the boot taps, user direction and the blind escape;
+  `waitForScorePage` skips its blind tap on a look a handler acted on. Also
+  `addStartCheck`: `nav.move.addonStartCheck` (before `startToGame`) offers the
+  settled pre-round screen to add-ons, and a claim holds Start for that look.
+  No cost without a handler. API stays 1 (additive).
+
 ## [6.0b41]
 
 ### Summary
@@ -67,14 +87,6 @@ release note; they fold back in here when she ships.
   `hideOverlay`, one `getScreenshot`, restore, then a PNG in the device
   folder's `screenshots/`. Always enabled and in the mid-run hotspot. Older GAP
   saves the frame with the overlay in it and says so.
-- **Add-on screen handlers** (`src/addons.ts`, `src/pageHandlers.ts`).
-  `GapAddonHost.addScreenHandler({claims, handle})`: `dismiss.addonScreen`
-  offers each unknown screen, on every look, to add-ons before the score wait's
-  blind taps, the boot taps, user direction and the blind escape;
-  `waitForScorePage` skips its blind tap on a look a handler acted on. Also
-  `addStartCheck`: `nav.move.addonStartCheck` (before `startToGame`) offers the
-  settled pre-round screen to add-ons, and a claim holds Start for that look.
-  No cost without a handler. API stays 1 (additive).
 
 ### Fixed
 
