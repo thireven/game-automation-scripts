@@ -93,8 +93,11 @@ var HookConfig = {
   hookMinS: 35,
   /** The MyTsum library's colour is used only this near `hookHsv` (another tsum's row otherwise). */
   libraryReach: 30,
-  /** A chain on a bright board followed by a dim one this soon counts as taken (log only). */
-  burstWaitMs: 150,
+  /**
+   * After a chain, no touch for this long: its burst plays and the game drops
+   * chains drawn then (recording: +0.2s and +0.45s lost, +0.73s taken).
+   */
+  cooldownMs: 550,
   /** Touch time of a chain past its scan: grab + 2 dwells + release. */
   touchMs: 190,
 };
@@ -387,13 +390,18 @@ function hookPlayWindow(ts: Tsum, opensAt: number): void {
     }
     return false;
   };
-  let chains = 0, scans = 0, dim = 0, few = 0, bursts = 0;
-  // Chains go on through the burst's dimmed board: the game takes them there too.
-  let pending = false, pendingUntil = 0;
+  let chains = 0, scans = 0, dim = 0, few = 0;
   let started = false;
+  // No chain before this: the last one's burst is still playing.
+  let readyAt = 0;
   // A chain needs the longer of chainMs and the last one's own time.
   let needMs = cfg.chainMs;
   while (ts.isRunning && Date.now() + needMs <= closesAt) {
+    const wait = readyAt - Date.now();
+    if (wait > 0) {
+      if (Date.now() + wait + needMs > closesAt) { break; }
+      sleep(wait);
+    }
     scans++;
     const t0 = Date.now();
     // The dim start is the head arriving: chains there are lost.
@@ -413,24 +421,17 @@ function hookPlayWindow(ts: Tsum, opensAt: number): void {
       });
       logDebug(Log.Skill.HookChain, { chain: chains, hooks: r.hooks, median: Math.round(r.median), picks: picks,
         head: [Math.round(head.x), Math.round(head.y)], leftMs: closesAt - Date.now() });
-      pending = r.median >= cfg.dimV;
-      pendingUntil = Date.now() + cfg.burstWaitMs;
+      readyAt = Date.now() + cfg.cooldownMs;
     } else {
       few++;
     }
-    if (r.median >= cfg.dimV) { started = true; }
-    // A chain on a bright board that the game took dims it: counted, for the log.
-    if (r.median < cfg.dimV) {
-      dim++;
-      if (pending && Date.now() < pendingUntil) { bursts++; }
-      pending = false;
-    }
+    if (r.median >= cfg.dimV) { started = true; } else { dim++; }
     // The head moves as it grows: press where this scan saw it next time.
     if (r.head) { head = r.head; }
   }
-  // bursts: chains on a bright board that the board dimmed after (taken); dim:
-  // scans of a dimmed board; few: under two Hooks clear of the head.
-  logInfo(Log.Skill.HookWindow, { open: false, chains: chains, bursts: bursts, scans: scans, dim: dim, few: few });
+  // dim: scans of a dimmed board; few: scans with no chain (under two Hooks clear
+  // of the head, or the dim start).
+  logInfo(Log.Skill.HookWindow, { open: false, chains: chains, scans: scans, dim: dim, few: few });
 }
 
 registerSkill({
