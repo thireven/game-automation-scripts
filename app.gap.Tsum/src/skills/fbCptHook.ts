@@ -90,8 +90,8 @@ var HookConfig = {
   hookMinS: 35,
   /** The MyTsum library's colour is used only this near `hookHsv` (another tsum's row otherwise). */
   libraryReach: 30,
-  /** After a chain, this long to see its burst dim the board before chaining again. */
-  burstWaitMs: 450,
+  /** After a chain, this long to see its burst dim the board (a taken chain dims it in ~40ms). */
+  burstWaitMs: 150,
   /** Touch time of a chain past its scan: grab + 2 dwells + release. */
   touchMs: 90,
 };
@@ -400,7 +400,13 @@ function hookPlayWindow(ts: Tsum, opensAt: number): void {
     if (r.linked.length > 0) {
       chains++;
       for (let j = 0; j < r.linked.length; j++) { recent.push({p: hookCentre(r.linked[j]), at: Date.now()}); }
-      logDebug(Log.Skill.HookChain, { chain: chains, hooks: r.hooks, median: Math.round(r.median),
+      // picks: [x, y, h, s, v] of each Hook linked, to check them against a recording.
+      const picks = r.linked.map(function(p) {
+        const c = ts.boardClusters[+p.tsumIdx];
+        const q = hookCentre(p);
+        return [Math.round(q.x), Math.round(q.y), Math.round(c.b), Math.round(c.g), Math.round(c.r)];
+      });
+      logDebug(Log.Skill.HookChain, { chain: chains, hooks: r.hooks, median: Math.round(r.median), picks: picks,
         head: [Math.round(head.x), Math.round(head.y)], leftMs: closesAt - Date.now() });
       pending = true;
       pendingUntil = Date.now() + cfg.burstWaitMs;
