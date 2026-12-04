@@ -90,6 +90,8 @@ var HookConfig = {
   hookMinS: 35,
   /** The MyTsum library's colour is used only this near `hookHsv` (another tsum's row otherwise). */
   libraryReach: 30,
+  /** After a chain, this long to see its burst dim the board before chaining again. */
+  burstWaitMs: 450,
   /** Touch time of a chain past its scan: grab + 2 dwells + release. */
   touchMs: 90,
 };
@@ -331,7 +333,7 @@ function hookScreen(ts: Tsum, p: BoardPoint): Point {
  * through them. `linked` is empty when it did not touch; `dim` while the board
  * is still dim. `ok` false if a pause cut it.
  */
-function hookChain(ts: Tsum, head: Point, avoid: (p: BoardPoint) => boolean):
+function hookChain(ts: Tsum, head: Point, avoid: (p: BoardPoint) => boolean, lookOnly: boolean):
     {ok: boolean, linked: BoardPoint[], head: Point | null, hooks: number, median: number} {
   const cfg = HookConfig;
   const pauses = ts.pauses;
@@ -344,7 +346,8 @@ function hookChain(ts: Tsum, head: Point, avoid: (p: BoardPoint) => boolean):
   }));
   const linked: BoardPoint[] = [];
   const out = {ok: ts.pauses === pauses, linked: linked, head: seenHead, hooks: read.hooks.length, median: read.median};
-  if (read.hooks.length < 2 || !out.ok || !ts.mayTouchBoard()) { return out; }
+  // A dimmed board is a burst playing: the game ignores chains until it ends.
+  if (lookOnly || read.median < cfg.dimV || read.hooks.length < 2 || !out.ok || !ts.mayTouchBoard()) { return out; }
   // Far ones first: each burst clears round the head.
   const hooks = read.hooks.slice().sort(function(a, b) {
     return hookDist(hookCentre(b), at) - hookDist(hookCentre(a), at);
@@ -380,13 +383,16 @@ function hookPlayWindow(ts: Tsum, opensAt: number): void {
     }
     return false;
   };
-  let chains = 0, scans = 0, dim = 0, few = 0;
+  let chains = 0, scans = 0, dim = 0, few = 0, bursts = 0;
+  // A chain the game took dims the board for its burst; the next dim scan says so.
+  let pending = false, pendingUntil = 0;
   // A chain needs the longer of chainMs and the last one's own time.
   let needMs = cfg.chainMs;
   while (ts.isRunning && Date.now() + needMs <= closesAt) {
     scans++;
     const t0 = Date.now();
-    const r = hookChain(ts, head, avoid);
+    // After a chain, only look until its burst dims the board (or it did not).
+    const r = hookChain(ts, head, avoid, pending && Date.now() < pendingUntil);
     // A scan that did not touch still says what a chain would take: it plus the touch.
     const took = Date.now() - t0;
     needMs = Math.max(cfg.chainMs, r.linked.length > 0 ? took : took + cfg.touchMs);
@@ -396,15 +402,24 @@ function hookPlayWindow(ts: Tsum, opensAt: number): void {
       for (let j = 0; j < r.linked.length; j++) { recent.push({p: hookCentre(r.linked[j]), at: Date.now()}); }
       logDebug(Log.Skill.HookChain, { chain: chains, hooks: r.hooks, median: Math.round(r.median),
         head: [Math.round(head.x), Math.round(head.y)], leftMs: closesAt - Date.now() });
+      pending = true;
+      pendingUntil = Date.now() + cfg.burstWaitMs;
+    } else if (r.median < cfg.dimV) {
+      dim++;
+      if (pending) { bursts++; pending = false; }
+      sleep(cfg.pollMs);
+    } else if (pending && Date.now() < pendingUntil) {
+      // Burst not dimmed yet: keep looking.
     } else {
-      few++;
+      if (!pending) { few++; }
+      pending = false;
     }
-    if (r.median < cfg.dimV) { dim++; }
     // The head moves as it grows: press where this scan saw it next time.
     if (r.head) { head = r.head; }
   }
-  // dim: scans of a dimmed board; few: under two Hooks clear of the head.
-  logInfo(Log.Skill.HookWindow, { open: false, chains: chains, scans: scans, dim: dim, few: few });
+  // bursts: chains the game took (the board dimmed after them); dim: scans
+  // waiting out a burst; few: under two Hooks clear of the head.
+  logInfo(Log.Skill.HookWindow, { open: false, chains: chains, bursts: bursts, scans: scans, dim: dim, few: few });
 }
 
 registerSkill({
