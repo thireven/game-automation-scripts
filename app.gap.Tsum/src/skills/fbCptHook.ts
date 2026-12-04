@@ -72,6 +72,8 @@ var HookConfig = {
   lightMs: 40,
   /** The press counts as on the head when the scan finds the head this near it. */
   pressReach: 20,
+  /** A press that linked nothing lets go this far above the head, off it. */
+  offHead: 60,
   /** Board points this close to the head are the head itself (eyes, hook). */
   headClear: 34,
   /** A point this close to a Hook just linked is that Hook. */
@@ -117,7 +119,17 @@ var gHook = {
   look: null as HookLook | null,
   /** No activation tap before this (`stillRunning`): the last one was ignored. */
   holdUntil: 0,
+  /** Diagnostic: frames left to save (held press + after release), and where the next goes. */
+  shotsLeft: 16,
+  shotPath: null as string | null,
 };
+
+/** Diagnostic: names the next held-press frame, while shots are left. */
+function hookShotName(tag: string): string | null {
+  if (gHook.shotsLeft <= 0) { return null; }
+  gHook.shotsLeft--;
+  return getStoragePath() + '/tmp/hook-' + Date.now() + '-' + tag + '.jpg';
+}
 
 // ---- Readers --------------------------------------------------------------
 
@@ -351,6 +363,7 @@ function hookPressChain(ts: Tsum, head: Point, avoid: (p: BoardPoint) => boolean
   try {
     // Native sleep: ts.sleep could run a Take over with the finger down.
     sleep(cfg.lightMs);
+    gHook.shotPath = hookShotName('held');
     const board = hookScan(ts);
     const look = gHook.look as HookLook | null;
     seenHead = look && look.head ? look.head : null;
@@ -375,7 +388,18 @@ function hookPressChain(ts: Tsum, head: Point, avoid: (p: BoardPoint) => boolean
     lit = read.hooks.length;
     median = read.median;
   } finally {
+    // Never let go on the head: a bare tap there seems to pop it and end the window.
+    if (linked.length === 0) {
+      last = hookScreen(ts, {tsumIdx: '', x: headPt.x, y: Math.max(0, headPt.y - cfg.offHead)});
+      moveTo(last.x, last.y, cfg.dwellMs);
+    }
     tapUp(last.x, last.y, cfg.releaseMs);
+  }
+  const after = hookShotName('after');
+  if (after) {
+    sleep(60);
+    const img = ts.playScreenshotSquare();
+    try { saveImage(img, after); } finally { releaseImage(img); }
   }
   return {ok: ts.pauses === pauses, linked: linked, head: seenHead, lit: lit, median: median};
 }
@@ -435,6 +459,7 @@ registerSkill({
   // Reads the frame only while the choreography asks (`gHook.capture`).
   watchScan: function(_ts, img) {
     if (gHook.capture) { gHook.look = hookReadFrame(img); }
+    if (gHook.shotPath) { saveImage(img, gHook.shotPath); gHook.shotPath = null; }
     return false;
   },
   // Holds the tap after one the game ignored, so the loop does not retry every turn.
