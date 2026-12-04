@@ -59,10 +59,10 @@ release note; they fold back in here when she ships.
 - **FB Cpt Hook skill** (`src/skills/fbCptHook.ts`, Alpha): a burst, then
   short chains (the head, then two Hooks anywhere) for the 1.8 s his big head
   links from anywhere; each chain sets off a burst. The window opens when the
-  head is back after the cut-in. The window dims every tsum, small Hooks too
-  (the one lit cluster in device logs was the head itself), so each chain
-  presses the head, scans while held (the game lights the pressed kind) and
-  drags to the two farthest lit Hooks, each point held a frame.
+  head is back after the cut-in. The board is dim only for its first ~0.3s
+  (device frames); then each chain scans, takes the clusters near his MyTsum
+  board colour as Hooks and drags the head to the two farthest, each point held
+  a frame. The head is never tapped alone: that seems to pop it.
   Its own scans keep two more colours, so Hooks running low are not dropped.
   A tap the game ignores (gauge still full at 0.6 and 1.0 s) returns at once and
   holds re-taps 2 s; a cut-in with no head gives up 1.5 s after it ends. Both

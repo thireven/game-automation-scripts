@@ -5,11 +5,12 @@
 // the head, so the count of chains matters, not their length: the window is
 // spent on short 3-chains, the head and two Hooks anywhere on the board.
 //
-// Finding the small Hooks: the window dims every tsum, his included, and only
-// the head stays lit -- so colour alone cannot tell them apart. But pressing a
-// tsum makes the game light its own kind and dim the rest, as in any drag. So
-// each chain presses the head first, scans the board under the finger, and
-// drags to two of the tsums that lit up (`hookPressChain`, `hookLitUnderPress`).
+// Finding the small Hooks: the board is dimmed only for the head's first
+// ~0.3s, then back to normal colour (device frames, 6.0b43). So each chain
+// scans, takes the clusters near his board colour (`hookHooks`: the MyTsum
+// library's, else `HookConfig.hookHsv`) and drags the head to two of them
+// (`hookChain`). While the board is still dim it waits. The head is never
+// tapped alone: a bare tap on it seems to pop it and end the window.
 //
 // The head is the biggest patch of his skin colour (`hookReadFrame`), read off
 // each scan's own frame (`watchScan`); a small Hook's face is a tenth of it.
@@ -60,41 +61,26 @@ var HookConfig = {
   refusedHoldMs: 2000,
   /** Between looks while waiting. */
   pollMs: 30,
-  /** How long Hooks link to the head. The user's own reading. */
-  windowMs: 1800,
+  /** From the window opening: the dim start (~0.3s) plus the user's 1.8s of linking. */
+  windowMs: 2100,
   /** A chain starts only with this much left (or the last chain's time, if longer). */
   chainMs: 160,
   /** The drag: each point held past one 60fps frame (16.7ms), as Cinderella's. */
   grabMs: 30,
   dwellMs: 20,
   releaseMs: 20,
-  /** After the press, before the scan: the game lights his kind on the next frames. */
-  lightMs: 40,
-  /** The press counts as on the head when the scan finds the head this near it. */
-  pressReach: 20,
-  /** A press that linked nothing lets go this far above the head, off it. */
-  offHead: 60,
   /** Board points this close to the head are the head itself (eyes, hook). */
   headClear: 34,
   /** A point this close to a Hook just linked is that Hook. */
   trackReach: 9,
   /** A Hook just linked is still clearing for this long; not linked again. */
   linkedMs: 900,
-  /**
-   * Lit under the press: a cluster whose value (the scan's `v`) is at least
-   * `litMinV` and `litRatio` times the median of the rest (capped at
-   * `litMaxFloor`, so a partly flashed board cannot lift it past them), near his
-   * hue and not as saturated as the lion and coins at that hue (s 139+). The
-   * press reads only on a dimmed board: median under `litDimV` (dimmed tsums
-   * read ~40-60 on the device). Hues: his face 7-21 lit or undimmed.
-   */
-  litDimV: 90,
-  litMinV: 100,
-  litRatio: 1.8,
-  litMaxFloor: 120,
-  litHue: 12,
-  litHueReach: 15,
-  litMaxS: 130,
+  /** Board median value under this: still the dim start; wait. */
+  dimV: 90,
+  /** His tsum on a normal board, HSV (device scans: h 12-16, s 45-65, v 155-180). */
+  hookHsv: {b: 13, g: 55, r: 165},
+  /** Clusters this near his colour (chroma feature distance) are Hooks. */
+  hookReach: 35,
 };
 
 // ---- State ----------------------------------------------------------------
@@ -221,28 +207,26 @@ function hookHueDist(a: number, b: number): number {
 }
 
 /**
- * The tsums lit on a scan taken while the head is pressed: his. `median` is
- * the value of the rest; `dimmed` false means the board was too bright to read
- * (a burst's flash), and nothing is returned.
+ * The Hooks on a scan: points whose cluster is near his board colour. `median`
+ * is the board's value; under `dimV` it is the dim start and nothing is returned.
  */
-function hookLitUnderPress(ts: Tsum, board: BoardPoint[]): {hooks: BoardPoint[], median: number, dimmed: boolean} {
+function hookHooks(ts: Tsum, board: BoardPoint[]): {hooks: BoardPoint[], median: number} {
   const cfg = HookConfig;
-  // The median leaves his hue out, so a board full of lit Hooks still reads dimmed.
   const values: number[] = [];
   for (let i = 0; i < board.length; i++) {
     const c = ts.boardClusters[+board[i].tsumIdx];
-    if (c && hookHueDist(c.b, cfg.litHue) > cfg.litHueReach) { values.push(c.r); }
+    if (c) { values.push(c.r); }
   }
-  if (values.length === 0) { return {hooks: [], median: 0, dimmed: false}; }
   values.sort(function(a, b) { return a - b; });
-  const median = values[values.length >> 1];
-  if (median >= cfg.litDimV) { return {hooks: [], median: median, dimmed: false}; }
-  const floor = Math.max(cfg.litMinV, Math.min(median * cfg.litRatio, cfg.litMaxFloor));
-  const hooks = board.filter(function(p) {
-    const c = ts.boardClusters[+p.tsumIdx];
-    return !!c && c.r >= floor && c.g <= cfg.litMaxS && hookHueDist(c.b, cfg.litHue) <= cfg.litHueReach;
-  });
-  return {hooks: hooks, median: median, dimmed: true};
+  const median = values.length ? values[values.length >> 1] : 0;
+  if (median < cfg.dimV) { return {hooks: [], median: median}; }
+  const known = myTsumBoardColor(ts.myTsum);
+  const target = known ? chromaFeature(known) : chromaFeature(cfg.hookHsv);
+  const near: {[idx: string]: boolean} = {};
+  for (let i = 0; i < ts.boardClusters.length; i++) {
+    near[String(i)] = distance3D(chromaFeature(ts.boardClusters[i]), target) <= cfg.hookReach;
+  }
+  return {hooks: board.filter(function(p) { return near[String(+p.tsumIdx)]; }), median: median};
 }
 
 // ---- Choreography ---------------------------------------------------------
@@ -343,56 +327,39 @@ function hookScreen(ts: Tsum, p: BoardPoint): Point {
 }
 
 /**
- * One chain: press the head, scan while it is held (his kind lights up), drag
- * to two lit Hooks, release. Returns the Hooks linked (none when the press read
- * nothing), the head as that scan saw it, and false for `ok` if a pause cut it.
+ * One chain: scan, and when two Hooks are clear of the head, drag the head
+ * through them. `linked` is empty when it did not touch; `dim` while the board
+ * is still dim. `ok` false if a pause cut it.
  */
-function hookPressChain(ts: Tsum, head: Point, avoid: (p: BoardPoint) => boolean):
-    {ok: boolean, linked: BoardPoint[], head: Point | null, lit: number, median: number} {
+function hookChain(ts: Tsum, head: Point, avoid: (p: BoardPoint) => boolean):
+    {ok: boolean, linked: BoardPoint[], head: Point | null, hooks: number, median: number} {
   const cfg = HookConfig;
-  const none = {ok: false, linked: [] as BoardPoint[], head: null as Point | null, lit: 0, median: 0};
-  if (!ts.mayTouchBoard()) { return none; }
   const pauses = ts.pauses;
-  const headPt: BoardPoint = {tsumIdx: '', x: head.x - Config.tsumWidth / 2, y: head.y - Config.tsumWidth / 2};
-  const down = hookScreen(ts, headPt);
-  let last = down;
+  gHook.shotPath = hookShotName('scan');
+  const board = hookScan(ts);
+  const look = gHook.look as HookLook | null;
+  const seenHead = look && look.head ? look.head : null;
+  const at = seenHead || head;
+  const read = hookHooks(ts, board.filter(function(p) {
+    return hookDist(hookCentre(p), at) > cfg.headClear && !avoid(p);
+  }));
   const linked: BoardPoint[] = [];
-  let lit = 0, median = 0, seenHead: Point | null = null;
+  const out = {ok: ts.pauses === pauses, linked: linked, head: seenHead, hooks: read.hooks.length, median: read.median};
+  if (read.hooks.length < 2 || !out.ok || !ts.mayTouchBoard()) { return out; }
+  // Far ones first: each burst clears round the head.
+  const hooks = read.hooks.slice().sort(function(a, b) {
+    return hookDist(hookCentre(b), at) - hookDist(hookCentre(a), at);
+  });
+  const down = hookScreen(ts, {tsumIdx: '', x: at.x - Config.tsumWidth / 2, y: at.y - Config.tsumWidth / 2});
+  let last = down;
   tapDown(down.x, down.y, cfg.grabMs);
-  // Released on every path, a throwing scan included.
   try {
-    // Native sleep: ts.sleep could run a Take over with the finger down.
-    sleep(cfg.lightMs);
-    gHook.shotPath = hookShotName('held');
-    const board = hookScan(ts);
-    const look = gHook.look as HookLook | null;
-    seenHead = look && look.head ? look.head : null;
-    const read = hookLitUnderPress(ts, board.filter(function(p) {
-      return hookDist(hookCentre(p), seenHead || head) > cfg.headClear && !avoid(p);
-    }));
-    // Only on the head: a press that missed it lit some other kind. A scan that
-    // did not find the head trusts the press (it moves little in one chain).
-    const onHead = !seenHead || hookDist(seenHead, head) <= cfg.pressReach;
-    if (onHead && read.hooks.length >= 2 && ts.pauses === pauses) {
-      // Far ones first: each burst clears round the head.
-      const hooks = read.hooks.slice().sort(function(a, b) {
-        return hookDist(hookCentre(b), head) - hookDist(hookCentre(a), head);
-      });
-      for (let j = 0; j < 2; j++) {
-        last = hookScreen(ts, hooks[j]);
-        moveTo(last.x, last.y, cfg.dwellMs);
-        linked.push(hooks[j]);
-        if (ts.pauses !== pauses) { break; }
-      }
-    }
-    lit = read.hooks.length;
-    median = read.median;
-  } finally {
-    // Never let go on the head: a bare tap there seems to pop it and end the window.
-    if (linked.length === 0) {
-      last = hookScreen(ts, {tsumIdx: '', x: headPt.x, y: Math.max(0, headPt.y - cfg.offHead)});
+    for (let j = 0; j < 2; j++) {
+      last = hookScreen(ts, hooks[j]);
       moveTo(last.x, last.y, cfg.dwellMs);
+      linked.push(hooks[j]);
     }
+  } finally {
     tapUp(last.x, last.y, cfg.releaseMs);
   }
   const after = hookShotName('after');
@@ -401,10 +368,11 @@ function hookPressChain(ts: Tsum, head: Point, avoid: (p: BoardPoint) => boolean
     const img = ts.playScreenshotSquare();
     try { saveImage(img, after); } finally { releaseImage(img); }
   }
-  return {ok: ts.pauses === pauses, linked: linked, head: seenHead, lit: lit, median: median};
+  out.ok = ts.pauses === pauses;
+  return out;
 }
 
-/** The window: press-lit chains of the head and two Hooks until it closes. */
+/** The window: chains of the head and two Hooks until it closes. */
 function hookPlayWindow(ts: Tsum, opensAt: number): void {
   const cfg = HookConfig;
   const closesAt = opensAt + cfg.windowMs;
@@ -419,34 +387,31 @@ function hookPlayWindow(ts: Tsum, opensAt: number): void {
     }
     return false;
   };
-  let chains = 0, presses = 0, empty = 0, missed = 0, bright = 0;
+  let chains = 0, scans = 0, dim = 0, few = 0;
   // A chain needs the longer of chainMs and the last one's own time.
   let needMs = cfg.chainMs;
   while (ts.isRunning && Date.now() + needMs <= closesAt) {
-    presses++;
+    scans++;
     const t0 = Date.now();
-    const r = hookPressChain(ts, head, avoid);
-    needMs = Math.max(cfg.chainMs, Date.now() - t0);
+    const r = hookChain(ts, head, avoid);
+    if (r.linked.length > 0) { needMs = Math.max(cfg.chainMs, Date.now() - t0); }
     if (!r.ok) { break; }
     if (r.linked.length > 0) {
       chains++;
       for (let j = 0; j < r.linked.length; j++) { recent.push({p: hookCentre(r.linked[j]), at: Date.now()}); }
-      logDebug(Log.Skill.HookChain, { chain: chains, lit: r.lit, median: r.median,
+      logDebug(Log.Skill.HookChain, { chain: chains, hooks: r.hooks, median: Math.round(r.median),
         head: [Math.round(head.x), Math.round(head.y)], leftMs: closesAt - Date.now() });
-    } else if (r.head && hookDist(r.head, head) > cfg.pressReach) {
-      missed++;
-    } else if (r.median >= cfg.litDimV) {
-      bright++;
+    } else if (r.median < cfg.dimV) {
+      dim++;
+      sleep(cfg.pollMs);
     } else {
-      empty++;
+      few++;
     }
     // The head moves as it grows: press where this scan saw it next time.
     if (r.head) { head = r.head; }
   }
-  // missed: the press was off the head; bright: a flash hid the lit Hooks;
-  // empty: fewer than two lit Hooks.
-  logInfo(Log.Skill.HookWindow, { open: false, chains: chains, presses: presses,
-    missed: missed, bright: bright, empty: empty });
+  // dim: the board was still dim; few: under two Hooks clear of the head.
+  logInfo(Log.Skill.HookWindow, { open: false, chains: chains, scans: scans, dim: dim, few: few });
 }
 
 registerSkill({
