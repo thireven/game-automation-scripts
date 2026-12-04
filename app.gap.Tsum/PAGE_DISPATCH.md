@@ -27,8 +27,8 @@ flowchart TD
   c0["<b>observe</b> &middot; priority 100<br/>4 subscriptions"]
   c1["<b>record</b> &middot; priority 80<br/>6 subscriptions"]
   c2["<b>guard</b> &middot; priority 60<br/>1 subscription"]
-  c3["<b>dismiss</b> &middot; priority 40<br/>12 subscriptions"]
-  c4["<b>navigate</b> &middot; priority 20<br/>15 subscriptions"]
+  c3["<b>dismiss</b> &middot; priority 40<br/>13 subscriptions"]
+  c4["<b>navigate</b> &middot; priority 20<br/>14 subscriptions"]
   c5["<b>notify</b> &middot; priority 10<br/>2 subscriptions"]
   done(["caller gets the page name"])
   detect --> c0
@@ -55,8 +55,8 @@ there.
 | **observe** | 100 | 4 | Read-only state updates derived from the page itself. No taps and no expensive captures -- these describe the frame the recorders are about to measure, and they are the only band guaranteed to run whatever else the queue decides. |
 | **record** | 80 | 6 | Measurements and captures that are only valid while the screen is untouched: round statistics, corpus frames, debug shots. Everything below this line may tap. |
 | **guard** | 60 | 1 | Anything that is not a game screen at all (native dialogs, the root warning) is handled here, before the rest of the queue is allowed to act on what it sees. |
-| **dismiss** | 40 | 12 | Close the interruptions that stand between the script and where it is going -- offers, popups, error panels. |
-| **navigate** | 20 | 15 | Move the app toward the goal the look was made with. Silent when the caller gave none -- every look outside navigate() -- and never on the goal page itself, so nothing can tap the script off its destination. |
+| **dismiss** | 40 | 13 | Close the interruptions that stand between the script and where it is going -- offers, popups, error panels. |
+| **navigate** | 20 | 14 | Move the app toward the goal the look was made with. Silent when the caller gave none -- every look outside navigate() -- and never on the goal page itself, so nothing can tap the script off its destination. |
 | **notify** | 10 | 2 | Logging and progress bookkeeping. Nothing here changes what is on screen or what anything else decides -- which is why this band runs even when something above it has acted: it is recording what was seen, not acting on it. |
 
 Within a band the order is `order` descending, then registration order, then a
@@ -91,18 +91,18 @@ going to.
 | 21 | `dismiss.tallyCountUp` | dismiss | `markTallySkipTap()` → log `page.scorePage.skipping` → tap (540, 1000) → settle 1500ms | 0 | `ScorePage` | — | every look | `record.tallyRow` |
 | 22 | `dismiss.notEnoughCoins` | dismiss | log `box.noCoins` → tap `back` → settle 2000ms | 0 | `NotEnoughCoins` | — | every look | — |
 | 23 | `dismiss.resumeGame` | dismiss | log `page.gamePause.resuming` → tap `next` → sleep 500ms | 0 | `GamePause` | — | every look | — |
-| 24 | `nav.wait.transient` | navigate | wait the page out | 100 | `TsumLevelUp` | _any_ | every look | — |
-| 25 | `nav.move.tallyToGame` | navigate | `markTallyPlayPressed()` → tap `next` → settle 3000ms | 60 | `ScorePage` | GamePlaying | every look | `record.tallyRow` |
-| 26 | `nav.move.friendToGame` | navigate | tap `next` → settle 3000ms | 60 | `FriendPage` | GamePlaying | every look | — |
-| 27 | `nav.move.startToGame` | navigate | `settleForItems()` → `checkGameItem()` → `openRound()` → tap `Button.outStart` → `awaitRoundStart()` | 60 | `StartPage` | GamePlaying | every look | `observe.leftStartup` |
-| 28 | `nav.move.toTsums` | navigate | tap `tsums` → settle 3000ms | 60 | `ProfilePage`, `FriendPage`, `StartPage` | TsumsPage | every look | — |
-| 29 | `nav.move.toMail` | navigate | tap `mail` → settle 3000ms | 60 | `FriendPage` | MailBox | every look | — |
-| 30 | `nav.move.toHome` | navigate | tap `home` → settle 3000ms | 60 | `SquarePage`, `FriendPage` | ProfilePage | every look | — |
-| 31 | `nav.move.toStore` | navigate | tap `store` → settle 3000ms | 60 | `TsumsPage` | TsumTsumStorePage | every look | — |
-| 32 | `nav.move.closePage` | navigate | tap `back` → tap (310, 1448) → settle 1500ms | 40 | `ClosePage` | _any_ | every look | — |
-| 33 | `nav.move.titleStart` | navigate | log `app.tapToStart` → tap `next` → settle 1500ms | 40 | `TitleStart` | _any_ | every look | — |
-| 34 | `nav.move.bootWait` | navigate | sleep 500ms | 40 | `TitleWait` | _any_ | every look | — |
-| 35 | `nav.move.addonScreen` | navigate | `gapAddonsHandleScreen()` | 32 | `unknown` | _any_ | every look | `record.corpusUnknown` |
+| 24 | `dismiss.addonScreen` | dismiss | `gapAddonsHandleScreen()` | 0 | `unknown` | — | every look | `record.corpusUnknown` |
+| 25 | `nav.wait.transient` | navigate | wait the page out | 100 | `TsumLevelUp` | _any_ | every look | — |
+| 26 | `nav.move.tallyToGame` | navigate | `markTallyPlayPressed()` → tap `next` → settle 3000ms | 60 | `ScorePage` | GamePlaying | every look | `record.tallyRow` |
+| 27 | `nav.move.friendToGame` | navigate | tap `next` → settle 3000ms | 60 | `FriendPage` | GamePlaying | every look | — |
+| 28 | `nav.move.startToGame` | navigate | `settleForItems()` → `checkGameItem()` → `openRound()` → tap `Button.outStart` → `awaitRoundStart()` | 60 | `StartPage` | GamePlaying | every look | `observe.leftStartup` |
+| 29 | `nav.move.toTsums` | navigate | tap `tsums` → settle 3000ms | 60 | `ProfilePage`, `FriendPage`, `StartPage` | TsumsPage | every look | — |
+| 30 | `nav.move.toMail` | navigate | tap `mail` → settle 3000ms | 60 | `FriendPage` | MailBox | every look | — |
+| 31 | `nav.move.toHome` | navigate | tap `home` → settle 3000ms | 60 | `SquarePage`, `FriendPage` | ProfilePage | every look | — |
+| 32 | `nav.move.toStore` | navigate | tap `store` → settle 3000ms | 60 | `TsumsPage` | TsumTsumStorePage | every look | — |
+| 33 | `nav.move.closePage` | navigate | tap `back` → tap (310, 1448) → settle 1500ms | 40 | `ClosePage` | _any_ | every look | — |
+| 34 | `nav.move.titleStart` | navigate | log `app.tapToStart` → tap `next` → settle 1500ms | 40 | `TitleStart` | _any_ | every look | — |
+| 35 | `nav.move.bootWait` | navigate | sleep 500ms | 40 | `TitleWait` | _any_ | every look | — |
 | 36 | `nav.move.bootUnknown` | navigate | `tapThroughBoot()` → sleep 500ms | 31 | `unknown` | _any_ | every look | `record.corpusUnknown` |
 | 37 | `nav.move.unknown` | navigate | `exitUnknownPage()` | 30 | `unknown` | _any_ | every look | `record.corpusUnknown` |
 | 38 | `nav.move.exit` | navigate | tap `back` → settle 1500ms | 0 | `StartPage`, `GamePlaying`, `MagicalTime`, `HighScore`, `AccountLevelUp`, `RankUp`, `EventMain`, `EventCardReveal`, `EventGift`, `EventTip`, `TsumLevelUp`, `ScorePage`, `TsumSortOrder`, `RaiseLevelCap`, `LevelCapRaised`, `TsumTsumStorePage`, `ConfirmPurchasePage`, `BoxPurchasedPage`, `BoxPurchaseResult`, `BoxTenTimeRefused`, `ItemStorePage`, `ItemPurchaseConfirm`, `ItemPurchased`, `TsumsPage`, `ProfilePage`, `SquarePage`, `MailBox`, `Received`, `ReceiveHeart`, `ReceiveSkillTicket`, `ReceivePremiumTicket`, `GiftHeart`, `HeartSent`, `FriendInfo`, `TodayMission`, `TodayMissions`, `TapOpenPage`, `TapOpenPageDeprecated`, `OutOfMedals`, `RubyResetDifficulty`, `ExtraUpdate`, `NetworkDisable`, `NetworkTimeout`, `ErrorToTitle` | _any_ | every look | — |
@@ -134,6 +134,7 @@ going to.
 - **`dismiss.tallyCountUp`** — Tap the score tally through its count-up. The game counts the score and coins up from zero and holds the button row back until it has finished, and any tap on the panel skips to the final figures with the row -- so Play or Close comes sooner, whether or not the round's stats are being read. The spot is the panel's number rows, inert once the row is out.
 - **`dismiss.notEnoughCoins`** — Cancel the offer to trade Rubies for Coins, wherever it comes up. Nothing in this project may spend the player's Rubies, and the Box Buying sweep is only one of the ways the game can ask -- so the refusal lives here as well as in that flow, and the page's `next` anchor is Cancel too, so no generic mover can press the other button either.
 - **`dismiss.resumeGame`** — Press Continue on the game's own pause menu. It stands between the script and the board it was playing, and the script did not necessarily open it: the host presses Pause for the user through `onPause`. A script resume presses Continue itself (`onResume`); this catches every other way in.
+- **`dismiss.addonScreen`** — Hand an unrecognised screen to an add-on that claims it (an event's own pages), on every look, ahead of the score wait's blind taps, the boot taps, user direction and the blind escape. Declines at no cost when no add-on registered a screen handler (`GapAddonScreenHandler`, src/addons.ts).
 - **`nav.wait.transient`** — Sit out a page that dismisses itself rather than tapping it. This is the whole reason pages are classified: a tap aimed at a transient page lands after it has gone, on whatever replaced it.
 - **`nav.move.tallyToGame`** — From the score tally, Play opens the pre-round screen directly, saving the hop through the hub between one round and the next. Only when the button can be seen, and only once per tally: a round played in a point battle ends on a tally with one centred Close and no Play, and anything this does not press lands on nav.move.exit below, which closes to the hub as before.
 - **`nav.move.friendToGame`** — From the friend hub, Play opens the pre-round screen.
@@ -145,7 +146,6 @@ going to.
 - **`nav.move.closePage`** — The standard close button at centre bottom, plus the second tap that clears the panel some of these screens leave behind.
 - **`nav.move.titleStart`** — Press TAP TO START on the title screen. Recognised by its white frame and the pill, never by the art, which changes every month and differs between builds.
 - **`nav.move.bootWait`** — Wait on a startup screen with nothing to press -- the loading title, the logos. A tap here buys nothing, and the loading text is waiting on the network.
-- **`nav.move.addonScreen`** — Hand an unrecognised screen to an add-on that claims it (an event's own pages), ahead of the boot taps, user direction and the blind escape. Declines at no cost when no add-on registered a screen handler (`GapAddonScreenHandler`, src/addons.ts).
 - **`nav.move.bootUnknown`** — While the game boots, an unrecognised screen is a startup one -- the splash, the opening video -- so tap TAP TO START's spot, which skips the video, instead of escaping blind or asking the user. A freshly started game process counts as booting, whoever restarted it. A native dialog is handled first. With a director, a screen unknown and still for 20s is left to nav.move.unknown. Past the boot budget this declines and nav.move.unknown takes over.
 - **`nav.move.unknown`** — Escape from a screen nothing fingerprinted. With a director add-on, ask the user to direct the device first (`directUnknownPage`); Continue or a stop ends it there. In the boot phase only once unknown and still for 20s; otherwise once it has stayed unknown 10s and holds still (or 30s moving): until then it looks again without tapping. Otherwise, blind: look for a native dialog first, then work through the cancel and close buttons the game reuses.
 - **`nav.move.exit`** — Leave a page by the way it was entered -- its `back` -- where the page declares that as its way out (`PageRoutes`). Last in the band, so anything that knows better has already had its turn. A page with no declared exit is not tapped: `navigate` reports it and the stall guard takes it from there.
@@ -159,7 +159,7 @@ flowchart LR
   record_tallyRow["record.tallyRow"] --> dismiss_tallyCountUp["dismiss.tallyCountUp"]
   record_tallyRow["record.tallyRow"] --> nav_move_tallyToGame["nav.move.tallyToGame"]
   observe_leftStartup["observe.leftStartup"] --> nav_move_startToGame["nav.move.startToGame"]
-  record_corpusUnknown["record.corpusUnknown"] --> nav_move_addonScreen["nav.move.addonScreen"]
+  record_corpusUnknown["record.corpusUnknown"] --> dismiss_addonScreen["dismiss.addonScreen"]
   record_corpusUnknown["record.corpusUnknown"] --> nav_move_bootUnknown["nav.move.bootUnknown"]
   record_corpusUnknown["record.corpusUnknown"] --> nav_move_unknown["nav.move.unknown"]
 ```
@@ -935,7 +935,7 @@ On a repeat look at the same page, 4 of these 5 run: the rest fire only when the
 |---|---|---|---|
 | 1 | `record.feverTime` | record | every look |
 | 2 | `record.corpusUnknown` | record | on arrival |
-| 3 | `nav.move.addonScreen` | navigate | every look, any goal |
+| 3 | `dismiss.addonScreen` | dismiss | every look |
 | 4 | `nav.move.bootUnknown` | navigate | every look, any goal |
 | 5 | `nav.move.unknown` | navigate | every look, any goal |
 | 6 | `notify.trail` | notify | on arrival |

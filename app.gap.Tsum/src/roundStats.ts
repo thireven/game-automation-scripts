@@ -2435,6 +2435,7 @@ Tsum.prototype.waitForScorePage = function() {
   let stuck = false;
   const seen: {[page: string]: number} = {};
   while (this.isRunning && Date.now() < deadline && Date.now() < hardDeadline) {
+    const lookAt = Date.now();
     const page = gPages.detect(1, 600);
     seen[page] = (seen[page] || 0) + 1;
     if (page !== PageName.Unknown) {
@@ -2484,7 +2485,14 @@ Tsum.prototype.waitForScorePage = function() {
       // else in this loop; here the loop is acting rather than watching, and
       // `StatsScorePageMaxWaitMs` still bounds it. Once taps change nothing
       // (`StatsStuckTaps`) the user is asked instead.
-      if (stuck) {
+      if (this.touchedAt >= lookAt) {
+        // A handler in the look acted on it (an add-on's event screen): no
+        // blind tap on top, and the stuck count starts over.
+        tapFrame = null;
+        stillTaps = 0;
+        stuck = false;
+        lastTapAt = Date.now();
+      } else if (stuck) {
         // Ask the user to direct the device off it, with this wait's clock held
         // meanwhile: after Continue the tally is still there to read. False --
         // no director, no answer, a screen still moving -- gives up.

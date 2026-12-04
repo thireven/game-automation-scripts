@@ -8,7 +8,7 @@
 // (`buildRun` / `endRun`, src/index.ts), when the pre-round screen's tsum is
 // read (`identifyMyTsum`, src/roundStats.ts) and after each round's stats row
 // (`finishRoundStats`, src/roundStats.ts), and on unknown screens
-// (`nav.move.addonScreen`, src/pageHandlers.ts). One add-on may be the director, which
+// (`dismiss.addonScreen`, src/pageHandlers.ts). One add-on may be the director, which
 // answers user direction requests (`requestUserDirection`, `gapDirect`,
 // src/companion.ts). Workflow nodes need no hook: an add-on calls
 // `gapWorkflowDefineNode` (src/gapWorkflow.ts) itself.
@@ -62,8 +62,9 @@ interface GapAddonDirector {
 }
 
 /**
- * Takes over screens the base does not know (an event's own pages, say),
- * ahead of the boot taps, user direction and the blind escape.
+ * Takes over screens the base does not know (an event's own pages, say), on
+ * every look (in play too), ahead of the score wait's blind taps, the boot
+ * taps, user direction and the blind escape.
  */
 interface GapAddonScreenHandler {
   /**
@@ -112,7 +113,7 @@ interface GapAddonHost {
   onMyTsum(fn: (run: Tsum, short: string, name: string) => void): void;
   /** Makes this add-on the director. One per script: a second one is refused. */
   setDirector(director: GapAddonDirector): void;
-  /** Adds a handler for unknown screens (`nav.move.addonScreen`, src/pageHandlers.ts). */
+  /** Adds a handler for unknown screens (`dismiss.addonScreen`, src/pageHandlers.ts). */
   addScreenHandler(handler: GapAddonScreenHandler): void;
 }
 
@@ -309,7 +310,7 @@ function gapAddonsRoundStats(run: Tsum, round: RoundOutcome): void {
 }
 
 /**
- * `nav.move.addonScreen`'s `acts`: whether an add-on claims this unknown
+ * `dismiss.addonScreen`'s `acts`: whether an add-on claims this unknown
  * screen. Free without screen handlers. Reads the look's own frame when it is
  * still current, else takes one. A throwing `claims` counts as no.
  */
@@ -338,7 +339,7 @@ function gapAddonsClaimScreen(run: Tsum): boolean {
   return false;
 }
 
-/** `nav.move.addonScreen`'s step: the claiming handler acts. */
+/** `dismiss.addonScreen`'s step: the claiming handler acts. */
 function gapAddonsHandleScreen(run: Tsum): void {
   const entry = gAddonScreenClaimed;
   gAddonScreenClaimed = null;

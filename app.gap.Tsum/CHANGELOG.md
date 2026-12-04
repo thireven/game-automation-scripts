@@ -68,9 +68,11 @@ release note; they fold back in here when she ships.
   folder's `screenshots/`. Always enabled and in the mid-run hotspot. Older GAP
   saves the frame with the overlay in it and says so.
 - **Add-on screen handlers** (`src/addons.ts`, `src/pageHandlers.ts`).
-  `GapAddonHost.addScreenHandler({claims, handle})`: `nav.move.addonScreen`
-  offers each unknown screen to add-ons before the boot taps, user direction and
-  the blind escape. No cost without a handler. API stays 1 (additive).
+  `GapAddonHost.addScreenHandler({claims, handle})`: `dismiss.addonScreen`
+  offers each unknown screen, on every look, to add-ons before the score wait's
+  blind taps, the boot taps, user direction and the blind escape;
+  `waitForScorePage` skips its blind tap on a look a handler acted on. No cost
+  without a handler. API stays 1 (additive).
 
 ### Fixed
 

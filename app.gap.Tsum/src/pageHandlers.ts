@@ -869,12 +869,14 @@ gPages.subscribe({
 });
 
 gPages.subscribe({
-  id: 'nav.move.addonScreen',
-  category: PageCategory.Navigate,
-  order: 32,
+  id: 'dismiss.addonScreen',
+  // Dismiss, not Navigate: event screens come up over the score tally, where
+  // the score wait looks with no goal and the navigate band is silent.
+  category: PageCategory.Dismiss,
   what: 'Hand an unrecognised screen to an add-on that claims it (an event\'s own pages), '
-      + 'ahead of the boot taps, user direction and the blind escape. Declines at no cost '
-      + 'when no add-on registered a screen handler (`GapAddonScreenHandler`, src/addons.ts).',
+      + 'on every look, ahead of the score wait\'s blind taps, the boot taps, user direction '
+      + 'and the blind escape. Declines at no cost when no add-on registered a screen handler '
+      + '(`GapAddonScreenHandler`, src/addons.ts).',
   pages: [PageName.Unknown],
   after: ['record.corpusUnknown'],
   every: true,
