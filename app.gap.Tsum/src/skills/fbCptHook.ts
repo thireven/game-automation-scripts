@@ -64,11 +64,14 @@ var HookConfig = {
   /** From the window opening: the dim start (~0.3s) plus the user's 1.8s of linking. */
   windowMs: 2100,
   /** A chain starts only with this much left (or the last chain's time, if longer). */
-  chainMs: 160,
-  /** The drag: each point held past one 60fps frame (16.7ms), as Cinderella's. */
-  grabMs: 30,
-  dwellMs: 20,
-  releaseMs: 20,
+  chainMs: 250,
+  /**
+   * The drag: each point held a few frames. At 20ms the game took the first
+   * link (held 50ms) and dropped the last (recording, 6.0b43).
+   */
+  grabMs: 40,
+  dwellMs: 50,
+  releaseMs: 50,
   /** Board points this close to the head are the head itself (eyes, hook). */
   headClear: 34,
   /** A point this close to a Hook just linked is that Hook. */
@@ -93,7 +96,7 @@ var HookConfig = {
   /** After a chain, this long to see its burst dim the board (a taken chain dims it in ~40ms). */
   burstWaitMs: 150,
   /** Touch time of a chain past its scan: grab + 2 dwells + release. */
-  touchMs: 90,
+  touchMs: 190,
 };
 
 // ---- State ----------------------------------------------------------------
