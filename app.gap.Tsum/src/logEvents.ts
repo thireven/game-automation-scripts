@@ -256,10 +256,6 @@ namespace Log {
     HookNoHead            = 'skill.hook.noHead',
     /** FB Cpt Hook: the gauge still read full after the tap, so it did not fire. */
     HookTapIgnored        = 'skill.hook.tapIgnored',
-    /** FB Cpt Hook: a window's probe chain and what the game's counter read. */
-    HookProbe             = 'skill.hook.probe',
-    /** FB Cpt Hook: which clusters read as Hook before the tap. */
-    HookFound             = 'skill.hook.found',
     /** FB Cpt Hook: one chain through the head. */
     HookChain             = 'skill.hook.chain',
     /** Magic Wand Change: the locket was up (Pause lit, Fan dimmed) and was tapped. */

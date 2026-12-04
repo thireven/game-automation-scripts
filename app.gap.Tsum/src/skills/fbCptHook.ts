@@ -3,22 +3,20 @@
 // After the cut-in the game leaves a big Hook head on the board, and for about
 // 1.8s any Hook links to it from anywhere. Each chain sets off a burst and grows
 // the head, so the count of chains matters, not their length: the window is
-// spent on short 3-chains of the head and two Hooks anywhere on the board.
-// Which order the game takes (Hook-head-Hook or head-Hook-Hook) is measured: the
-// first chains of each window read the game's chain counter, and the rest use
-// the order that registered more.
+// spent on short 3-chains, the head and two Hooks anywhere on the board.
 //
-// Two things are read off the board scan's own frame (`watchScan`) and clusters:
-// - The head: the biggest patch of his skin colour (`hookReadFrame`). A small
-//   Hook's face is a tenth of its patch.
-// - The small Hooks: by their own colour signature, never learned per round
-//   (`hookClusters`). The game dims every tsum but his in the window, so on a
-//   dimmed board they are the clusters still lit at his hue; on a board a burst
-//   lit whole, the clusters at his undimmed hue and saturation. Nothing that
-//   fails both is chained: a drag into another kind only wastes the window.
+// Finding the small Hooks: the window dims every tsum, his included, and only
+// the head stays lit -- so colour alone cannot tell them apart. But pressing a
+// tsum makes the game light its own kind and dim the rest, as in any drag. So
+// each chain presses the head first, scans the board under the finger, and
+// drags to two of the tsums that lit up (`hookPressChain`, `hookLitUnderPress`).
 //
-// Each touch is held a display frame (`hookDraw`): at 10ms a point the game
-// reads every other one, and a 3-point chain loses its middle Hook.
+// The head is the biggest patch of his skin colour (`hookReadFrame`), read off
+// each scan's own frame (`watchScan`); a small Hook's face is a tenth of it.
+// Its scan circles cluster bright too, so points on the head are left out.
+//
+// Each move is held a display frame: at 10ms a point the game reads every
+// other one, and a 3-point chain loses its middle Hook.
 //
 // Timeline, measured on one 540x960 recording (tap = 0): the head shows over
 // the board at 0.65s, the cut-in covers the board at 1.6-2.35s, the board goes
@@ -64,23 +62,16 @@ var HookConfig = {
   pollMs: 30,
   /** How long Hooks link to the head. The user's own reading. */
   windowMs: 1800,
-  /** A chain starts only with this much of the window left: grab, 3 dwells, release. */
-  chainMs: 120,
-  /** Hooks in each chain beside the head. 2 makes 3-chains, the game's usual minimum. */
-  hooksPerChain: 2,
+  /** A chain starts only with this much left (or the last chain's time, if longer). */
+  chainMs: 160,
   /** The drag: each point held past one 60fps frame (16.7ms), as Cinderella's. */
   grabMs: 30,
   dwellMs: 20,
   releaseMs: 20,
-  /**
-   * Chains drawn with each order first in a window, reading the game's chain
-   * counter before the release (~60ms settle and the read): the order whose
-   * count was higher plays the rest. Hook-first goes first: it is the order
-   * that registered chains on the device before.
-   */
-  probeEach: 1,
-  /** Chains drawn off one scan before looking again: bursts move the board. */
-  chainsPerScan: 3,
+  /** After the press, before the scan: the game lights his kind on the next frames. */
+  lightMs: 40,
+  /** The press counts as on the head when the scan finds the head this near it. */
+  pressReach: 20,
   /** Board points this close to the head are the head itself (eyes, hook). */
   headClear: 34,
   /** A point this close to a Hook just linked is that Hook. */
@@ -88,26 +79,20 @@ var HookConfig = {
   /** A Hook just linked is still clearing for this long; not linked again. */
   linkedMs: 900,
   /**
-   * His colour as the scan's clusters read it (h 0-180, s, v), off device logs.
-   * Dimmed board (median value under `litDimV`): his clusters stay lit, h 7-10,
-   * s 80-120, v 100-205, against ~40-60 for the rest. `litMinV` and `litRatio`
-   * times the median set the lit floor. Undimmed: h 8-21, s 29-66, v 159-198
-   * (fever tints it); the lion and coins share the hue at s ~90+.
+   * Lit under the press: a cluster whose value (the scan's `v`) is at least
+   * `litMinV` and `litRatio` times the median of the rest (capped at
+   * `litMaxFloor`, so a partly flashed board cannot lift it past them), near his
+   * hue and not as saturated as the lion and coins at that hue (s 139+). The
+   * press reads only on a dimmed board: median under `litDimV` (dimmed tsums
+   * read ~40-60 on the device). Hues: his face 7-21 lit or undimmed.
    */
   litDimV: 90,
   litMinV: 100,
   litRatio: 1.8,
-  /** Cap on the ratio floor: a partly flashed board must not lift it past lit Hooks. */
   litMaxFloor: 120,
-  litHue: 9,
-  litHueReach: 13,
-  /** Lit Hooks read s 80-120; the dimmed lion at his hue s 139+. */
+  litHue: 12,
+  litHueReach: 15,
   litMaxS: 130,
-  plainHue: 12,
-  plainHueReach: 10,
-  plainMinS: 25,
-  plainMaxS: 70,
-  plainMinV: 130,
 };
 
 // ---- State ----------------------------------------------------------------
@@ -224,36 +209,28 @@ function hookHueDist(a: number, b: number): number {
 }
 
 /**
- * The clusters that are Hook on this scan, by his colour (see `litDimV`), and
- * whether the board read dimmed. Empty when none match.
+ * The tsums lit on a scan taken while the head is pressed: his. `median` is
+ * the value of the rest; `dimmed` false means the board was too bright to read
+ * (a burst's flash), and nothing is returned.
  */
-function hookClusters(ts: Tsum, board: BoardPoint[]): {idxs: string[], dimmed: boolean} {
+function hookLitUnderPress(ts: Tsum, board: BoardPoint[]): {hooks: BoardPoint[], median: number, dimmed: boolean} {
   const cfg = HookConfig;
-  const groups = hookGroups(board);
-  // Median value per tsum, not per cluster, over the tsums not at his hue: a
-  // scan mostly of lit Hooks must still read dimmed.
-  const perTsum: number[] = [];
-  for (const idx in groups) {
-    const c = ts.boardClusters[+idx];
-    if (!c || hookHueDist(c.b, cfg.litHue) <= cfg.litHueReach) { continue; }
-    for (let i = 0; i < groups[idx].length; i++) { perTsum.push(c.r); }
+  // The median leaves his hue out, so a board full of lit Hooks still reads dimmed.
+  const values: number[] = [];
+  for (let i = 0; i < board.length; i++) {
+    const c = ts.boardClusters[+board[i].tsumIdx];
+    if (c && hookHueDist(c.b, cfg.litHue) > cfg.litHueReach) { values.push(c.r); }
   }
-  if (perTsum.length === 0) { return {idxs: [], dimmed: false}; }
-  perTsum.sort(function(a, b) { return a - b; });
-  const median = perTsum[perTsum.length >> 1];
-  const dimmed = median < cfg.litDimV;
+  if (values.length === 0) { return {hooks: [], median: 0, dimmed: false}; }
+  values.sort(function(a, b) { return a - b; });
+  const median = values[values.length >> 1];
+  if (median >= cfg.litDimV) { return {hooks: [], median: median, dimmed: false}; }
   const floor = Math.max(cfg.litMinV, Math.min(median * cfg.litRatio, cfg.litMaxFloor));
-  const idxs: string[] = [];
-  for (const idx in groups) {
-    const c = ts.boardClusters[+idx];
-    if (!c) { continue; }
-    const his = dimmed
-      ? c.r >= floor && c.g <= cfg.litMaxS && hookHueDist(c.b, cfg.litHue) <= cfg.litHueReach
-      : hookHueDist(c.b, cfg.plainHue) <= cfg.plainHueReach
-        && c.g >= cfg.plainMinS && c.g <= cfg.plainMaxS && c.r >= cfg.plainMinV;
-    if (his) { idxs.push(idx); }
-  }
-  return {idxs: idxs, dimmed: dimmed};
+  const hooks = board.filter(function(p) {
+    const c = ts.boardClusters[+p.tsumIdx];
+    return !!c && c.r >= floor && c.g <= cfg.litMaxS && hookHueDist(c.b, cfg.litHue) <= cfg.litHueReach;
+  });
+  return {hooks: hooks, median: median, dimmed: true};
 }
 
 // ---- Choreography ---------------------------------------------------------
@@ -262,10 +239,14 @@ function hookClusters(ts: Tsum, board: BoardPoint[]): {idxs: string[], dimmed: b
 function hookScan(ts: Tsum): BoardPoint[] {
   gHook.capture = true;
   gHook.look = null;
+  // No edge-wash wait: it would hold the press up to 0.8s and stale the frame.
+  const backoff = ts.edgeWashBackoffUntil;
+  ts.edgeWashBackoffUntil = Infinity;
   try {
     return ts.scanBoardQuick();
   } finally {
     gHook.capture = false;
+    ts.edgeWashBackoffUntil = backoff;
   }
 }
 
@@ -341,104 +322,113 @@ function hookWaitForHead(ts: Tsum, activatedAt: number): number {
   return 0;
 }
 
-/** Counter reads summed, an unread one as 0. */
-function hookProbeScore(reads: (number | null)[]): number {
-  let sum = 0;
-  for (let i = 0; i < reads.length; i++) { sum += reads[i] || 0; }
-  return sum;
+/** Play-square point (top-left corner convention) to screen pixels, as `linkTsums`. */
+function hookScreen(ts: Tsum, p: BoardPoint): Point {
+  return {
+    x: Math.floor(ts.playOffsetX + (p.x + Config.tsumWidth / 2) * ts.playWidth / ts.playResizeWidth),
+    y: Math.floor(ts.playOffsetY + (p.y + Config.tsumWidth / 2) * ts.playHeight / ts.playResizeHeight),
+  };
 }
 
 /**
- * Draws one chain, each point held a frame. With `count`, reads the game's
- * chain counter before the release and returns it (null: unread). Returns
- * false if a pause cut the drag.
+ * One chain: press the head, scan while it is held (his kind lights up), drag
+ * to two lit Hooks, release. Returns the Hooks linked (none when the press read
+ * nothing), the head as that scan saw it, and false for `ok` if a pause cut it.
  */
-function hookDraw(ts: Tsum, path: BoardPoint[], count: boolean): number | null | false {
+function hookPressChain(ts: Tsum, head: Point, avoid: (p: BoardPoint) => boolean):
+    {ok: boolean, linked: BoardPoint[], head: Point | null, lit: number, median: number} {
   const cfg = HookConfig;
-  if (!ts.mayTouchBoard()) { return false; }
+  const none = {ok: false, linked: [] as BoardPoint[], head: null as Point | null, lit: 0, median: 0};
+  if (!ts.mayTouchBoard()) { return none; }
   const pauses = ts.pauses;
-  let x = 0, y = 0;
-  let registered: number | null = null;
-  for (let i = 0; i < path.length; i++) {
-    x = Math.floor(ts.playOffsetX + (path[i].x + Config.tsumWidth / 2) * ts.playWidth / ts.playResizeWidth);
-    y = Math.floor(ts.playOffsetY + (path[i].y + Config.tsumWidth / 2) * ts.playHeight / ts.playResizeHeight);
-    if (i === 0) { tapDown(x, y, cfg.grabMs); } else { moveTo(x, y, cfg.dwellMs); }
-    if (ts.pauses !== pauses) { break; }
+  const headPt: BoardPoint = {tsumIdx: '', x: head.x - Config.tsumWidth / 2, y: head.y - Config.tsumWidth / 2};
+  const down = hookScreen(ts, headPt);
+  let last = down;
+  const linked: BoardPoint[] = [];
+  let lit = 0, median = 0, seenHead: Point | null = null;
+  tapDown(down.x, down.y, cfg.grabMs);
+  // Released on every path, a throwing scan included.
+  try {
+    // Native sleep: ts.sleep could run a Take over with the finger down.
+    sleep(cfg.lightMs);
+    const board = hookScan(ts);
+    const look = gHook.look as HookLook | null;
+    seenHead = look && look.head ? look.head : null;
+    const read = hookLitUnderPress(ts, board.filter(function(p) {
+      return hookDist(hookCentre(p), seenHead || head) > cfg.headClear && !avoid(p);
+    }));
+    // Only on the head: a press that missed it lit some other kind. A scan that
+    // did not find the head trusts the press (it moves little in one chain).
+    const onHead = !seenHead || hookDist(seenHead, head) <= cfg.pressReach;
+    if (onHead && read.hooks.length >= 2 && ts.pauses === pauses) {
+      // Far ones first: each burst clears round the head.
+      const hooks = read.hooks.slice().sort(function(a, b) {
+        return hookDist(hookCentre(b), head) - hookDist(hookCentre(a), head);
+      });
+      for (let j = 0; j < 2; j++) {
+        last = hookScreen(ts, hooks[j]);
+        moveTo(last.x, last.y, cfg.dwellMs);
+        linked.push(hooks[j]);
+        if (ts.pauses !== pauses) { break; }
+      }
+    }
+    lit = read.hooks.length;
+    median = read.median;
+  } finally {
+    tapUp(last.x, last.y, cfg.releaseMs);
   }
-  if (count && ts.pauses === pauses) {
-    ts.sleep(ChainCounterConfig.settleMs);
-    registered = chainCounterRead(ts, chainRouteCentres(path)).value;
-  }
-  tapUp(x, y, cfg.releaseMs);
-  return ts.pauses === pauses ? registered : false;
+  return {ok: ts.pauses === pauses, linked: linked, head: seenHead, lit: lit, median: median};
 }
 
-/** The window: short chains of the head and two Hooks until it closes. */
+/** The window: press-lit chains of the head and two Hooks until it closes. */
 function hookPlayWindow(ts: Tsum, opensAt: number): void {
   const cfg = HookConfig;
   const closesAt = opensAt + cfg.windowMs;
   let head = gHook.look!.head!;
-  const linked: {p: Point, at: number}[] = [];
-  let chains = 0, scans = 0, lost = 0, lit = 0;
-  // Counter reads per order: [Hook first, head first].
-  const probes: (number | null)[][] = [[], []];
-  let headFirst = false;
-  while (ts.isRunning && Date.now() + cfg.chainMs <= closesAt) {
-    const board = hookScan(ts);
-    scans++;
-    const look = gHook.look as HookLook | null;
-    if (look && look.head) { head = look.head; }
+  const recent: {p: Point, at: number}[] = [];
+  // Hooks just linked are still clearing; they stay lit a moment, so skip them.
+  const avoid = function(p: BoardPoint): boolean {
+    const c = hookCentre(p);
     const now = Date.now();
-    const free = board.filter(function(p) {
-      const c = hookCentre(p);
-      if (hookDist(c, head) <= cfg.headClear) { return false; }
-      for (let i = 0; i < linked.length; i++) {
-        if (now - linked[i].at < cfg.linkedMs && hookDist(c, linked[i].p) <= cfg.trackReach) { return false; }
-      }
-      return true;
-    });
-    const found = hookClusters(ts, free);
-    const hooks = free.filter(function(p) { return found.idxs.indexOf(p.tsumIdx) >= 0; });
-    if (hooks.length < cfg.hooksPerChain) { lost++; continue; }
-    if (found.dimmed) { lit++; }
-    // Far ones first: each burst clears round the head.
-    hooks.sort(function(a, b) { return hookDist(hookCentre(b), head) - hookDist(hookCentre(a), head); });
-    const headPt: BoardPoint = {tsumIdx: hooks[0].tsumIdx, x: head.x - Config.tsumWidth / 2, y: head.y - Config.tsumWidth / 2};
-    for (let i = 0, drawn = 0; i < hooks.length && drawn < cfg.chainsPerScan; i += cfg.hooksPerChain, drawn++) {
-      if (Date.now() + cfg.chainMs > closesAt) { break; }
-      // No distance limit in the window: any two Hooks will do. A shorter chain (head and one Hook) is not proven to count.
-      if (i + cfg.hooksPerChain > hooks.length) { break; }
-      // Probe each order `probeEach` times, Hook first first; then the better one.
-      const probing = probes[0].length < cfg.probeEach || probes[1].length < cfg.probeEach;
-      if (probing) { headFirst = probes[0].length >= cfg.probeEach; }
-      const path: BoardPoint[] = headFirst
-        ? [headPt, hooks[i], hooks[i + 1]]
-        : [hooks[i], headPt, hooks[i + 1]];
-      const got = hookDraw(ts, path, probing);
-      if (got === false) { return; }
-      chains++;
-      if (probing) {
-        probes[headFirst ? 1 : 0].push(got);
-        logInfo(Log.Skill.HookProbe, { headFirst: headFirst, registered: got, planned: path.length });
-        if (probes[0].length >= cfg.probeEach && probes[1].length >= cfg.probeEach) {
-          headFirst = hookProbeScore(probes[1]) > hookProbeScore(probes[0]);
-        }
-      }
-      for (let j = 0; j < path.length; j++) {
-        if (path[j] !== headPt) { linked.push({p: hookCentre(path[j]), at: Date.now()}); }
-      }
-      logDebug(Log.Skill.HookChain, { chain: chains, hooks: path.length - 1,
-        head: [Math.round(head.x), Math.round(head.y)], leftMs: closesAt - Date.now() });
+    for (let i = 0; i < recent.length; i++) {
+      if (now - recent[i].at < cfg.linkedMs && hookDist(c, recent[i].p) <= cfg.trackReach) { return true; }
     }
+    return false;
+  };
+  let chains = 0, presses = 0, empty = 0, missed = 0, bright = 0;
+  // A chain needs the longer of chainMs and the last one's own time.
+  let needMs = cfg.chainMs;
+  while (ts.isRunning && Date.now() + needMs <= closesAt) {
+    presses++;
+    const t0 = Date.now();
+    const r = hookPressChain(ts, head, avoid);
+    needMs = Math.max(cfg.chainMs, Date.now() - t0);
+    if (!r.ok) { break; }
+    if (r.linked.length > 0) {
+      chains++;
+      for (let j = 0; j < r.linked.length; j++) { recent.push({p: hookCentre(r.linked[j]), at: Date.now()}); }
+      logDebug(Log.Skill.HookChain, { chain: chains, lit: r.lit, median: r.median,
+        head: [Math.round(head.x), Math.round(head.y)], leftMs: closesAt - Date.now() });
+    } else if (r.head && hookDist(r.head, head) > cfg.pressReach) {
+      missed++;
+    } else if (r.median >= cfg.litDimV) {
+      bright++;
+    } else {
+      empty++;
+    }
+    // The head moves as it grows: press where this scan saw it next time.
+    if (r.head) { head = r.head; }
   }
-  logInfo(Log.Skill.HookWindow, { open: false, chains: chains, scans: scans, litScans: lit,
-    lostScans: lost, headFirst: headFirst, probes: probes });
+  // missed: the press was off the head; bright: a flash hid the lit Hooks;
+  // empty: fewer than two lit Hooks.
+  logInfo(Log.Skill.HookWindow, { open: false, chains: chains, presses: presses,
+    missed: missed, bright: bright, empty: empty });
 }
 
 registerSkill({
   types: [SkillType.FBCptHook],
-  // The skill's own scans keep two more colours: the window spends Hooks two a
-  // chain, and the smallest cluster past the slots is not on the board at all.
+  // The skill's own scans keep two more colours, so a few lit Hooks are never
+  // the cluster past the last slot and left off the board.
   extraClusterSlots: function() {
     return gHook.capture ? 2 : 0;
   },
@@ -446,14 +436,6 @@ registerSkill({
   watchScan: function(_ts, img) {
     if (gHook.capture) { gHook.look = hookReadFrame(img); }
     return false;
-  },
-  // How many Hooks the board holds before the tap: the log's check on the
-  // colour signature against an undimmed board.
-  beforeActivate: function(ts) {
-    const board = hookScan(ts);
-    const found = hookClusters(ts, board);
-    logDebug(Log.Skill.HookFound, { clusters: found.idxs, dimmed: found.dimmed,
-      hooks: board.filter(function(p) { return found.idxs.indexOf(p.tsumIdx) >= 0; }).length });
   },
   // Holds the tap after one the game ignored, so the loop does not retry every turn.
   stillRunning: function() {

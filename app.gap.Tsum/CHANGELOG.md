@@ -59,13 +59,10 @@ release note; they fold back in here when she ships.
 - **FB Cpt Hook skill** (`src/skills/fbCptHook.ts`, Alpha): a burst, then
   short chains (the head, then two Hooks anywhere) for the 1.8 s his big head
   links from anywhere; each chain sets off a burst. The window opens when the
-  head is back after the cut-in. The window dims every tsum but Hooks, so Hooks
-  are the clusters still lit at his hue (device logs: ~50 dimmed, 110-200 lit),
-  by a fixed colour signature rather than one learned before the tap (that pick
-  found a pink tsum 4 times in 6). Each point is held a frame, as Cinderella's
-  drags: at 10 ms the game skipped the middle Hook. The first two chains of a
-  window read the game's chain counter, one Hook-head-Hook and one head first,
-  and the rest use the order that registered more.
+  head is back after the cut-in. The window dims every tsum, small Hooks too
+  (the one lit cluster in device logs was the head itself), so each chain
+  presses the head, scans while held (the game lights the pressed kind) and
+  drags to the two farthest lit Hooks, each point held a frame.
   Its own scans keep two more colours, so Hooks running low are not dropped.
   A tap the game ignores (gauge still full at 0.6 and 1.0 s) returns at once and
   holds re-taps 2 s; a cut-in with no head gives up 1.5 s after it ends. Both
