@@ -3,16 +3,22 @@
 // After the cut-in the game leaves a big Hook head on the board, and for about
 // 1.8s any Hook links to it from anywhere. Each chain sets off a burst and grows
 // the head, so the count of chains matters, not their length: the window is
-// spent on short chains drawn from the head to two Hooks anywhere on the board
-// (`hooksPerChain`).
+// spent on short 3-chains of the head and two Hooks anywhere on the board.
+// Which order the game takes (Hook-head-Hook or head-Hook-Hook) is measured: the
+// first chains of each window read the game's chain counter, and the rest use
+// the order that registered more.
 //
-// Two things are read, both off the board scan's own frame (`watchScan`):
+// Two things are read off the board scan's own frame (`watchScan`) and clusters:
 // - The head: the biggest patch of his skin colour (`hookReadFrame`). A small
 //   Hook's face is a tenth of its patch.
-// - The small Hooks: the game dims every tsum but his in the window, so they
-//   are the clusters still lit (`hookLitClusters`; on a device, ~110-200 against
-//   ~50). On a frame a burst lights up whole, the cluster whose members show his
-//   face, else where Hooks were last seen, else their colour (`hookTrackCluster`).
+// - The small Hooks: by their own colour signature, never learned per round
+//   (`hookClusters`). The game dims every tsum but his in the window, so on a
+//   dimmed board they are the clusters still lit at his hue; on a board a burst
+//   lit whole, the clusters at his undimmed hue and saturation. Nothing that
+//   fails both is chained: a drag into another kind only wastes the window.
+//
+// Each touch is held a display frame (`hookDraw`): at 10ms a point the game
+// reads every other one, and a 3-point chain loses its middle Hook.
 //
 // Timeline, measured on one 540x960 recording (tap = 0): the head shows over
 // the board at 0.65s, the cut-in covers the board at 1.6-2.35s, the board goes
@@ -58,40 +64,50 @@ var HookConfig = {
   pollMs: 30,
   /** How long Hooks link to the head. The user's own reading. */
   windowMs: 1800,
-  /** A chain starts only with this much of the window left: 3 touch events and a release. */
-  chainMs: 60,
-  /** Hooks in each chain after the head. 2 makes 3-chains, the game's usual minimum. */
+  /** A chain starts only with this much of the window left: grab, 3 dwells, release. */
+  chainMs: 120,
+  /** Hooks in each chain beside the head. 2 makes 3-chains, the game's usual minimum. */
   hooksPerChain: 2,
+  /** The drag: each point held past one 60fps frame (16.7ms), as Cinderella's. */
+  grabMs: 30,
+  dwellMs: 20,
+  releaseMs: 20,
+  /**
+   * Chains drawn with each order first in a window, reading the game's chain
+   * counter before the release (~60ms settle and the read): the order whose
+   * count was higher plays the rest. Hook-first goes first: it is the order
+   * that registered chains on the device before.
+   */
+  probeEach: 1,
   /** Chains drawn off one scan before looking again: bursts move the board. */
   chainsPerScan: 3,
   /** Board points this close to the head are the head itself (eyes, hook). */
   headClear: 34,
-  /** A point within this of a skin cell shows a face. */
-  faceReach: 7,
-  /** Share of a cluster's members that must show a face before the tap. */
-  faceShareMin: 0.4,
-  /** A point this close to a last-seen Hook is that Hook. */
+  /** A point this close to a Hook just linked is that Hook. */
   trackReach: 9,
   /** A Hook just linked is still clearing for this long; not linked again. */
   linkedMs: 900,
-  /** Fallback colour match: farthest a cluster may be (chroma plane) to be his. */
-  colorReach: 25,
   /**
-   * The window's dim: a board whose median cluster value (the scan's `v`) is
-   * under `litDimV` is dimmed, and a cluster at `litMinV` and `litRatio` times
-   * that median or more is lit, so his. Device logs: dimmed ~40-60, Hooks 110-200.
+   * His colour as the scan's clusters read it (h 0-180, s, v), off device logs.
+   * Dimmed board (median value under `litDimV`): his clusters stay lit, h 7-10,
+   * s 80-120, v 100-205, against ~40-60 for the rest. `litMinV` and `litRatio`
+   * times the median set the lit floor. Undimmed: h 8-21, s 29-66, v 159-198
+   * (fever tints it); the lion and coins share the hue at s ~90+.
    */
   litDimV: 90,
   litMinV: 100,
   litRatio: 1.8,
-  /**
-   * A lit cluster is his only this near his hue before the tap (0-180 scale):
-   * a burst's sparkle lights teal and violet clusters too. Device: Hooks read
-   * 2-15 before the tap, 6-9 lit.
-   */
-  litHueReach: 20,
-  /** His hue when no cluster was found before the tap. */
-  litHueDefault: 9,
+  /** Cap on the ratio floor: a partly flashed board must not lift it past lit Hooks. */
+  litMaxFloor: 120,
+  litHue: 9,
+  litHueReach: 13,
+  /** Lit Hooks read s 80-120; the dimmed lion at his hue s 139+. */
+  litMaxS: 130,
+  plainHue: 12,
+  plainHueReach: 10,
+  plainMinS: 25,
+  plainMaxS: 70,
+  plainMinV: 130,
 };
 
 // ---- State ----------------------------------------------------------------
@@ -114,12 +130,6 @@ var gHook = {
   capture: false,
   /** The last frame read. */
   look: null as HookLook | null,
-  /** Hook centres last seen (square units). */
-  known: [] as Point[],
-  /** The Hooks' cluster colour (HSV as published by the scan), null until known. */
-  color: null as Color | null,
-  /** His cluster's hue before the tap, for `litHueReach`; -1 for not found. */
-  hue: -1,
   /** No activation tap before this (`stillRunning`): the last one was ignored. */
   holdUntil: 0,
 };
@@ -190,22 +200,6 @@ function hookReadFrame(img: NativeImage): HookLook {
     skin: skin, cols: cols, rows: rows};
 }
 
-/** Whether a skin cell lies within `faceReach` of a square point. */
-function hookShowsFace(look: HookLook, p: Point): boolean {
-  const step = HookConfig.gridStep;
-  const reach = HookConfig.faceReach;
-  const r0 = Math.max(0, Math.floor((p.y - reach) / step));
-  const r1 = Math.min(look.rows - 1, Math.floor((p.y + reach) / step));
-  const c0 = Math.max(0, Math.floor((p.x - reach) / step));
-  const c1 = Math.min(look.cols - 1, Math.floor((p.x + reach) / step));
-  for (let r = r0; r <= r1; r++) {
-    for (let c = c0; c <= c1; c++) {
-      if (look.skin[r * look.cols + c]) { return true; }
-    }
-  }
-  return false;
-}
-
 /** A board point's centre: board points are top-left corners. */
 function hookCentre(p: BoardPoint): Point {
   return {x: p.x + Config.tsumWidth / 2, y: p.y + Config.tsumWidth / 2};
@@ -224,87 +218,42 @@ function hookGroups(board: BoardPoint[]): {[idx: string]: BoardPoint[]} {
   return groups;
 }
 
-/** The cluster whose members show his face, or '' for none (an undimmed board). */
-function hookFaceCluster(board: BoardPoint[], look: HookLook): string {
-  const groups = hookGroups(board);
-  let best = '', bestShare = HookConfig.faceShareMin;
-  for (const idx in groups) {
-    const g = groups[idx];
-    if (g.length < 2) { continue; }
-    let faces = 0;
-    for (let i = 0; i < g.length; i++) {
-      if (hookShowsFace(look, hookCentre(g[i]))) { faces++; }
-    }
-    if (faces / g.length >= bestShare) { bestShare = faces / g.length; best = idx; }
-  }
-  return best;
-}
-
-/** HSV (as `Tsum.boardClusters`) to the chroma plane, for a distance. */
-function hookChroma(hsv: Color): Point & {v: number} {
-  const a = hsv.b * Math.PI / 90;
-  return {x: hsv.g * Math.cos(a), y: hsv.g * Math.sin(a), v: hsv.r};
-}
-
-/** On a dimmed board, the clusters still lit: his. Empty on an undimmed one. */
-function hookLitClusters(ts: Tsum, board: BoardPoint[]): string[] {
-  const cfg = HookConfig;
-  const groups = hookGroups(board);
-  const vs: {idx: string, v: number}[] = [];
-  // Per tsum, not per cluster: a split lit cluster must not move the median.
-  const perTsum: number[] = [];
-  for (const idx in groups) {
-    const c = ts.boardClusters[+idx];
-    if (!c) { continue; }
-    vs.push({idx: idx, v: c.r});
-    for (let i = 0; i < groups[idx].length; i++) { perTsum.push(c.r); }
-  }
-  if (vs.length < 3) { return []; }
-  perTsum.sort(function(a, b) { return a - b; });
-  const median = perTsum[perTsum.length >> 1];
-  if (median >= cfg.litDimV) { return []; }
-  const floor = Math.max(cfg.litMinV, median * cfg.litRatio);
-  const hue = gHook.hue >= 0 ? gHook.hue : cfg.litHueDefault;
-  return vs.filter(function(x) {
-    const d = Math.abs(ts.boardClusters[+x.idx].b - hue) % 180;
-    return x.v >= floor && Math.min(d, 180 - d) <= cfg.litHueReach;
-  }).map(function(x) { return x.idx; });
+function hookHueDist(a: number, b: number): number {
+  const d = Math.abs(a - b) % 180;
+  return Math.min(d, 180 - d);
 }
 
 /**
- * The cluster that is Hook on a scan not dimmed: the one showing his face, else
- * most members where Hooks were last seen, else nearest their colour. '' for none.
+ * The clusters that are Hook on this scan, by his colour (see `litDimV`), and
+ * whether the board read dimmed. Empty when none match.
  */
-function hookTrackCluster(ts: Tsum, board: BoardPoint[], look: HookLook | null): string {
+function hookClusters(ts: Tsum, board: BoardPoint[]): {idxs: string[], dimmed: boolean} {
   const cfg = HookConfig;
-  const face = look ? hookFaceCluster(board, look) : '';
-  if (face !== '') { return face; }
   const groups = hookGroups(board);
-  let best = '', bestVotes = 0;
+  // Median value per tsum, not per cluster, over the tsums not at his hue: a
+  // scan mostly of lit Hooks must still read dimmed.
+  const perTsum: number[] = [];
   for (const idx in groups) {
-    let votes = 0;
-    for (let i = 0; i < groups[idx].length; i++) {
-      const c = hookCentre(groups[idx][i]);
-      for (let j = 0; j < gHook.known.length; j++) {
-        if (hookDist(c, gHook.known[j]) <= cfg.trackReach) { votes++; break; }
-      }
-    }
-    if (votes > bestVotes) { bestVotes = votes; best = idx; }
+    const c = ts.boardClusters[+idx];
+    if (!c || hookHueDist(c.b, cfg.litHue) <= cfg.litHueReach) { continue; }
+    for (let i = 0; i < groups[idx].length; i++) { perTsum.push(c.r); }
   }
-  if (bestVotes >= Math.min(2, gHook.known.length) && bestVotes > 0) { return best; }
-  if (gHook.color) {
-    const want = hookChroma(gHook.color);
-    let bestD = cfg.colorReach;
-    best = '';
-    for (let i = 0; i < ts.boardClusters.length; i++) {
-      const c = hookChroma(ts.boardClusters[i]);
-      const d = Math.sqrt((c.x - want.x) * (c.x - want.x) + (c.y - want.y) * (c.y - want.y)
-        + (c.v - want.v) * (c.v - want.v));
-      if (d < bestD && groups[String(i)]) { bestD = d; best = String(i); }
-    }
-    if (best !== '') { return best; }
+  if (perTsum.length === 0) { return {idxs: [], dimmed: false}; }
+  perTsum.sort(function(a, b) { return a - b; });
+  const median = perTsum[perTsum.length >> 1];
+  const dimmed = median < cfg.litDimV;
+  const floor = Math.max(cfg.litMinV, Math.min(median * cfg.litRatio, cfg.litMaxFloor));
+  const idxs: string[] = [];
+  for (const idx in groups) {
+    const c = ts.boardClusters[+idx];
+    if (!c) { continue; }
+    const his = dimmed
+      ? c.r >= floor && c.g <= cfg.litMaxS && hookHueDist(c.b, cfg.litHue) <= cfg.litHueReach
+      : hookHueDist(c.b, cfg.plainHue) <= cfg.plainHueReach
+        && c.g >= cfg.plainMinS && c.g <= cfg.plainMaxS && c.r >= cfg.plainMinV;
+    if (his) { idxs.push(idx); }
   }
-  return '';
+  return {idxs: idxs, dimmed: dimmed};
 }
 
 // ---- Choreography ---------------------------------------------------------
@@ -392,13 +341,48 @@ function hookWaitForHead(ts: Tsum, activatedAt: number): number {
   return 0;
 }
 
-/** The window: short chains of Hooks through the head until it closes. */
+/** Counter reads summed, an unread one as 0. */
+function hookProbeScore(reads: (number | null)[]): number {
+  let sum = 0;
+  for (let i = 0; i < reads.length; i++) { sum += reads[i] || 0; }
+  return sum;
+}
+
+/**
+ * Draws one chain, each point held a frame. With `count`, reads the game's
+ * chain counter before the release and returns it (null: unread). Returns
+ * false if a pause cut the drag.
+ */
+function hookDraw(ts: Tsum, path: BoardPoint[], count: boolean): number | null | false {
+  const cfg = HookConfig;
+  if (!ts.mayTouchBoard()) { return false; }
+  const pauses = ts.pauses;
+  let x = 0, y = 0;
+  let registered: number | null = null;
+  for (let i = 0; i < path.length; i++) {
+    x = Math.floor(ts.playOffsetX + (path[i].x + Config.tsumWidth / 2) * ts.playWidth / ts.playResizeWidth);
+    y = Math.floor(ts.playOffsetY + (path[i].y + Config.tsumWidth / 2) * ts.playHeight / ts.playResizeHeight);
+    if (i === 0) { tapDown(x, y, cfg.grabMs); } else { moveTo(x, y, cfg.dwellMs); }
+    if (ts.pauses !== pauses) { break; }
+  }
+  if (count && ts.pauses === pauses) {
+    ts.sleep(ChainCounterConfig.settleMs);
+    registered = chainCounterRead(ts, chainRouteCentres(path)).value;
+  }
+  tapUp(x, y, cfg.releaseMs);
+  return ts.pauses === pauses ? registered : false;
+}
+
+/** The window: short chains of the head and two Hooks until it closes. */
 function hookPlayWindow(ts: Tsum, opensAt: number): void {
   const cfg = HookConfig;
   const closesAt = opensAt + cfg.windowMs;
   let head = gHook.look!.head!;
   const linked: {p: Point, at: number}[] = [];
   let chains = 0, scans = 0, lost = 0, lit = 0;
+  // Counter reads per order: [Hook first, head first].
+  const probes: (number | null)[][] = [[], []];
+  let headFirst = false;
   while (ts.isRunning && Date.now() + cfg.chainMs <= closesAt) {
     const board = hookScan(ts);
     scans++;
@@ -413,33 +397,33 @@ function hookPlayWindow(ts: Tsum, opensAt: number): void {
       }
       return true;
     });
-    let idxs = hookLitClusters(ts, free);
-    if (idxs.length > 0) {
-      lit++;
-    } else {
-      const idx = hookTrackCluster(ts, free, look);
-      if (idx === '') { lost++; continue; }
-      idxs = [idx];
-      // Only an undimmed colour: the lit one reads differently.
-      gHook.color = ts.boardClusters[+idx] || gHook.color;
-    }
-    const hooks = free.filter(function(p) { return idxs.indexOf(p.tsumIdx) >= 0; });
-    if (hooks.length === 0) { lost++; continue; }
-    gHook.known = hooks.map(hookCentre);
+    const found = hookClusters(ts, free);
+    const hooks = free.filter(function(p) { return found.idxs.indexOf(p.tsumIdx) >= 0; });
+    if (hooks.length < cfg.hooksPerChain) { lost++; continue; }
+    if (found.dimmed) { lit++; }
     // Far ones first: each burst clears round the head.
     hooks.sort(function(a, b) { return hookDist(hookCentre(b), head) - hookDist(hookCentre(a), head); });
-    const headPt: BoardPoint = {tsumIdx: idxs[0], x: head.x - Config.tsumWidth / 2, y: head.y - Config.tsumWidth / 2};
+    const headPt: BoardPoint = {tsumIdx: hooks[0].tsumIdx, x: head.x - Config.tsumWidth / 2, y: head.y - Config.tsumWidth / 2};
     for (let i = 0, drawn = 0; i < hooks.length && drawn < cfg.chainsPerScan; i += cfg.hooksPerChain, drawn++) {
       if (Date.now() + cfg.chainMs > closesAt) { break; }
-      // From the head: no distance limit in the window, so any Hooks follow it.
-      // A shorter chain (head and one Hook) is not proven to count.
+      // No distance limit in the window: any two Hooks will do. A shorter chain (head and one Hook) is not proven to count.
       if (i + cfg.hooksPerChain > hooks.length) { break; }
-      const path: BoardPoint[] = [headPt];
-      for (let j = 0; j < cfg.hooksPerChain; j++) { path.push(hooks[i + j]); }
-      const pauses = ts.pauses;
-      ts.linkTsums(path);
-      if (ts.pauses !== pauses) { return; }
+      // Probe each order `probeEach` times, Hook first first; then the better one.
+      const probing = probes[0].length < cfg.probeEach || probes[1].length < cfg.probeEach;
+      if (probing) { headFirst = probes[0].length >= cfg.probeEach; }
+      const path: BoardPoint[] = headFirst
+        ? [headPt, hooks[i], hooks[i + 1]]
+        : [hooks[i], headPt, hooks[i + 1]];
+      const got = hookDraw(ts, path, probing);
+      if (got === false) { return; }
       chains++;
+      if (probing) {
+        probes[headFirst ? 1 : 0].push(got);
+        logInfo(Log.Skill.HookProbe, { headFirst: headFirst, registered: got, planned: path.length });
+        if (probes[0].length >= cfg.probeEach && probes[1].length >= cfg.probeEach) {
+          headFirst = hookProbeScore(probes[1]) > hookProbeScore(probes[0]);
+        }
+      }
       for (let j = 0; j < path.length; j++) {
         if (path[j] !== headPt) { linked.push({p: hookCentre(path[j]), at: Date.now()}); }
       }
@@ -447,7 +431,8 @@ function hookPlayWindow(ts: Tsum, opensAt: number): void {
         head: [Math.round(head.x), Math.round(head.y)], leftMs: closesAt - Date.now() });
     }
   }
-  logInfo(Log.Skill.HookWindow, { open: false, chains: chains, scans: scans, litScans: lit, lostScans: lost });
+  logInfo(Log.Skill.HookWindow, { open: false, chains: chains, scans: scans, litScans: lit,
+    lostScans: lost, headFirst: headFirst, probes: probes });
 }
 
 registerSkill({
@@ -462,19 +447,13 @@ registerSkill({
     if (gHook.capture) { gHook.look = hookReadFrame(img); }
     return false;
   },
-  // Which cluster is Hook, off an undimmed board just before the tap.
+  // How many Hooks the board holds before the tap: the log's check on the
+  // colour signature against an undimmed board.
   beforeActivate: function(ts) {
-    gHook.known = [];
-    gHook.color = null;
-    gHook.hue = -1;
     const board = hookScan(ts);
-    const idx = gHook.look ? hookFaceCluster(board, gHook.look) : '';
-    if (idx !== '') {
-      gHook.known = board.filter(function(p) { return p.tsumIdx === idx; }).map(hookCentre);
-      gHook.color = ts.boardClusters[+idx] || null;
-      gHook.hue = gHook.color ? gHook.color.b : -1;
-    }
-    logDebug(Log.Skill.HookFound, { cluster: idx, hooks: gHook.known.length });
+    const found = hookClusters(ts, board);
+    logDebug(Log.Skill.HookFound, { clusters: found.idxs, dimmed: found.dimmed,
+      hooks: board.filter(function(p) { return found.idxs.indexOf(p.tsumIdx) >= 0; }).length });
   },
   // Holds the tap after one the game ignored, so the loop does not retry every turn.
   stillRunning: function() {
