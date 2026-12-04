@@ -1,9 +1,10 @@
 // FB Cpt Hook — a burst, then a short window of chains into his big head.
 //
-// After the cut-in the game leaves a big Hook head on the board, and for about
-// 1.8s any Hook links to it from anywhere. Each chain sets off a burst and grows
-// the head, so the count of chains matters, not their length: the window is
-// spent on short 3-chains, the head and two Hooks anywhere on the board.
+// After the cut-in the game leaves a big Hook head on the board that any Hook
+// links to from anywhere. Each head pops after ~2.5s and the next appears at
+// once, for the skill's whole length. Each chain sets off a burst, so the count
+// of chains matters, not their length: the window is spent on short 3-chains,
+// Hook, head, Hook, and lasts while a head is seen (`HookConfig.headLostMs`).
 //
 // Finding the small Hooks: the board is dimmed only for the head's first
 // ~0.3s and after each burst, otherwise normal colour (device frames, 6.0b43).
@@ -61,8 +62,13 @@ var HookConfig = {
   refusedHoldMs: 2000,
   /** Between looks while waiting. */
   pollMs: 30,
-  /** From the window opening to the head popping: 2.4-2.7s on recordings. */
-  windowMs: 2600,
+  /**
+   * The window lasts while a head is on the board: each one pops after ~2.5s
+   * and the next appears within ~0.3s. It ends when none is seen this long.
+   */
+  headLostMs: 800,
+  /** Safety cap on one window. */
+  windowCapMs: 30000,
   /** A chain starts only with this much left (or the last chain's time, if longer). */
   chainMs: 250,
   /**
@@ -352,7 +358,8 @@ function hookChain(ts: Tsum, head: Point, avoid: (p: BoardPoint) => boolean, loo
   }));
   const linked: BoardPoint[] = [];
   const out = {ok: ts.pauses === pauses, linked: linked, head: seenHead, hooks: read.hooks.length, median: read.median};
-  if (lookOnly || read.hooks.length < 2 || !out.ok || !ts.mayTouchBoard()) { return out; }
+  // No head on this scan (popping, or the next not yet up): nothing to link to.
+  if (lookOnly || !seenHead || read.hooks.length < 2 || !out.ok || !ts.mayTouchBoard()) { return out; }
   // Far ones first: each burst clears round the head.
   const hooks = read.hooks.slice().sort(function(a, b) {
     return hookDist(hookCentre(b), at) - hookDist(hookCentre(a), at);
@@ -378,7 +385,8 @@ function hookChain(ts: Tsum, head: Point, avoid: (p: BoardPoint) => boolean, loo
 /** The window: chains of the head and two Hooks until it closes. */
 function hookPlayWindow(ts: Tsum, opensAt: number): void {
   const cfg = HookConfig;
-  const closesAt = opensAt + cfg.windowMs;
+  const closesAt = opensAt + cfg.windowCapMs;
+  let headSeenAt = Date.now();
   let head = gHook.look!.head!;
   const recent: {p: Point, at: number}[] = [];
   // Hooks just linked are still clearing; they stay lit a moment, so skip them.
@@ -420,18 +428,20 @@ function hookPlayWindow(ts: Tsum, opensAt: number): void {
         return [Math.round(q.x), Math.round(q.y), Math.round(c.b), Math.round(c.g), Math.round(c.r)];
       });
       logDebug(Log.Skill.HookChain, { chain: chains, hooks: r.hooks, median: Math.round(r.median), picks: picks,
-        head: [Math.round(head.x), Math.round(head.y)], leftMs: closesAt - Date.now() });
+        head: [Math.round(head.x), Math.round(head.y)], atMs: Date.now() - opensAt });
       readyAt = Date.now() + cfg.cooldownMs;
     } else {
       few++;
     }
     if (r.median >= cfg.dimV) { started = true; } else { dim++; }
     // The head moves as it grows: press where this scan saw it next time.
-    if (r.head) { head = r.head; }
+    if (r.head) { head = r.head; headSeenAt = Date.now(); }
+    if (Date.now() - headSeenAt > cfg.headLostMs) { break; }
   }
   // dim: scans of a dimmed board; few: scans with no chain (under two Hooks clear
   // of the head, or the dim start).
-  logInfo(Log.Skill.HookWindow, { open: false, chains: chains, scans: scans, dim: dim, few: few });
+  logInfo(Log.Skill.HookWindow, { open: false, chains: chains, scans: scans, dim: dim, few: few,
+    lastedMs: Date.now() - opensAt });
 }
 
 registerSkill({
