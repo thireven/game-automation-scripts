@@ -6,10 +6,10 @@
 // spent on short 3-chains, the head and two Hooks anywhere on the board.
 //
 // Finding the small Hooks: the board is dimmed only for the head's first
-// ~0.3s, then back to normal colour (device frames, 6.0b43). So each chain
-// scans, takes the clusters near his board colour (`hookHooks`: the MyTsum
-// library's, else `HookConfig.hookHsv`) and drags the head to two of them
-// (`hookChain`). While the board is still dim it waits. The head is never
+// ~0.3s and after each burst, otherwise normal colour (device frames, 6.0b43).
+// So each chain scans, takes the clusters near his board colour (`hookHooks`:
+// the MyTsum library's, else `HookConfig.hookHsv`, its value scaled to the
+// board's) and drags the head to two of them (`hookChain`). The head is never
 // tapped alone: a bare tap on it seems to pop it and end the window.
 //
 // The head is the biggest patch of his skin colour (`hookReadFrame`), read off
@@ -75,12 +75,23 @@ var HookConfig = {
   trackReach: 9,
   /** A Hook just linked is still clearing for this long; not linked again. */
   linkedMs: 900,
-  /** Board median value under this: still the dim start; wait. */
+  /** Board median value under this is a dimmed board (logged only). */
   dimV: 90,
+  /** A normal board's median value; his colour's value scales by median / this. */
+  normalV: 195,
   /** His tsum on a normal board, HSV (device scans: h 12-16, s 45-65, v 155-180). */
   hookHsv: {b: 13, g: 55, r: 165},
-  /** Clusters this near his colour (chroma feature distance) are Hooks. */
-  hookReach: 35,
+  /**
+   * Clusters this near his colour (chroma feature distance) are Hooks: real
+   * ones read <= 24, a warm white tsum ~26-35.
+   */
+  hookReach: 28,
+  /** ...and at least this saturated: keeps pale tsums out. */
+  hookMinS: 35,
+  /** The MyTsum library's colour is used only this near `hookHsv` (another tsum's row otherwise). */
+  libraryReach: 30,
+  /** Touch time of a chain past its scan: grab + 2 dwells + release. */
+  touchMs: 90,
 };
 
 // ---- State ----------------------------------------------------------------
@@ -105,17 +116,7 @@ var gHook = {
   look: null as HookLook | null,
   /** No activation tap before this (`stillRunning`): the last one was ignored. */
   holdUntil: 0,
-  /** Diagnostic: frames left to save (held press + after release), and where the next goes. */
-  shotsLeft: 16,
-  shotPath: null as string | null,
 };
-
-/** Diagnostic: names the next held-press frame, while shots are left. */
-function hookShotName(tag: string): string | null {
-  if (gHook.shotsLeft <= 0) { return null; }
-  gHook.shotsLeft--;
-  return getStoragePath() + '/tmp/hook-' + Date.now() + '-' + tag + '.jpg';
-}
 
 // ---- Readers --------------------------------------------------------------
 
@@ -201,14 +202,9 @@ function hookGroups(board: BoardPoint[]): {[idx: string]: BoardPoint[]} {
   return groups;
 }
 
-function hookHueDist(a: number, b: number): number {
-  const d = Math.abs(a - b) % 180;
-  return Math.min(d, 180 - d);
-}
-
 /**
  * The Hooks on a scan: points whose cluster is near his board colour. `median`
- * is the board's value; under `dimV` it is the dim start and nothing is returned.
+ * is the board's value.
  */
 function hookHooks(ts: Tsum, board: BoardPoint[]): {hooks: BoardPoint[], median: number} {
   const cfg = HookConfig;
@@ -219,12 +215,16 @@ function hookHooks(ts: Tsum, board: BoardPoint[]): {hooks: BoardPoint[], median:
   }
   values.sort(function(a, b) { return a - b; });
   const median = values.length ? values[values.length >> 1] : 0;
-  if (median < cfg.dimV) { return {hooks: [], median: median}; }
-  const known = myTsumBoardColor(ts.myTsum);
-  const target = known ? chromaFeature(known) : chromaFeature(cfg.hookHsv);
+  // The board dims after each burst (and at the start); hue and saturation
+  // hold, value falls with the rest of the board, so his value follows it.
+  const lib = myTsumBoardColor(ts.myTsum);
+  const base = lib && distance3D(chromaFeature(lib), chromaFeature(cfg.hookHsv)) <= cfg.libraryReach ? lib : cfg.hookHsv;
+  const scale = Math.min(1, median / cfg.normalV);
+  const target = chromaFeature({b: base.b, g: base.g, r: base.r * scale});
   const near: {[idx: string]: boolean} = {};
   for (let i = 0; i < ts.boardClusters.length; i++) {
-    near[String(i)] = distance3D(chromaFeature(ts.boardClusters[i]), target) <= cfg.hookReach;
+    const c = ts.boardClusters[i];
+    near[String(i)] = c.g >= cfg.hookMinS && distance3D(chromaFeature(c), target) <= cfg.hookReach;
   }
   return {hooks: board.filter(function(p) { return near[String(+p.tsumIdx)]; }), median: median};
 }
@@ -335,7 +335,6 @@ function hookChain(ts: Tsum, head: Point, avoid: (p: BoardPoint) => boolean):
     {ok: boolean, linked: BoardPoint[], head: Point | null, hooks: number, median: number} {
   const cfg = HookConfig;
   const pauses = ts.pauses;
-  gHook.shotPath = hookShotName('scan');
   const board = hookScan(ts);
   const look = gHook.look as HookLook | null;
   const seenHead = look && look.head ? look.head : null;
@@ -361,12 +360,6 @@ function hookChain(ts: Tsum, head: Point, avoid: (p: BoardPoint) => boolean):
     }
   } finally {
     tapUp(last.x, last.y, cfg.releaseMs);
-  }
-  const after = hookShotName('after');
-  if (after) {
-    sleep(60);
-    const img = ts.playScreenshotSquare();
-    try { saveImage(img, after); } finally { releaseImage(img); }
   }
   out.ok = ts.pauses === pauses;
   return out;
@@ -394,23 +387,23 @@ function hookPlayWindow(ts: Tsum, opensAt: number): void {
     scans++;
     const t0 = Date.now();
     const r = hookChain(ts, head, avoid);
-    if (r.linked.length > 0) { needMs = Math.max(cfg.chainMs, Date.now() - t0); }
+    // A scan that did not touch still says what a chain would take: it plus the touch.
+    const took = Date.now() - t0;
+    needMs = Math.max(cfg.chainMs, r.linked.length > 0 ? took : took + cfg.touchMs);
     if (!r.ok) { break; }
     if (r.linked.length > 0) {
       chains++;
       for (let j = 0; j < r.linked.length; j++) { recent.push({p: hookCentre(r.linked[j]), at: Date.now()}); }
       logDebug(Log.Skill.HookChain, { chain: chains, hooks: r.hooks, median: Math.round(r.median),
         head: [Math.round(head.x), Math.round(head.y)], leftMs: closesAt - Date.now() });
-    } else if (r.median < cfg.dimV) {
-      dim++;
-      sleep(cfg.pollMs);
     } else {
       few++;
     }
+    if (r.median < cfg.dimV) { dim++; }
     // The head moves as it grows: press where this scan saw it next time.
     if (r.head) { head = r.head; }
   }
-  // dim: the board was still dim; few: under two Hooks clear of the head.
+  // dim: scans of a dimmed board; few: under two Hooks clear of the head.
   logInfo(Log.Skill.HookWindow, { open: false, chains: chains, scans: scans, dim: dim, few: few });
 }
 
@@ -424,7 +417,6 @@ registerSkill({
   // Reads the frame only while the choreography asks (`gHook.capture`).
   watchScan: function(_ts, img) {
     if (gHook.capture) { gHook.look = hookReadFrame(img); }
-    if (gHook.shotPath) { saveImage(img, gHook.shotPath); gHook.shotPath = null; }
     return false;
   },
   // Holds the tap after one the game ignored, so the loop does not retry every turn.
