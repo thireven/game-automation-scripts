@@ -254,6 +254,8 @@ namespace Log {
     HookWindow            = 'skill.hook.window',
     /** FB Cpt Hook: the head never came back after the tap; no window played. */
     HookNoHead            = 'skill.hook.noHead',
+    /** FB Cpt Hook: the gauge still read full after the tap, so it did not fire. */
+    HookTapIgnored        = 'skill.hook.tapIgnored',
     /** FB Cpt Hook: which cluster read as Hook before the tap. */
     HookFound             = 'skill.hook.found',
     /** FB Cpt Hook: one chain through the head. */

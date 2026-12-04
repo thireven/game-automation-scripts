@@ -61,6 +61,7 @@ var LogsEn = {
   [Log.Skill.ColorfulMickeyReach]: '[Colorful Mickey Set] Long reach changed',
   [Log.Skill.HookWindow]: '[FB Cpt Hook] Head window changed',
   [Log.Skill.HookNoHead]: '[FB Cpt Hook] His head never showed; no chains this activation',
+  [Log.Skill.HookTapIgnored]: '[FB Cpt Hook] Skill tap did not fire; trying again shortly',
   [Log.Skill.MagicWandLocket]: '[Magic Wand Change] Locket tapped',
   [Log.Skill.MagicWandHeart]: '[Magic Wand Change] Heart bubble tapped',
   [Log.Skill.CloudFirstCharge]: '[KH2 Cloud] First charge, waiting for the second',

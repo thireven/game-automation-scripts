@@ -60,6 +60,9 @@ release note; they fold back in here when she ships.
   short chains (Hook, head, Hook) for the 1.8 s his big head links from
   anywhere; each chain sets off a burst. The window opens when the head is back
   after the cut-in. Hooks are tracked by place because the window dims them.
+  A tap the game ignores (gauge still full 0.6 s later) returns at once and
+  holds re-taps 2 s; a cut-in with no head gives up 1.5 s after it ends. Both
+  had waited out the 5 s head timeout (seen when the gauge refilled in the window).
 
 ## [6.0b42]
 

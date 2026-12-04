@@ -43,6 +43,16 @@ var HookConfig = {
   openWithoutCutInMs: 2600,
   /** Give up waiting for the head this long after the tap. */
   openWaitMs: 5000,
+  /** Give up this long after the cut-in ends with no head (it came after 0.4s). */
+  headAfterCutInMs: 1500,
+  /**
+   * When to check the tap fired: a fired gauge reads empty by then, and the
+   * cut-in (1.6s) has not yet covered the button. A gauge still full means the
+   * game ignored the tap (a refill during the window can read full early).
+   */
+  refusedCheckMs: 600,
+  /** After an ignored tap, the play loop does not tap again for this long. */
+  refusedHoldMs: 2000,
   /** Between looks while waiting. */
   pollMs: 30,
   /** How long Hooks link to the head. The user's own reading. */
@@ -91,6 +101,8 @@ var gHook = {
   known: [] as Point[],
   /** The Hooks' cluster colour (HSV as published by the scan), null until known. */
   color: null as Color | null,
+  /** No activation tap before this (`stillRunning`): the last one was ignored. */
+  holdUntil: 0,
 };
 
 // ---- Readers --------------------------------------------------------------
@@ -262,13 +274,28 @@ function hookScan(ts: Tsum): BoardPoint[] {
   }
 }
 
+/** Whether the game ignored the activation tap: its gauge still reads full. */
+function hookTapIgnored(ts: Tsum, activatedAt: number): boolean {
+  const wait = activatedAt + HookConfig.refusedCheckMs - Date.now();
+  if (wait > 0) { ts.sleep(wait); }
+  // Twice, 30ms apart: one read can catch the button mid-flash.
+  for (let i = 0; i < 2; i++) {
+    if (ts.checkSkillReadinessFast() !== SkillReadiness.Active) { return false; }
+    if (i === 0) { ts.sleep(30); }
+  }
+  return true;
+}
+
 /** Waits out the cut-in for the head; when it came back, or 0 if it never did. */
 function hookWaitForHead(ts: Tsum, activatedAt: number): number {
   const cfg = HookConfig;
   let cutIn = false;
+  let cutInEndedAt = 0;
   let prev: Point | null = null;
   let prevAt = 0;
-  while (ts.isRunning && Date.now() - activatedAt < cfg.openWaitMs) {
+  let bestCount = 0, maxBright = 0;
+  while (ts.isRunning && Date.now() - activatedAt < cfg.openWaitMs
+      && !(cutInEndedAt > 0 && Date.now() - cutInEndedAt > cfg.headAfterCutInMs)) {
     const at = Date.now();
     const img = ts.playScreenshotSquare();
     let look: HookLook;
@@ -277,10 +304,17 @@ function hookWaitForHead(ts: Tsum, activatedAt: number): number {
     } finally {
       releaseImage(img);
     }
+    maxBright = Math.max(maxBright, look.bright);
+    if (cutIn) { bestCount = Math.max(bestCount, look.headCount); }
     if (look.bright >= cfg.cutInBright) {
       cutIn = true;
+      cutInEndedAt = 0;
       prev = null;
-    } else if (look.head && (cutIn || at - activatedAt >= cfg.openWithoutCutInMs)) {
+      ts.sleep(cfg.pollMs);
+      continue;
+    }
+    if (cutIn && cutInEndedAt === 0) { cutInEndedAt = at; }
+    if (look.head && (cutIn || at - activatedAt >= cfg.openWithoutCutInMs)) {
       if (prev && hookDist(prev, look.head) <= cfg.headSteady) {
         gHook.look = look;
         logInfo(Log.Skill.HookWindow, { open: true, cutIn: cutIn, afterTapMs: prevAt - activatedAt });
@@ -293,7 +327,9 @@ function hookWaitForHead(ts: Tsum, activatedAt: number): number {
     }
     ts.sleep(cfg.pollMs);
   }
-  logWarn(Log.Skill.HookNoHead, { cutIn: cutIn, waitedMs: Date.now() - activatedAt });
+  // bestCount against `headMin`, maxBright against `cutInBright`: which read missed.
+  logWarn(Log.Skill.HookNoHead, { cutIn: cutIn, waitedMs: Date.now() - activatedAt,
+    bestCount: bestCount, maxBright: Math.round(maxBright) });
   return 0;
 }
 
@@ -363,8 +399,18 @@ registerSkill({
     }
     logDebug(Log.Skill.HookFound, { cluster: idx, hooks: gHook.known.length });
   },
+  // Holds the tap after one the game ignored, so the loop does not retry every turn.
+  stillRunning: function() {
+    return Date.now() < gHook.holdUntil;
+  },
   afterActivate: function(ts, _board, activatedAt) {
-    const opensAt = hookWaitForHead(ts, activatedAt || Date.now());
+    const tappedAt = activatedAt || Date.now();
+    if (hookTapIgnored(ts, tappedAt)) {
+      gHook.holdUntil = Date.now() + HookConfig.refusedHoldMs;
+      logInfo(Log.Skill.HookTapIgnored, { holdMs: HookConfig.refusedHoldMs });
+      return false;
+    }
+    const opensAt = hookWaitForHead(ts, tappedAt);
     if (opensAt > 0) { hookPlayWindow(ts, opensAt); }
   }
 });
