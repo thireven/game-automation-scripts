@@ -62,8 +62,8 @@ release note; they fold back in here when she ships.
   head is back after the cut-in. Each chain scans, takes the clusters near his
   MyTsum board colour as Hooks (value scaled to the board's, which dims after
   every burst) and puts the head in the middle: only links to the head ignore
-  distance. Each point is held a frame, then it waits for the burst: the game
-  ignores chains while the board is dimmed for one. The head is never tapped
+  distance. Each point is held 50 ms (at 20 ms the game dropped the last
+  link), and chains go on through the burst's dimmed board. The head is never tapped
   alone: that seems to pop it.
   Its own scans keep two more colours, so Hooks running low are not dropped.
   A tap the game ignores (gauge still full at 0.6 and 1.0 s) returns at once and
