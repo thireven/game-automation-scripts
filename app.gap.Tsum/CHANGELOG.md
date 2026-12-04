@@ -54,6 +54,13 @@ release note; they fold back in here when she ships.
 *Skills*
 - FB Cpt Hook skill added.
 
+### Added
+
+- **FB Cpt Hook skill** (`src/skills/fbCptHook.ts`, Alpha): a burst, then
+  short chains (Hook, head, Hook) for the 1.8 s his big head links from
+  anywhere; each chain sets off a burst. The window opens when the head is back
+  after the cut-in. Hooks are tracked by place because the window dims them.
+
 ## [6.0b42]
 
 ### Summary

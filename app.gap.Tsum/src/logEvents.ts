@@ -250,6 +250,14 @@ namespace Log {
     CptLyEnteredLate      = 'skill.cptLy.enteredLate',
     /** Colorful Mickey Set: its bar came up (long reach on) or went (off). */
     ColorfulMickeyReach   = 'skill.colorfulMickey.reach',
+    /** FB Cpt Hook: the head's window opened (`open`) or closed, with its chain count. */
+    HookWindow            = 'skill.hook.window',
+    /** FB Cpt Hook: the head never came back after the tap; no window played. */
+    HookNoHead            = 'skill.hook.noHead',
+    /** FB Cpt Hook: which cluster read as Hook before the tap. */
+    HookFound             = 'skill.hook.found',
+    /** FB Cpt Hook: one chain through the head. */
+    HookChain             = 'skill.hook.chain',
     /** Magic Wand Change: the locket was up (Pause lit, Fan dimmed) and was tapped. */
     MagicWandLocket       = 'skill.magicWand.locket',
     /** Magic Wand Change: the heart bubble an activation leaves was found and tapped. */

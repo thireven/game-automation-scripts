@@ -106,6 +106,11 @@ declare const enum SkillType {
    */
   ColorfulMickeySet = 'colorful_mickey_set',
   /**
+   * FB Cpt Hook. Plays as a burst, then fills the window his big head leaves
+   * with short chains of Hooks through it -- see `src/skills/fbCptHook.ts`.
+   */
+  FBCptHook = 'fb_cpt_hook',
+  /**
    * Magic Wand Minnie, Daisy and Clarice (Change). Plays as a burst, pops the
    * heart bubble each activation leaves, and taps the locket (the event's
    * magical jewel) the moment it holds the board -- see

@@ -1,0 +1,370 @@
+// FB Cpt Hook — a burst, then a short window of chains into his big head.
+//
+// After the cut-in the game leaves a big Hook head on the board, and for about
+// 1.8s any Hook links to it from anywhere. Each chain sets off a burst and grows
+// the head, so the count of chains matters, not their length: the window is
+// spent on short chains, one Hook, the head, another Hook (`hooksPerChain`).
+//
+// Two things are read, both off the board scan's own frame (`watchScan`):
+// - The head: the biggest patch of his skin colour (`hookReadFrame`). The game
+//   dims the board in the window but not the head, and a small Hook's face is a
+//   tenth of its patch.
+// - The small Hooks: dimmed, they are grey and too close to the rest to pick by
+//   colour. So they are picked by place. Before the tap, the cluster whose
+//   members show his face (`hookFaceCluster`); in the window, the cluster with
+//   most members where Hooks were last seen (`hookTrackCluster`), or failing
+//   that the one nearest the colour Hooks had in the window so far.
+//
+// Timeline, measured on one 540x960 recording (tap = 0): the head shows over
+// the board at 0.65s, the cut-in covers the board at 1.6-2.35s, the board goes
+// dark, and the head is back at 2.8s. The window opens there.
+
+// ---- Tuning data ----------------------------------------------------------
+
+// Play-square units (200 across, `Config.screenResize`). Colours and sizes
+// are off the recording, not yet a device capture: see ADDITIONS.md.
+var HookConfig = {
+  /** Skin colour of his face: the head reads ~(254, 200, 174). */
+  skin: {minR: 200, minG: 140, maxG: 225, minB: 110, maxB: 205, minRminusB: 35},
+  /** The frame is read every `gridStep` units. */
+  gridStep: 4,
+  /** Half-width of the box the head's skin is counted in. */
+  headBox: 22,
+  /**
+   * Skin cells in that box for the head. It fills ~80-110 of the 121; a small
+   * Hook's face ~15 at most.
+   */
+  headMin: 45,
+  /** Mean brightness (max channel) at or above which the cut-in covers the board. */
+  cutInBright: 185,
+  /** Two looks this close (units) agree on the head; the window opens on that. */
+  headSteady: 12,
+  /** Without a cut-in seen, the head counts only this long after the tap. */
+  openWithoutCutInMs: 2600,
+  /** Give up waiting for the head this long after the tap. */
+  openWaitMs: 5000,
+  /** Between looks while waiting. */
+  pollMs: 30,
+  /** How long Hooks link to the head. The user's own reading. */
+  windowMs: 1800,
+  /** A chain starts only with this much of the window left: 3 touch events and a release. */
+  chainMs: 60,
+  /** Hooks in each chain beside the head. 2 makes 3-chains, the game's usual minimum. */
+  hooksPerChain: 2,
+  /** Chains drawn off one scan before looking again: bursts move the board. */
+  chainsPerScan: 3,
+  /** Board points this close to the head are the head itself (eyes, hook). */
+  headClear: 34,
+  /** A point within this of a skin cell shows a face. */
+  faceReach: 7,
+  /** Share of a cluster's members that must show a face before the tap. */
+  faceShareMin: 0.4,
+  /** A point this close to a last-seen Hook is that Hook. */
+  trackReach: 9,
+  /** A Hook just linked is still clearing for this long; not linked again. */
+  linkedMs: 900,
+  /** Fallback colour match: farthest a cluster may be (chroma plane) to be his. */
+  colorReach: 25,
+};
+
+// ---- State ----------------------------------------------------------------
+
+interface HookLook {
+  /** Head centre (square units), null when not seen. */
+  head: Point | null;
+  /** Skin cells in the head's box. */
+  headCount: number;
+  /** Mean of max(r, g, b) over the grid. */
+  bright: number;
+  /** Skin per grid cell, row-major. */
+  skin: boolean[];
+  cols: number;
+  rows: number;
+}
+
+var gHook = {
+  /** watchScan reads the frame only while set: the window and the look before the tap. */
+  capture: false,
+  /** The last frame read. */
+  look: null as HookLook | null,
+  /** Hook centres last seen (square units). */
+  known: [] as Point[],
+  /** The Hooks' cluster colour (HSV as published by the scan), null until known. */
+  color: null as Color | null,
+};
+
+// ---- Readers --------------------------------------------------------------
+
+function hookIsSkin(c: Color): boolean {
+  const s = HookConfig.skin;
+  return c.r > s.minR && c.g >= s.minG && c.g <= s.maxG
+    && c.b >= s.minB && c.b <= s.maxB && c.r - c.b > s.minRminusB;
+}
+
+/** The grid's skin cells, its brightness and the head (densest skin box). */
+function hookReadFrame(img: NativeImage): HookLook {
+  const cfg = HookConfig;
+  const size = getImageSize(img);
+  const step = cfg.gridStep;
+  const cols = Math.floor(size.width / step);
+  const rows = Math.floor(size.height / step);
+  const pts: Point[] = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      pts.push({x: c * step + (step >> 1), y: r * step + (step >> 1)});
+    }
+  }
+  const colors = getImageColors(img, pts);
+  const skin: boolean[] = [];
+  let bright = 0;
+  for (let i = 0; i < colors.length; i++) {
+    const c = colors[i];
+    bright += Math.max(c.r, c.g, c.b);
+    skin.push(hookIsSkin(c));
+  }
+  // Summed-area table, so each box count is four lookups.
+  const w = cols + 1;
+  const sat: number[] = new Array((rows + 1) * w).fill(0);
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      sat[(r + 1) * w + c + 1] = (skin[r * cols + c] ? 1 : 0)
+        + sat[r * w + c + 1] + sat[(r + 1) * w + c] - sat[r * w + c];
+    }
+  }
+  const k = Math.round(cfg.headBox / step);
+  const box = (r: number, c: number): number[] => [
+    Math.max(0, r - k), Math.max(0, c - k), Math.min(rows, r + k + 1), Math.min(cols, c + k + 1)];
+  let best = 0, bestR = -1, bestC = -1;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (!skin[r * cols + c]) { continue; }
+      const b = box(r, c);
+      const n = sat[b[2] * w + b[3]] - sat[b[0] * w + b[3]] - sat[b[2] * w + b[1]] + sat[b[0] * w + b[1]];
+      if (n > best) { best = n; bestR = r; bestC = c; }
+    }
+  }
+  let head: Point | null = null;
+  if (best >= cfg.headMin) {
+    // The centroid of the box's skin: the middle of his face.
+    const b = box(bestR, bestC);
+    let sx = 0, sy = 0, n = 0;
+    for (let r = b[0]; r < b[2]; r++) {
+      for (let c = b[1]; c < b[3]; c++) {
+        if (skin[r * cols + c]) { sx += pts[r * cols + c].x; sy += pts[r * cols + c].y; n++; }
+      }
+    }
+    head = {x: sx / n, y: sy / n};
+  }
+  return {head: head, headCount: best, bright: bright / Math.max(1, colors.length),
+    skin: skin, cols: cols, rows: rows};
+}
+
+/** Whether a skin cell lies within `faceReach` of a square point. */
+function hookShowsFace(look: HookLook, p: Point): boolean {
+  const step = HookConfig.gridStep;
+  const reach = HookConfig.faceReach;
+  const r0 = Math.max(0, Math.floor((p.y - reach) / step));
+  const r1 = Math.min(look.rows - 1, Math.floor((p.y + reach) / step));
+  const c0 = Math.max(0, Math.floor((p.x - reach) / step));
+  const c1 = Math.min(look.cols - 1, Math.floor((p.x + reach) / step));
+  for (let r = r0; r <= r1; r++) {
+    for (let c = c0; c <= c1; c++) {
+      if (look.skin[r * look.cols + c]) { return true; }
+    }
+  }
+  return false;
+}
+
+/** A board point's centre: board points are top-left corners. */
+function hookCentre(p: BoardPoint): Point {
+  return {x: p.x + Config.tsumWidth / 2, y: p.y + Config.tsumWidth / 2};
+}
+
+function hookDist(a: Point, b: Point): number {
+  return Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y));
+}
+
+/** Members per cluster index. */
+function hookGroups(board: BoardPoint[]): {[idx: string]: BoardPoint[]} {
+  const groups: {[idx: string]: BoardPoint[]} = {};
+  for (let i = 0; i < board.length; i++) {
+    (groups[board[i].tsumIdx] = groups[board[i].tsumIdx] || []).push(board[i]);
+  }
+  return groups;
+}
+
+/** The cluster whose members show his face, or '' for none (an undimmed board). */
+function hookFaceCluster(board: BoardPoint[], look: HookLook): string {
+  const groups = hookGroups(board);
+  let best = '', bestShare = HookConfig.faceShareMin;
+  for (const idx in groups) {
+    const g = groups[idx];
+    if (g.length < 2) { continue; }
+    let faces = 0;
+    for (let i = 0; i < g.length; i++) {
+      if (hookShowsFace(look, hookCentre(g[i]))) { faces++; }
+    }
+    if (faces / g.length >= bestShare) { bestShare = faces / g.length; best = idx; }
+  }
+  return best;
+}
+
+/** HSV (as `Tsum.boardClusters`) to the chroma plane, for a distance. */
+function hookChroma(hsv: Color): Point & {v: number} {
+  const a = hsv.b * Math.PI / 90;
+  return {x: hsv.g * Math.cos(a), y: hsv.g * Math.sin(a), v: hsv.r};
+}
+
+/**
+ * The cluster that is Hook on this scan: most members where Hooks were last
+ * seen, else the cluster nearest their colour, else his face. '' for none.
+ */
+function hookTrackCluster(ts: Tsum, board: BoardPoint[], look: HookLook | null): string {
+  const cfg = HookConfig;
+  const groups = hookGroups(board);
+  let best = '', bestVotes = 0;
+  for (const idx in groups) {
+    let votes = 0;
+    for (let i = 0; i < groups[idx].length; i++) {
+      const c = hookCentre(groups[idx][i]);
+      for (let j = 0; j < gHook.known.length; j++) {
+        if (hookDist(c, gHook.known[j]) <= cfg.trackReach) { votes++; break; }
+      }
+    }
+    if (votes > bestVotes) { bestVotes = votes; best = idx; }
+  }
+  if (bestVotes >= Math.min(2, gHook.known.length) && bestVotes > 0) { return best; }
+  if (gHook.color) {
+    const want = hookChroma(gHook.color);
+    let bestD = cfg.colorReach;
+    best = '';
+    for (let i = 0; i < ts.boardClusters.length; i++) {
+      const c = hookChroma(ts.boardClusters[i]);
+      const d = Math.sqrt((c.x - want.x) * (c.x - want.x) + (c.y - want.y) * (c.y - want.y)
+        + (c.v - want.v) * (c.v - want.v));
+      if (d < bestD && groups[String(i)]) { bestD = d; best = String(i); }
+    }
+    if (best !== '') { return best; }
+  }
+  return look ? hookFaceCluster(board, look) : '';
+}
+
+// ---- Choreography ---------------------------------------------------------
+
+/** One scan with the frame read alongside it. */
+function hookScan(ts: Tsum): BoardPoint[] {
+  gHook.capture = true;
+  gHook.look = null;
+  try {
+    return ts.scanBoardQuick();
+  } finally {
+    gHook.capture = false;
+  }
+}
+
+/** Waits out the cut-in for the head; when it came back, or 0 if it never did. */
+function hookWaitForHead(ts: Tsum, activatedAt: number): number {
+  const cfg = HookConfig;
+  let cutIn = false;
+  let prev: Point | null = null;
+  let prevAt = 0;
+  while (ts.isRunning && Date.now() - activatedAt < cfg.openWaitMs) {
+    const at = Date.now();
+    const img = ts.playScreenshotSquare();
+    let look: HookLook;
+    try {
+      look = hookReadFrame(img);
+    } finally {
+      releaseImage(img);
+    }
+    if (look.bright >= cfg.cutInBright) {
+      cutIn = true;
+      prev = null;
+    } else if (look.head && (cutIn || at - activatedAt >= cfg.openWithoutCutInMs)) {
+      if (prev && hookDist(prev, look.head) <= cfg.headSteady) {
+        gHook.look = look;
+        logInfo(Log.Skill.HookWindow, { open: true, cutIn: cutIn, afterTapMs: prevAt - activatedAt });
+        return prevAt;
+      }
+      prev = look.head;
+      prevAt = at;
+    } else {
+      prev = null;
+    }
+    ts.sleep(cfg.pollMs);
+  }
+  logWarn(Log.Skill.HookNoHead, { cutIn: cutIn, waitedMs: Date.now() - activatedAt });
+  return 0;
+}
+
+/** The window: short chains of Hooks through the head until it closes. */
+function hookPlayWindow(ts: Tsum, opensAt: number): void {
+  const cfg = HookConfig;
+  const closesAt = opensAt + cfg.windowMs;
+  let head = gHook.look!.head!;
+  const linked: {p: Point, at: number}[] = [];
+  let chains = 0, scans = 0, lost = 0;
+  while (ts.isRunning && Date.now() + cfg.chainMs <= closesAt) {
+    const board = hookScan(ts);
+    scans++;
+    const look = gHook.look as HookLook | null;
+    if (look && look.head) { head = look.head; }
+    const now = Date.now();
+    const free = board.filter(function(p) {
+      const c = hookCentre(p);
+      if (hookDist(c, head) <= cfg.headClear) { return false; }
+      for (let i = 0; i < linked.length; i++) {
+        if (now - linked[i].at < cfg.linkedMs && hookDist(c, linked[i].p) <= cfg.trackReach) { return false; }
+      }
+      return true;
+    });
+    const idx = hookTrackCluster(ts, free, look);
+    if (idx === '') { lost++; continue; }
+    const hooks = free.filter(function(p) { return p.tsumIdx === idx; });
+    gHook.known = hooks.map(hookCentre);
+    gHook.color = ts.boardClusters[+idx] || gHook.color;
+    // Far ones first: each burst clears round the head.
+    hooks.sort(function(a, b) { return hookDist(hookCentre(b), head) - hookDist(hookCentre(a), head); });
+    const headPt: BoardPoint = {tsumIdx: idx, x: head.x - Config.tsumWidth / 2, y: head.y - Config.tsumWidth / 2};
+    for (let i = 0, drawn = 0; i < hooks.length && drawn < cfg.chainsPerScan; i += cfg.hooksPerChain, drawn++) {
+      if (Date.now() + cfg.chainMs > closesAt) { break; }
+      const path: BoardPoint[] = [hooks[i], headPt];
+      for (let j = 1; j < cfg.hooksPerChain && i + j < hooks.length; j++) { path.push(hooks[i + j]); }
+      const pauses = ts.pauses;
+      ts.linkTsums(path);
+      if (ts.pauses !== pauses) { return; }
+      chains++;
+      for (let j = 0; j < path.length; j++) {
+        if (path[j] !== headPt) { linked.push({p: hookCentre(path[j]), at: Date.now()}); }
+      }
+      logDebug(Log.Skill.HookChain, { chain: chains, hooks: path.length - 1,
+        head: [Math.round(head.x), Math.round(head.y)], leftMs: closesAt - Date.now() });
+    }
+  }
+  logInfo(Log.Skill.HookWindow, { open: false, chains: chains, scans: scans, lostScans: lost });
+}
+
+registerSkill({
+  types: [SkillType.FBCptHook],
+  // Reads the frame only while the choreography asks (`gHook.capture`).
+  watchScan: function(_ts, img) {
+    if (gHook.capture) { gHook.look = hookReadFrame(img); }
+    return false;
+  },
+  // Which cluster is Hook, off an undimmed board just before the tap.
+  beforeActivate: function(ts) {
+    gHook.known = [];
+    gHook.color = null;
+    const board = hookScan(ts);
+    const idx = gHook.look ? hookFaceCluster(board, gHook.look) : '';
+    if (idx !== '') {
+      gHook.known = board.filter(function(p) { return p.tsumIdx === idx; }).map(hookCentre);
+      gHook.color = ts.boardClusters[+idx] || null;
+    }
+    logDebug(Log.Skill.HookFound, { cluster: idx, hooks: gHook.known.length });
+  },
+  afterActivate: function(ts, _board, activatedAt) {
+    const opensAt = hookWaitForHead(ts, activatedAt || Date.now());
+    if (opensAt > 0) { hookPlayWindow(ts, opensAt); }
+  }
+});

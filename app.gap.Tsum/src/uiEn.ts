@@ -259,6 +259,7 @@ i18nRegister(Locale.English, 'English', {
     [UiText.SkillNightmareSet]: 'Nightmare Before Christmas (Set)',
     [UiText.SkillVillainsSet]: 'Disney Villains (Set)',
     [UiText.SkillColorfulMickeySet]: 'Colorful Mickey (Set)',
+    [UiText.SkillFBCptHook]: 'FB Cpt Hook',
     [UiText.SkillMagicWandChange]: 'Magic Wand Change',
     [UiText.SkillFormalBeast]: 'Formal Beast',
     [UiText.SkillGaston]: 'Gaston',
