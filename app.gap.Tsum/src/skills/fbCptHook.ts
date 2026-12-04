@@ -61,8 +61,8 @@ var HookConfig = {
   refusedHoldMs: 2000,
   /** Between looks while waiting. */
   pollMs: 30,
-  /** From the window opening: the dim start (~0.3s) plus the user's 1.8s of linking. */
-  windowMs: 2100,
+  /** From the window opening to the head popping: 2.4-2.7s on recordings. */
+  windowMs: 2600,
   /** A chain starts only with this much left (or the last chain's time, if longer). */
   chainMs: 250,
   /**
@@ -336,7 +336,7 @@ function hookScreen(ts: Tsum, p: BoardPoint): Point {
  * Hook. `linked` is empty when it did not touch; `dim` while the board
  * is still dim. `ok` false if a pause cut it.
  */
-function hookChain(ts: Tsum, head: Point, avoid: (p: BoardPoint) => boolean):
+function hookChain(ts: Tsum, head: Point, avoid: (p: BoardPoint) => boolean, lookOnly: boolean):
     {ok: boolean, linked: BoardPoint[], head: Point | null, hooks: number, median: number} {
   const cfg = HookConfig;
   const pauses = ts.pauses;
@@ -349,7 +349,7 @@ function hookChain(ts: Tsum, head: Point, avoid: (p: BoardPoint) => boolean):
   }));
   const linked: BoardPoint[] = [];
   const out = {ok: ts.pauses === pauses, linked: linked, head: seenHead, hooks: read.hooks.length, median: read.median};
-  if (read.hooks.length < 2 || !out.ok || !ts.mayTouchBoard()) { return out; }
+  if (lookOnly || read.hooks.length < 2 || !out.ok || !ts.mayTouchBoard()) { return out; }
   // Far ones first: each burst clears round the head.
   const hooks = read.hooks.slice().sort(function(a, b) {
     return hookDist(hookCentre(b), at) - hookDist(hookCentre(a), at);
@@ -390,12 +390,14 @@ function hookPlayWindow(ts: Tsum, opensAt: number): void {
   let chains = 0, scans = 0, dim = 0, few = 0, bursts = 0;
   // Chains go on through the burst's dimmed board: the game takes them there too.
   let pending = false, pendingUntil = 0;
+  let started = false;
   // A chain needs the longer of chainMs and the last one's own time.
   let needMs = cfg.chainMs;
   while (ts.isRunning && Date.now() + needMs <= closesAt) {
     scans++;
     const t0 = Date.now();
-    const r = hookChain(ts, head, avoid);
+    // The dim start is the head arriving: chains there are lost.
+    const r = hookChain(ts, head, avoid, !started);
     // A scan that did not touch still says what a chain would take: it plus the touch.
     const took = Date.now() - t0;
     needMs = Math.max(cfg.chainMs, r.linked.length > 0 ? took : took + cfg.touchMs);
@@ -416,6 +418,7 @@ function hookPlayWindow(ts: Tsum, opensAt: number): void {
     } else {
       few++;
     }
+    if (r.median >= cfg.dimV) { started = true; }
     // A chain on a bright board that the game took dims it: counted, for the log.
     if (r.median < cfg.dimV) {
       dim++;

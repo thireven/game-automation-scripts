@@ -57,8 +57,8 @@ release note; they fold back in here when she ships.
 ### Added
 
 - **FB Cpt Hook skill** (`src/skills/fbCptHook.ts`, Alpha): a burst, then
-  short chains (Hook, head, Hook, from anywhere) for the 1.8 s his big head
-  links from anywhere; each chain sets off a burst. The window opens when the
+  short chains (Hook, head, Hook, from anywhere) for the ~2.5 s his big head
+  links from anywhere (none during its dim arrival); each chain sets off a burst. The window opens when the
   head is back after the cut-in. Each chain scans, takes the clusters near his
   MyTsum board colour as Hooks (value scaled to the board's, which dims after
   every burst) and puts the head in the middle: only links to the head ignore
