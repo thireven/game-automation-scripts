@@ -115,6 +115,13 @@ interface GapAddonHost {
   setDirector(director: GapAddonDirector): void;
   /** Adds a handler for unknown screens (`dismiss.addonScreen`, src/pageHandlers.ts). */
   addScreenHandler(handler: GapAddonScreenHandler): void;
+  /**
+   * Adds a check on the pre-round screen, settled, just before the play task
+   * taps Start (`nav.move.addonStartCheck`). A claim holds Start for that look;
+   * `handle` may ask the user (`requestUserDirection`). Start goes ahead once
+   * no check claims.
+   */
+  addStartCheck(handler: GapAddonScreenHandler): void;
 }
 
 /** Registered add-on ids, in order. */
@@ -131,6 +138,9 @@ const gAddonRunEnd: { id: string; fn: () => void }[] = [];
 const gAddonRoundStats: { id: string; fn: (run: Tsum, round: RoundOutcome) => void }[] = [];
 const gAddonMyTsum: { id: string; fn: (run: Tsum, short: string, name: string) => void }[] = [];
 const gAddonScreens: { id: string; handler: GapAddonScreenHandler }[] = [];
+const gAddonStartChecks: { id: string; handler: GapAddonScreenHandler }[] = [];
+/** The `touchedAt` the start check last settled for. */
+let gAddonStartSettledFor = -1;
 /** The handler whose `claims` accepted the current look; its `handle` runs next. */
 let gAddonScreenClaimed: { id: string; handler: GapAddonScreenHandler } | null = null;
 /** The one director, with its add-on's id; null without one. */
@@ -166,6 +176,7 @@ function gapAddonRegister(id: string, api: number, install: (host: GapAddonHost)
   const myTsum: ((run: Tsum, short: string, name: string) => void)[] = [];
   const directors: GapAddonDirector[] = [];
   const screens: GapAddonScreenHandler[] = [];
+  const startChecks: GapAddonScreenHandler[] = [];
   const host: GapAddonHost = {
     api: GAP_ADDON_API,
     addActions: function(list, run) { actions.push({ actions: list, run: run }); },
@@ -187,6 +198,7 @@ function gapAddonRegister(id: string, api: number, install: (host: GapAddonHost)
       directors.push(d);
     },
     addScreenHandler: function(h) { screens.push(h); },
+    addStartCheck: function(h) { startChecks.push(h); },
   };
   // Workflow nodes, lists and preset links go straight into the runner: snapshot to undo them.
   const nodeOrder = gapWorkflowNodeOrder.slice();
@@ -229,6 +241,7 @@ function gapAddonRegister(id: string, api: number, install: (host: GapAddonHost)
   roundStats.forEach(function(fn) { gAddonRoundStats.push({ id: id, fn: fn }); });
   myTsum.forEach(function(fn) { gAddonMyTsum.push({ id: id, fn: fn }); });
   screens.forEach(function(h) { gAddonScreens.push({ id: id, handler: h }); });
+  startChecks.forEach(function(h) { gAddonStartChecks.push({ id: id, handler: h }); });
   runStart.forEach(function(fn) {
     gAddonRunStart.push({ id: id, fn: fn });
     // Add-ons can arrive after Start; catch up with the run in progress.
@@ -315,15 +328,48 @@ function gapAddonsRoundStats(run: Tsum, round: RoundOutcome): void {
  * still current, else takes one. A throwing `claims` counts as no.
  */
 function gapAddonsClaimScreen(run: Tsum): boolean {
+  return gapAddonsClaimFrom(gAddonScreens, run);
+}
+
+/**
+ * `nav.move.addonStartCheck`'s `acts`, on the pre-round screen before Start:
+ * true to settle the screen first (the step does), then whether an add-on
+ * claims it. Free without start checks.
+ */
+function gapAddonsStartActs(run: Tsum): boolean {
   gAddonScreenClaimed = null;
-  if (gAddonScreens.length === 0) {
+  if (gAddonStartChecks.length === 0) {
+    return false;
+  }
+  // Settle once per touch: seen still since it, or settled for it already
+  // (a screen that never goes still must not hold Start for good).
+  if (run.screenStillAt <= run.touchedAt && gAddonStartSettledFor !== run.touchedAt) {
+    return true;
+  }
+  return gapAddonsClaimFrom(gAddonStartChecks, run);
+}
+
+/** `nav.move.addonStartCheck`'s step: settle, or the claiming check acts. */
+function gapAddonsStartStep(run: Tsum): void {
+  if (gAddonScreenClaimed === null) {
+    run.settleScreen(ShortSettleMs);
+    gAddonStartSettledFor = run.touchedAt;
+    return;
+  }
+  gapAddonsHandleScreen(run);
+}
+
+/** The first handler in `list` that claims the screen goes in `gAddonScreenClaimed`. */
+function gapAddonsClaimFrom(list: { id: string; handler: GapAddonScreenHandler }[], run: Tsum): boolean {
+  gAddonScreenClaimed = null;
+  if (list.length === 0) {
     return false;
   }
   const look = gPages.untouchedFrame();
   const img = look !== null ? look : run.screenshot();
   try {
-    for (let i = 0; i < gAddonScreens.length; i++) {
-      const entry = gAddonScreens[i];
+    for (let i = 0; i < list.length; i++) {
+      const entry = list[i];
       let yes = false;
       gapAddonCall(entry.id, 'claims', function() { yes = entry.handler.claims(run, img); });
       if (yes) {
@@ -339,7 +385,7 @@ function gapAddonsClaimScreen(run: Tsum): boolean {
   return false;
 }
 
-/** `dismiss.addonScreen`'s step: the claiming handler acts. */
+/** `dismiss.addonScreen`'s step (and the start check's): the claiming handler acts. */
 function gapAddonsHandleScreen(run: Tsum): void {
   const entry = gAddonScreenClaimed;
   gAddonScreenClaimed = null;

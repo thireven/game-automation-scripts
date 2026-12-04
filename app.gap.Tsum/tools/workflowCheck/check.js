@@ -648,6 +648,7 @@ check('addons: a throwing install is refused',
     host.onRoundStats(() => { halfStarted = true; });
     host.onMyTsum(() => { halfStarted = true; });
     host.addScreenHandler({ claims: () => { halfStarted = true; return true; }, handle: () => { halfStarted = true; } });
+    host.addStartCheck({ claims: () => { halfStarted = true; return true; }, handle: () => { halfStarted = true; } });
     ctx.gapWorkflowDefineNode({ type: 'test.halfNode', label: 'Half', params: [], run: () => 'done' });
     ctx.gapWorkflowLinkPresets('skills', 'Half links');
     throw new Error('half');
@@ -666,6 +667,8 @@ ctx.gapAddonsRoundStats({ fake: 3 }, null);
 ctx.gapAddonsMyTsum({ fake: 3 }, 'snowwhite', 'Snow White');
 check('addons: no screen handler, an unknown screen is not claimed',
   ctx.gapAddonsClaimScreen({ screenshot: () => { throw new Error('no capture without handlers'); } }) === false);
+check('addons: no start check, Start is not held',
+  ctx.gapAddonsStartActs({ screenStillAt: 0, touchedAt: 5 }) === false);
 check('addons: a failed install adds no run, round or screen hook', halfStarted === false);
 ctx.gapAddonsRunEnd();
 check('addons: a failed id can register again',
@@ -694,6 +697,27 @@ ctx.gPages.untouchedFrame = () => null;
 check('addons: no current frame, a capture is claimed against and released',
   ctx.gapAddonsClaimScreen({ screenshot: () => ({ tag: 'other' }) }) === false
   && screenSeen.claimed.join() === 'event,other' && screenSeen.released.join() === 'other', screenSeen);
+
+// Start checks: settle once per touch, then the claim holds Start and its handler acts.
+const startSeen = { settles: 0, handled: 0 };
+let startClaim = true;
+check('addons: a start check registers',
+  ctx.gapAddonRegister('test.start', ctx.GAP_ADDON_API, (host) => {
+    host.addStartCheck({ claims: () => startClaim, handle: () => { startSeen.handled++; } });
+  }) === true);
+ctx.gPages.untouchedFrame = () => ({ tag: 'start' });
+const startRun = { screenStillAt: 0, touchedAt: 100, settleScreen: () => { startSeen.settles++; } };
+check('addons: unsettled since the last touch, the start check acts to settle',
+  ctx.gapAddonsStartActs(startRun) === true);
+ctx.gapAddonsStartStep(startRun);
+check('addons: the step settled and handled nothing', startSeen.settles === 1 && startSeen.handled === 0, startSeen);
+check('addons: settled for this touch (still never seen), the claim decides',
+  ctx.gapAddonsStartActs(startRun) === true);
+ctx.gapAddonsStartStep(startRun);
+check('addons: the claiming start check acts', startSeen.settles === 1 && startSeen.handled === 1, startSeen);
+startClaim = false;
+startRun.screenStillAt = 200;
+check('addons: no claim, Start goes ahead', ctx.gapAddonsStartActs(startRun) === false);
 ctx.gPages.untouchedFrame = realUntouched;
 ctx.releaseImage = realRelease;
 

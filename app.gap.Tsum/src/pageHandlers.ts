@@ -712,6 +712,29 @@ gPages.subscribe({
 });
 
 gPages.subscribe({
+  id: 'nav.move.addonStartCheck',
+  category: PageCategory.Navigate,
+  // Ahead of nav.move.startToGame (60): a claim here ends the look before Start.
+  order: 61,
+  what: 'Before Start, offer the settled pre-round screen to add-on start checks (an '
+      + 'event mission asking for another My Tsum, say). A claim holds Start for this look '
+      + 'while the add-on acts or asks the user; once none claims, nav.move.startToGame '
+      + 'goes ahead. Declines at no cost without a check (`addStartCheck`, src/addons.ts).',
+  pages: [PageName.StartPage],
+  goals: [PageName.GamePlaying],
+  after: ['observe.leftStartup'],
+  every: true,
+  acts: function(event) {
+    return gapAddonsStartActs(event.ts);
+  },
+  steps: [
+    { do: 'call', name: 'gapAddonsStartStep', run: function() {
+      gapAddonsStartStep(this);
+    } }
+  ]
+});
+
+gPages.subscribe({
   id: 'nav.move.startToGame',
   category: PageCategory.Navigate,
   order: 60,

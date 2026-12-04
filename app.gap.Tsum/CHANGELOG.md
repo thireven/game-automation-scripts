@@ -71,8 +71,10 @@ release note; they fold back in here when she ships.
   `GapAddonHost.addScreenHandler({claims, handle})`: `dismiss.addonScreen`
   offers each unknown screen, on every look, to add-ons before the score wait's
   blind taps, the boot taps, user direction and the blind escape;
-  `waitForScorePage` skips its blind tap on a look a handler acted on. No cost
-  without a handler. API stays 1 (additive).
+  `waitForScorePage` skips its blind tap on a look a handler acted on. Also
+  `addStartCheck`: `nav.move.addonStartCheck` (before `startToGame`) offers the
+  settled pre-round screen to add-ons, and a claim holds Start for that look.
+  No cost without a handler. API stays 1 (additive).
 
 ### Fixed
 
