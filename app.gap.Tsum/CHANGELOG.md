@@ -52,7 +52,7 @@ release note; they fold back in here when she ships.
 **Additions**
 
 *Quick Bar*
-- Screenshot button: saves a clean screenshot of the game with GAP's bar hidden, whether the script is running, paused or stopped (needs GAP 4.17).
+- Screenshot button: saves a screenshot of the game, with GAP's bar hidden while the script is running.
 
 *Settings*
 - Max round duration now goes up to 1440 minutes (24 hours), up from 60.

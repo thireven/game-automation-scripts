@@ -1056,8 +1056,8 @@ const QuickBarShotHideMs = 1500;
 /**
  * The Quick Bar's camera: one full-screen frame with none of GAP's windows in
  * it, saved as a PNG under the device folder's `screenshots/`. Running, paused
- * or stopped: GAP 4.17 lets a page's call hide the overlay in any state (4.16
- * only mid-run). Where it cannot hide, the frame is saved anyway.
+ * or stopped: GAP 4.16 hides the overlay only mid-run; a later GAP
+ * hides it in any state. Where it cannot hide, the frame is saved anyway.
  *
  * Returns `clean <name>`, `overlay <name>` or `failed <why>` for the page.
  */
