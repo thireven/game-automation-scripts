@@ -103,7 +103,13 @@ var HookConfig = {
    * After a chain, no touch for this long: its burst plays and the game drops
    * chains drawn then (recording: +0.2s and +0.45s lost, +0.73s taken).
    */
-  cooldownMs: 550,
+  cooldownMs: 650,
+  /** A head arriving (the first, or the next after a pop) drops chains this long. */
+  arrivalMs: 400,
+  /** No head for this long, then one: the next head has arrived. */
+  popGapMs: 120,
+  /** Board median from which each tsum's face is read (in-skill boards sit ~150-200). */
+  faceMinV: 175,
   /** A small Hook's read: cells each side of its centre (4 units each, so 5x5). */
   faceCells: 2,
   /** ...at least this many skin cells and this many black-hair cells. */
@@ -270,18 +276,21 @@ function hookHooks(ts: Tsum, board: BoardPoint[], look: HookLook | null): {hooks
   // hold, value falls with the rest of the board, so his value follows it.
   const lib = myTsumBoardColor(ts.myTsum);
   const base = lib && distance3D(chromaFeature(lib), chromaFeature(cfg.hookHsv)) <= cfg.libraryReach ? lib : cfg.hookHsv;
-  // Only a dimmed board is scaled: a bright board of darker tsums is not dim.
-  const scale = median < cfg.dimV ? median / cfg.normalV : 1;
+  const scale = Math.min(1, median / cfg.normalV);
   const target = chromaFeature({b: base.b, g: base.g, r: base.r * scale});
+  // Near full brightness each tsum's face decides (warm-white tsums share his
+  // cluster colour there). Below it the faces no longer read, but the dim
+  // overlay turns those tsums blue, so the cluster colour holds.
+  const faces = !!look && median >= cfg.faceMinV;
   const near: {[idx: string]: boolean} = {};
   for (let i = 0; i < ts.boardClusters.length; i++) {
     const c = ts.boardClusters[i];
-    near[String(i)] = distance3D(chromaFeature(c), target) <= (look ? cfg.hookGateReach : cfg.hookReach)
-      && (!!look || c.g >= cfg.hookMinS);
+    near[String(i)] = distance3D(chromaFeature(c), target) <= (faces ? cfg.hookGateReach : cfg.hookReach)
+      && (faces || c.g >= cfg.hookMinS);
   }
   // With the frame, each tsum's own face decides; without it, the cluster colour.
   return {hooks: board.filter(function(p) {
-    return near[String(+p.tsumIdx)] && (!look || hookLooksLikeHook(look, hookCentre(p), scale));
+    return near[String(+p.tsumIdx)] && (!faces || hookLooksLikeHook(look!, hookCentre(p), 1));
   }), median: median};
 }
 
@@ -401,8 +410,7 @@ function hookChain(ts: Tsum, head: Point, avoid: (p: BoardPoint) => boolean, loo
   const linked: BoardPoint[] = [];
   const out = {ok: ts.pauses === pauses, linked: linked, head: seenHead, hooks: read.hooks.length, median: read.median};
   // No head on this scan (popping, or the next not yet up): nothing to link to.
-  // A dimmed board (a head arriving, a burst playing) reads faces poorly and drops chains.
-  if (lookOnly || read.median < cfg.dimV || !seenHead || read.hooks.length < 2 || !out.ok || !ts.mayTouchBoard()) { return out; }
+  if (lookOnly || !seenHead || read.hooks.length < 2 || !out.ok || !ts.mayTouchBoard()) { return out; }
   // Far ones first: each burst clears round the head.
   const hooks = read.hooks.slice().sort(function(a, b) {
     return hookDist(hookCentre(b), at) - hookDist(hookCentre(a), at);
@@ -442,9 +450,10 @@ function hookPlayWindow(ts: Tsum, opensAt: number): void {
     return false;
   };
   let chains = 0, scans = 0, dim = 0, few = 0;
-  let started = false;
+  // The first head is still arriving when the window opens.
+  let lostSince = 0;
   // No chain before this: the last one's burst is still playing.
-  let readyAt = 0;
+  let readyAt = opensAt + cfg.arrivalMs;
   const pauses0 = ts.pauses;
   // A chain needs the longer of chainMs and the last one's own time.
   let needMs = cfg.chainMs;
@@ -458,7 +467,7 @@ function hookPlayWindow(ts: Tsum, opensAt: number): void {
     scans++;
     const t0 = Date.now();
     // The dim start is the head arriving: chains there are lost.
-    const r = hookChain(ts, head, avoid, !started);
+    const r = hookChain(ts, head, avoid, Date.now() < readyAt);
     // A scan that did not touch still says what a chain would take: it plus the touch.
     const took = Date.now() - t0;
     needMs = Math.max(cfg.chainMs, r.linked.length > 0 ? took : took + cfg.touchMs);
@@ -480,9 +489,19 @@ function hookPlayWindow(ts: Tsum, opensAt: number): void {
     } else {
       few++;
     }
-    if (r.median >= cfg.dimV) { started = true; } else { dim++; }
+    if (r.median < cfg.dimV) { dim++; }
     // The head moves as it grows: press where this scan saw it next time.
-    if (r.head) { head = r.head; headSeenAt = Date.now(); }
+    if (r.head) {
+      // A head back after a gap is the next one arriving.
+      if (lostSince && Date.now() - lostSince >= cfg.popGapMs) {
+        readyAt = Math.max(readyAt, Date.now() + cfg.arrivalMs);
+      }
+      lostSince = 0;
+      head = r.head;
+      headSeenAt = Date.now();
+    } else if (!lostSince) {
+      lostSince = Date.now();
+    }
     if (Date.now() - headSeenAt > cfg.headLostMs) { break; }
   }
   // dim: scans of a dimmed board; few: scans with no chain (under two Hooks clear
