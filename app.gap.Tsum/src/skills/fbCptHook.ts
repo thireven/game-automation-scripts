@@ -67,8 +67,8 @@ var HookConfig = {
    * and the next appears within ~0.3s. It ends when none is seen this long.
    */
   headLostMs: 800,
-  /** Safety cap on one window. */
-  windowCapMs: 30000,
+  /** Safety cap on one window (a skill ran ~8-10s on recordings). */
+  windowCapMs: 15000,
   /** A chain starts only with this much left (or the last chain's time, if longer). */
   chainMs: 250,
   /**
@@ -270,7 +270,8 @@ function hookHooks(ts: Tsum, board: BoardPoint[], look: HookLook | null): {hooks
   // hold, value falls with the rest of the board, so his value follows it.
   const lib = myTsumBoardColor(ts.myTsum);
   const base = lib && distance3D(chromaFeature(lib), chromaFeature(cfg.hookHsv)) <= cfg.libraryReach ? lib : cfg.hookHsv;
-  const scale = Math.min(1, median / cfg.normalV);
+  // Only a dimmed board is scaled: a bright board of darker tsums is not dim.
+  const scale = median < cfg.dimV ? median / cfg.normalV : 1;
   const target = chromaFeature({b: base.b, g: base.g, r: base.r * scale});
   const near: {[idx: string]: boolean} = {};
   for (let i = 0; i < ts.boardClusters.length; i++) {
@@ -400,7 +401,8 @@ function hookChain(ts: Tsum, head: Point, avoid: (p: BoardPoint) => boolean, loo
   const linked: BoardPoint[] = [];
   const out = {ok: ts.pauses === pauses, linked: linked, head: seenHead, hooks: read.hooks.length, median: read.median};
   // No head on this scan (popping, or the next not yet up): nothing to link to.
-  if (lookOnly || !seenHead || read.hooks.length < 2 || !out.ok || !ts.mayTouchBoard()) { return out; }
+  // A dimmed board (a head arriving, a burst playing) reads faces poorly and drops chains.
+  if (lookOnly || read.median < cfg.dimV || !seenHead || read.hooks.length < 2 || !out.ok || !ts.mayTouchBoard()) { return out; }
   // Far ones first: each burst clears round the head.
   const hooks = read.hooks.slice().sort(function(a, b) {
     return hookDist(hookCentre(b), at) - hookDist(hookCentre(a), at);
@@ -443,13 +445,15 @@ function hookPlayWindow(ts: Tsum, opensAt: number): void {
   let started = false;
   // No chain before this: the last one's burst is still playing.
   let readyAt = 0;
+  const pauses0 = ts.pauses;
   // A chain needs the longer of chainMs and the last one's own time.
   let needMs = cfg.chainMs;
   while (ts.isRunning && Date.now() + needMs <= closesAt) {
     const wait = readyAt - Date.now();
     if (wait > 0) {
       if (Date.now() + wait + needMs > closesAt) { break; }
-      sleep(wait);
+      ts.sleep(wait);
+      if (ts.pauses !== pauses0) { break; }
     }
     scans++;
     const t0 = Date.now();
@@ -471,6 +475,8 @@ function hookPlayWindow(ts: Tsum, opensAt: number): void {
       logDebug(Log.Skill.HookChain, { chain: chains, hooks: r.hooks, median: Math.round(r.median), picks: picks,
         head: [Math.round(head.x), Math.round(head.y)], atMs: Date.now() - opensAt });
       readyAt = Date.now() + cfg.cooldownMs;
+      // The cooldown does not count towards losing the head.
+      headSeenAt = Math.max(headSeenAt, readyAt);
     } else {
       few++;
     }
