@@ -869,6 +869,26 @@ gPages.subscribe({
 });
 
 gPages.subscribe({
+  id: 'nav.move.addonScreen',
+  category: PageCategory.Navigate,
+  order: 32,
+  what: 'Hand an unrecognised screen to an add-on that claims it (an event\'s own pages), '
+      + 'ahead of the boot taps, user direction and the blind escape. Declines at no cost '
+      + 'when no add-on registered a screen handler (`GapAddonScreenHandler`, src/addons.ts).',
+  pages: [PageName.Unknown],
+  after: ['record.corpusUnknown'],
+  every: true,
+  acts: function(event) {
+    return gapAddonsClaimScreen(event.ts);
+  },
+  steps: [
+    { do: 'call', name: 'gapAddonsHandleScreen', run: function() {
+      gapAddonsHandleScreen(this);
+    } }
+  ]
+});
+
+gPages.subscribe({
   id: 'nav.move.bootUnknown',
   category: PageCategory.Navigate,
   order: 31,

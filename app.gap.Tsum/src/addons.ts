@@ -7,7 +7,8 @@
 // (src/companion.ts, src/companionScreens.ts), at a run's start and end
 // (`buildRun` / `endRun`, src/index.ts), when the pre-round screen's tsum is
 // read (`identifyMyTsum`, src/roundStats.ts) and after each round's stats row
-// (`finishRoundStats`, src/roundStats.ts). One add-on may be the director, which
+// (`finishRoundStats`, src/roundStats.ts), and on unknown screens
+// (`nav.move.addonScreen`, src/pageHandlers.ts). One add-on may be the director, which
 // answers user direction requests (`requestUserDirection`, `gapDirect`,
 // src/companion.ts). Workflow nodes need no hook: an add-on calls
 // `gapWorkflowDefineNode` (src/gapWorkflow.ts) itself.
@@ -60,6 +61,21 @@ interface GapAddonDirector {
   receive(op: string, args: unknown): { ok: boolean; why?: string; [key: string]: unknown };
 }
 
+/**
+ * Takes over screens the base does not know (an event's own pages, say),
+ * ahead of the boot taps, user direction and the blind escape.
+ */
+interface GapAddonScreenHandler {
+  /**
+   * Whether `img` is one of this handler's screens. Reads only: no taps, no
+   * sleeps, no new capture, and never release `img`. Asked on every look at an
+   * unknown screen, so keep it to a few probes.
+   */
+  claims(run: Tsum, img: NativeImage): boolean;
+  /** Acts on the screen `claims` accepted, then returns; the router looks again. */
+  handle(run: Tsum): void;
+}
+
 /** What an add-on's `install` is handed. */
 interface GapAddonHost {
   api: number;
@@ -96,6 +112,8 @@ interface GapAddonHost {
   onMyTsum(fn: (run: Tsum, short: string, name: string) => void): void;
   /** Makes this add-on the director. One per script: a second one is refused. */
   setDirector(director: GapAddonDirector): void;
+  /** Adds a handler for unknown screens (`nav.move.addonScreen`, src/pageHandlers.ts). */
+  addScreenHandler(handler: GapAddonScreenHandler): void;
 }
 
 /** Registered add-on ids, in order. */
@@ -111,6 +129,9 @@ const gAddonRunStart: { id: string; fn: (run: Tsum, controller: TsumTaskControll
 const gAddonRunEnd: { id: string; fn: () => void }[] = [];
 const gAddonRoundStats: { id: string; fn: (run: Tsum, round: RoundOutcome) => void }[] = [];
 const gAddonMyTsum: { id: string; fn: (run: Tsum, short: string, name: string) => void }[] = [];
+const gAddonScreens: { id: string; handler: GapAddonScreenHandler }[] = [];
+/** The handler whose `claims` accepted the current look; its `handle` runs next. */
+let gAddonScreenClaimed: { id: string; handler: GapAddonScreenHandler } | null = null;
 /** The one director, with its add-on's id; null without one. */
 let gAddonDirector: { id: string; director: GapAddonDirector } | null = null;
 /** True between `gapAddonsRunStart` and `gapAddonsRunEnd`, so a late add-on can catch up. */
@@ -143,6 +164,7 @@ function gapAddonRegister(id: string, api: number, install: (host: GapAddonHost)
   const roundStats: ((run: Tsum, round: RoundOutcome) => void)[] = [];
   const myTsum: ((run: Tsum, short: string, name: string) => void)[] = [];
   const directors: GapAddonDirector[] = [];
+  const screens: GapAddonScreenHandler[] = [];
   const host: GapAddonHost = {
     api: GAP_ADDON_API,
     addActions: function(list, run) { actions.push({ actions: list, run: run }); },
@@ -163,6 +185,7 @@ function gapAddonRegister(id: string, api: number, install: (host: GapAddonHost)
       }
       directors.push(d);
     },
+    addScreenHandler: function(h) { screens.push(h); },
   };
   // Workflow nodes, lists and preset links go straight into the runner: snapshot to undo them.
   const nodeOrder = gapWorkflowNodeOrder.slice();
@@ -204,6 +227,7 @@ function gapAddonRegister(id: string, api: number, install: (host: GapAddonHost)
   runEnd.forEach(function(fn) { gAddonRunEnd.push({ id: id, fn: fn }); });
   roundStats.forEach(function(fn) { gAddonRoundStats.push({ id: id, fn: fn }); });
   myTsum.forEach(function(fn) { gAddonMyTsum.push({ id: id, fn: fn }); });
+  screens.forEach(function(h) { gAddonScreens.push({ id: id, handler: h }); });
   runStart.forEach(function(fn) {
     gAddonRunStart.push({ id: id, fn: fn });
     // Add-ons can arrive after Start; catch up with the run in progress.
@@ -281,6 +305,45 @@ function gapAddonsRoundStats(run: Tsum, round: RoundOutcome): void {
   for (let i = 0; i < gAddonRoundStats.length; i++) {
     const entry = gAddonRoundStats[i];
     gapAddonCall(entry.id, 'onRoundStats', function() { entry.fn(run, round); });
+  }
+}
+
+/**
+ * `nav.move.addonScreen`'s `acts`: whether an add-on claims this unknown
+ * screen. Free without screen handlers. Reads the look's own frame when it is
+ * still current, else takes one. A throwing `claims` counts as no.
+ */
+function gapAddonsClaimScreen(run: Tsum): boolean {
+  gAddonScreenClaimed = null;
+  if (gAddonScreens.length === 0) {
+    return false;
+  }
+  const look = gPages.untouchedFrame();
+  const img = look !== null ? look : run.screenshot();
+  try {
+    for (let i = 0; i < gAddonScreens.length; i++) {
+      const entry = gAddonScreens[i];
+      let yes = false;
+      gapAddonCall(entry.id, 'claims', function() { yes = entry.handler.claims(run, img); });
+      if (yes) {
+        gAddonScreenClaimed = entry;
+        return true;
+      }
+    }
+  } finally {
+    if (look === null) {
+      releaseImage(img);
+    }
+  }
+  return false;
+}
+
+/** `nav.move.addonScreen`'s step: the claiming handler acts. */
+function gapAddonsHandleScreen(run: Tsum): void {
+  const entry = gAddonScreenClaimed;
+  gAddonScreenClaimed = null;
+  if (entry !== null) {
+    gapAddonCall(entry.id, 'handle', function() { entry.handler.handle(run); });
   }
 }
 

@@ -647,6 +647,7 @@ check('addons: a throwing install is refused',
     host.addStatsCard({ card: 'Half card', items: [] });
     host.onRoundStats(() => { halfStarted = true; });
     host.onMyTsum(() => { halfStarted = true; });
+    host.addScreenHandler({ claims: () => { halfStarted = true; return true; }, handle: () => { halfStarted = true; } });
     ctx.gapWorkflowDefineNode({ type: 'test.halfNode', label: 'Half', params: [], run: () => 'done' });
     ctx.gapWorkflowLinkPresets('skills', 'Half links');
     throw new Error('half');
@@ -663,10 +664,38 @@ check('addons: a failed install adds no stats card',
 ctx.gapAddonsRunStart({ fake: 3 }, { fake: 4 });
 ctx.gapAddonsRoundStats({ fake: 3 }, null);
 ctx.gapAddonsMyTsum({ fake: 3 }, 'snowwhite', 'Snow White');
-check('addons: a failed install adds no run or round hook', halfStarted === false);
+check('addons: no screen handler, an unknown screen is not claimed',
+  ctx.gapAddonsClaimScreen({ screenshot: () => { throw new Error('no capture without handlers'); } }) === false);
+check('addons: a failed install adds no run, round or screen hook', halfStarted === false);
 ctx.gapAddonsRunEnd();
 check('addons: a failed id can register again',
   ctx.gapAddonRegister('test.half', ctx.GAP_ADDON_API, () => {}) === true);
+
+// Screen handlers: claims reads the look's frame (or a capture it releases), handle acts.
+const screenSeen = { claimed: [], handled: [], released: [] };
+check('addons: screen handlers register',
+  ctx.gapAddonRegister('test.screens', ctx.GAP_ADDON_API, (host) => {
+    host.addScreenHandler({ claims: () => { throw new Error('boom'); }, handle: () => {} });
+    host.addScreenHandler({
+      claims: (r, img) => { screenSeen.claimed.push(img.tag); return img.tag === 'event'; },
+      handle: (r) => { screenSeen.handled.push(r.fake); },
+    });
+  }) === true);
+const realUntouched = ctx.gPages.untouchedFrame;
+const realRelease = ctx.releaseImage;
+ctx.releaseImage = (img) => { screenSeen.released.push(img.tag); };
+ctx.gPages.untouchedFrame = () => ({ tag: 'event' });
+check('addons: a handler claims the look\'s own frame past a throwing one; nothing released',
+  ctx.gapAddonsClaimScreen({ fake: 8 }) === true && screenSeen.released.length === 0, screenSeen);
+ctx.gapAddonsHandleScreen({ fake: 8 });
+ctx.gapAddonsHandleScreen({ fake: 9 });
+check('addons: the claiming handler acts once', screenSeen.handled.join() === '8', screenSeen.handled);
+ctx.gPages.untouchedFrame = () => null;
+check('addons: no current frame, a capture is claimed against and released',
+  ctx.gapAddonsClaimScreen({ screenshot: () => ({ tag: 'other' }) }) === false
+  && screenSeen.claimed.join() === 'event,other' && screenSeen.released.join() === 'other', screenSeen);
+ctx.gPages.untouchedFrame = realUntouched;
+ctx.releaseImage = realRelease;
 
 // User direction: gapDirect and requestUserDirection go to the one director.
 // Up, still, no native dialog; `gPages.since` is 0, so the screen has been unknown for ages.

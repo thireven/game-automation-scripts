@@ -67,6 +67,10 @@ release note; they fold back in here when she ships.
   `hideOverlay`, one `getScreenshot`, restore, then a PNG in the device
   folder's `screenshots/`. Always enabled and in the mid-run hotspot. Older GAP
   saves the frame with the overlay in it and says so.
+- **Add-on screen handlers** (`src/addons.ts`, `src/pageHandlers.ts`).
+  `GapAddonHost.addScreenHandler({claims, handle})`: `nav.move.addonScreen`
+  offers each unknown screen to add-ons before the boot taps, user direction and
+  the blind escape. No cost without a handler. API stays 1 (additive).
 
 ### Fixed
 

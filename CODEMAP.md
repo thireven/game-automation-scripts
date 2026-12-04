@@ -175,7 +175,7 @@ enforces every row below, so these are true rather than approximate.
 | `gapWorkflow*`, `GapWorkflow*`, `GAP_WORKFLOW_*` — the workflow runner library | `src/gapWorkflow.ts` |
 | `gapSettingsSchema`, `gapSettingsAction`, `gapScreens`, `gapCompanion`, `gapRemote*`, `gapDirect*`, `GapDirect*`, `Companion*`, `remoteSettings*` — GAP Companion's Settings tab, the settings it may change, its other screens and its standard globals | `src/index.ts`; the schema file is written by `tools/companion/settings.js`; the screens (UI 3: `gapScreens`, `CompanionScreens`, `CompanionTasks`) are `src/companionScreens.ts`; `gapCompanion`, `gapRemote*`, `gapNotify` / `notify*`, `gapDirect*` / `GapDirect*` / `requestUserDirection` and `Companion{Readouts,Stats,RemoteActions,SetWhy}` are `src/companion.ts` |
 | `workflow*`, `Workflow*`, `gWorkflow*`, `startWorkflow` — Tsum's workflow nodes and run mode | `src/workflow.ts`, `src/runPlan.ts` (`workflowTaskTable`) |
-| `gapAddon*`, `GapAddon*`, `GAP_ADDON_API`, `gAddon*` — the script add-on hook API and its registries | `src/addons.ts` |
+| `gapAddon*`, `GapAddon*`, `GAP_ADDON_API`, `gAddon*` — the script add-on hook API and its registries | `src/addons.ts`; the unknown-screen handlers run from `nav.move.addonScreen` (`src/pageHandlers.ts`) |
 
 Host natives — tap, getScreenshot, execute, inRange, houghCircles and the rest —
 are only *declared* in `src/globals.d.ts`; they are implemented in the host app,

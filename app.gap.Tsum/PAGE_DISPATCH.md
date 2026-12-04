@@ -17,7 +17,7 @@ order. `settle` is a ceiling and not a cost -- it ends when the screen stops
 moving -- where `sleep` is spent in full, and is only used where there is no
 still frame to wait for.
 
-`39` subscriptions, `53` pages, `6` navigation destinations.
+`40` subscriptions, `53` pages, `6` navigation destinations.
 
 ## The pipeline
 
@@ -28,7 +28,7 @@ flowchart TD
   c1["<b>record</b> &middot; priority 80<br/>6 subscriptions"]
   c2["<b>guard</b> &middot; priority 60<br/>1 subscription"]
   c3["<b>dismiss</b> &middot; priority 40<br/>12 subscriptions"]
-  c4["<b>navigate</b> &middot; priority 20<br/>14 subscriptions"]
+  c4["<b>navigate</b> &middot; priority 20<br/>15 subscriptions"]
   c5["<b>notify</b> &middot; priority 10<br/>2 subscriptions"]
   done(["caller gets the page name"])
   detect --> c0
@@ -56,7 +56,7 @@ there.
 | **record** | 80 | 6 | Measurements and captures that are only valid while the screen is untouched: round statistics, corpus frames, debug shots. Everything below this line may tap. |
 | **guard** | 60 | 1 | Anything that is not a game screen at all (native dialogs, the root warning) is handled here, before the rest of the queue is allowed to act on what it sees. |
 | **dismiss** | 40 | 12 | Close the interruptions that stand between the script and where it is going -- offers, popups, error panels. |
-| **navigate** | 20 | 14 | Move the app toward the goal the look was made with. Silent when the caller gave none -- every look outside navigate() -- and never on the goal page itself, so nothing can tap the script off its destination. |
+| **navigate** | 20 | 15 | Move the app toward the goal the look was made with. Silent when the caller gave none -- every look outside navigate() -- and never on the goal page itself, so nothing can tap the script off its destination. |
 | **notify** | 10 | 2 | Logging and progress bookkeeping. Nothing here changes what is on screen or what anything else decides -- which is why this band runs even when something above it has acted: it is recording what was seen, not acting on it. |
 
 Within a band the order is `order` descending, then registration order, then a
@@ -102,11 +102,12 @@ going to.
 | 32 | `nav.move.closePage` | navigate | tap `back` → tap (310, 1448) → settle 1500ms | 40 | `ClosePage` | _any_ | every look | — |
 | 33 | `nav.move.titleStart` | navigate | log `app.tapToStart` → tap `next` → settle 1500ms | 40 | `TitleStart` | _any_ | every look | — |
 | 34 | `nav.move.bootWait` | navigate | sleep 500ms | 40 | `TitleWait` | _any_ | every look | — |
-| 35 | `nav.move.bootUnknown` | navigate | `tapThroughBoot()` → sleep 500ms | 31 | `unknown` | _any_ | every look | `record.corpusUnknown` |
-| 36 | `nav.move.unknown` | navigate | `exitUnknownPage()` | 30 | `unknown` | _any_ | every look | `record.corpusUnknown` |
-| 37 | `nav.move.exit` | navigate | tap `back` → settle 1500ms | 0 | `StartPage`, `GamePlaying`, `MagicalTime`, `HighScore`, `AccountLevelUp`, `RankUp`, `EventMain`, `EventCardReveal`, `EventGift`, `EventTip`, `TsumLevelUp`, `ScorePage`, `TsumSortOrder`, `RaiseLevelCap`, `LevelCapRaised`, `TsumTsumStorePage`, `ConfirmPurchasePage`, `BoxPurchasedPage`, `BoxPurchaseResult`, `BoxTenTimeRefused`, `ItemStorePage`, `ItemPurchaseConfirm`, `ItemPurchased`, `TsumsPage`, `ProfilePage`, `SquarePage`, `MailBox`, `Received`, `ReceiveHeart`, `ReceiveSkillTicket`, `ReceivePremiumTicket`, `GiftHeart`, `HeartSent`, `FriendInfo`, `TodayMission`, `TodayMissions`, `TapOpenPage`, `TapOpenPageDeprecated`, `OutOfMedals`, `RubyResetDifficulty`, `ExtraUpdate`, `NetworkDisable`, `NetworkTimeout`, `ErrorToTitle` | _any_ | every look | — |
-| 38 | `notify.trail` | notify | `gPages.trail()` | 0 | `GamePlaying`, `GamePause`, `ScorePage`, `HighScore`, `TsumLevelUp`, `AccountLevelUp`, `RankUp`, `EventMain`, `EventCardReveal`, `EventGift`, `EventTip`, `MagicalTime`, `StartPage`, `FriendPage`, `FriendInfo`, `ProfilePage`, `SquarePage`, `ClosePage`, `TapOpenPage`, `TapOpenPageDeprecated`, `TsumsPage`, `TsumSortOrder`, `RaiseLevelCap`, `LevelCapRaised`, `TsumTsumStorePage`, `ConfirmPurchasePage`, `BoxPurchasedPage`, `BoxPurchaseResult`, `NotEnoughCoins`, `BoxTenTimeRefused`, `ItemStorePage`, `ItemPurchaseConfirm`, `ItemPurchased`, `OutOfMedals`, `RubyResetDifficulty`, `MailBox`, `Received`, `ReceiveHeart`, `ReceiveHeartWithoutCoins`, `ReceiveSkillTicket`, `ReceivePremiumTicket`, `GiftHeart`, `HeartSent`, `TodayMission`, `TodayMissions`, `TitleStart`, `TitleWait`, `RootDetection`, `NetworkDisable`, `NetworkTimeout`, `ErrorToTitle`, `ExtraUpdate`, `unknown` | — | on arrival | — |
-| 39 | `notify.forecast` | notify | `forecastEmit()` | 0 | `GamePlaying`, `GamePause`, `ScorePage`, `HighScore`, `TsumLevelUp`, `AccountLevelUp`, `RankUp`, `EventMain`, `EventCardReveal`, `EventGift`, `EventTip`, `MagicalTime`, `StartPage`, `FriendPage`, `FriendInfo`, `ProfilePage`, `SquarePage`, `ClosePage`, `TapOpenPage`, `TapOpenPageDeprecated`, `TsumsPage`, `TsumSortOrder`, `RaiseLevelCap`, `LevelCapRaised`, `TsumTsumStorePage`, `ConfirmPurchasePage`, `BoxPurchasedPage`, `BoxPurchaseResult`, `NotEnoughCoins`, `BoxTenTimeRefused`, `ItemStorePage`, `ItemPurchaseConfirm`, `ItemPurchased`, `OutOfMedals`, `RubyResetDifficulty`, `MailBox`, `Received`, `ReceiveHeart`, `ReceiveHeartWithoutCoins`, `ReceiveSkillTicket`, `ReceivePremiumTicket`, `GiftHeart`, `HeartSent`, `TodayMission`, `TodayMissions`, `TitleStart`, `TitleWait`, `RootDetection`, `NetworkDisable`, `NetworkTimeout`, `ErrorToTitle`, `ExtraUpdate`, `unknown` | — | every look | — |
+| 35 | `nav.move.addonScreen` | navigate | `gapAddonsHandleScreen()` | 32 | `unknown` | _any_ | every look | `record.corpusUnknown` |
+| 36 | `nav.move.bootUnknown` | navigate | `tapThroughBoot()` → sleep 500ms | 31 | `unknown` | _any_ | every look | `record.corpusUnknown` |
+| 37 | `nav.move.unknown` | navigate | `exitUnknownPage()` | 30 | `unknown` | _any_ | every look | `record.corpusUnknown` |
+| 38 | `nav.move.exit` | navigate | tap `back` → settle 1500ms | 0 | `StartPage`, `GamePlaying`, `MagicalTime`, `HighScore`, `AccountLevelUp`, `RankUp`, `EventMain`, `EventCardReveal`, `EventGift`, `EventTip`, `TsumLevelUp`, `ScorePage`, `TsumSortOrder`, `RaiseLevelCap`, `LevelCapRaised`, `TsumTsumStorePage`, `ConfirmPurchasePage`, `BoxPurchasedPage`, `BoxPurchaseResult`, `BoxTenTimeRefused`, `ItemStorePage`, `ItemPurchaseConfirm`, `ItemPurchased`, `TsumsPage`, `ProfilePage`, `SquarePage`, `MailBox`, `Received`, `ReceiveHeart`, `ReceiveSkillTicket`, `ReceivePremiumTicket`, `GiftHeart`, `HeartSent`, `FriendInfo`, `TodayMission`, `TodayMissions`, `TapOpenPage`, `TapOpenPageDeprecated`, `OutOfMedals`, `RubyResetDifficulty`, `ExtraUpdate`, `NetworkDisable`, `NetworkTimeout`, `ErrorToTitle` | _any_ | every look | — |
+| 39 | `notify.trail` | notify | `gPages.trail()` | 0 | `GamePlaying`, `GamePause`, `ScorePage`, `HighScore`, `TsumLevelUp`, `AccountLevelUp`, `RankUp`, `EventMain`, `EventCardReveal`, `EventGift`, `EventTip`, `MagicalTime`, `StartPage`, `FriendPage`, `FriendInfo`, `ProfilePage`, `SquarePage`, `ClosePage`, `TapOpenPage`, `TapOpenPageDeprecated`, `TsumsPage`, `TsumSortOrder`, `RaiseLevelCap`, `LevelCapRaised`, `TsumTsumStorePage`, `ConfirmPurchasePage`, `BoxPurchasedPage`, `BoxPurchaseResult`, `NotEnoughCoins`, `BoxTenTimeRefused`, `ItemStorePage`, `ItemPurchaseConfirm`, `ItemPurchased`, `OutOfMedals`, `RubyResetDifficulty`, `MailBox`, `Received`, `ReceiveHeart`, `ReceiveHeartWithoutCoins`, `ReceiveSkillTicket`, `ReceivePremiumTicket`, `GiftHeart`, `HeartSent`, `TodayMission`, `TodayMissions`, `TitleStart`, `TitleWait`, `RootDetection`, `NetworkDisable`, `NetworkTimeout`, `ErrorToTitle`, `ExtraUpdate`, `unknown` | — | on arrival | — |
+| 40 | `notify.forecast` | notify | `forecastEmit()` | 0 | `GamePlaying`, `GamePause`, `ScorePage`, `HighScore`, `TsumLevelUp`, `AccountLevelUp`, `RankUp`, `EventMain`, `EventCardReveal`, `EventGift`, `EventTip`, `MagicalTime`, `StartPage`, `FriendPage`, `FriendInfo`, `ProfilePage`, `SquarePage`, `ClosePage`, `TapOpenPage`, `TapOpenPageDeprecated`, `TsumsPage`, `TsumSortOrder`, `RaiseLevelCap`, `LevelCapRaised`, `TsumTsumStorePage`, `ConfirmPurchasePage`, `BoxPurchasedPage`, `BoxPurchaseResult`, `NotEnoughCoins`, `BoxTenTimeRefused`, `ItemStorePage`, `ItemPurchaseConfirm`, `ItemPurchased`, `OutOfMedals`, `RubyResetDifficulty`, `MailBox`, `Received`, `ReceiveHeart`, `ReceiveHeartWithoutCoins`, `ReceiveSkillTicket`, `ReceivePremiumTicket`, `GiftHeart`, `HeartSent`, `TodayMission`, `TodayMissions`, `TitleStart`, `TitleWait`, `RootDetection`, `NetworkDisable`, `NetworkTimeout`, `ErrorToTitle`, `ExtraUpdate`, `unknown` | — | every look | — |
 
 ### What each one is for
 
@@ -144,6 +145,7 @@ going to.
 - **`nav.move.closePage`** — The standard close button at centre bottom, plus the second tap that clears the panel some of these screens leave behind.
 - **`nav.move.titleStart`** — Press TAP TO START on the title screen. Recognised by its white frame and the pill, never by the art, which changes every month and differs between builds.
 - **`nav.move.bootWait`** — Wait on a startup screen with nothing to press -- the loading title, the logos. A tap here buys nothing, and the loading text is waiting on the network.
+- **`nav.move.addonScreen`** — Hand an unrecognised screen to an add-on that claims it (an event's own pages), ahead of the boot taps, user direction and the blind escape. Declines at no cost when no add-on registered a screen handler (`GapAddonScreenHandler`, src/addons.ts).
 - **`nav.move.bootUnknown`** — While the game boots, an unrecognised screen is a startup one -- the splash, the opening video -- so tap TAP TO START's spot, which skips the video, instead of escaping blind or asking the user. A freshly started game process counts as booting, whoever restarted it. A native dialog is handled first. With a director, a screen unknown and still for 20s is left to nav.move.unknown. Past the boot budget this declines and nav.move.unknown takes over.
 - **`nav.move.unknown`** — Escape from a screen nothing fingerprinted. With a director add-on, ask the user to direct the device first (`directUnknownPage`); Continue or a stop ends it there. In the boot phase only once unknown and still for 20s; otherwise once it has stayed unknown 10s and holds still (or 30s moving): until then it looks again without tapping. Otherwise, blind: look for a native dialog first, then work through the cancel and close buttons the game reuses.
 - **`nav.move.exit`** — Leave a page by the way it was entered -- its `back` -- where the page declares that as its way out (`PageRoutes`). Last in the band, so anything that knows better has already had its turn. A page with no declared exit is not tapped: `navigate` reports it and the stall guard takes it from there.
@@ -157,6 +159,7 @@ flowchart LR
   record_tallyRow["record.tallyRow"] --> dismiss_tallyCountUp["dismiss.tallyCountUp"]
   record_tallyRow["record.tallyRow"] --> nav_move_tallyToGame["nav.move.tallyToGame"]
   observe_leftStartup["observe.leftStartup"] --> nav_move_startToGame["nav.move.startToGame"]
+  record_corpusUnknown["record.corpusUnknown"] --> nav_move_addonScreen["nav.move.addonScreen"]
   record_corpusUnknown["record.corpusUnknown"] --> nav_move_bootUnknown["nav.move.bootUnknown"]
   record_corpusUnknown["record.corpusUnknown"] --> nav_move_unknown["nav.move.unknown"]
 ```
@@ -932,12 +935,13 @@ On a repeat look at the same page, 4 of these 5 run: the rest fire only when the
 |---|---|---|---|
 | 1 | `record.feverTime` | record | every look |
 | 2 | `record.corpusUnknown` | record | on arrival |
-| 3 | `nav.move.bootUnknown` | navigate | every look, any goal |
-| 4 | `nav.move.unknown` | navigate | every look, any goal |
-| 5 | `notify.trail` | notify | on arrival |
-| 6 | `notify.forecast` | notify | every look |
+| 3 | `nav.move.addonScreen` | navigate | every look, any goal |
+| 4 | `nav.move.bootUnknown` | navigate | every look, any goal |
+| 5 | `nav.move.unknown` | navigate | every look, any goal |
+| 6 | `notify.trail` | notify | on arrival |
+| 7 | `notify.forecast` | notify | every look |
 
-On a repeat look at the same page, 4 of these 6 run: the rest fire only when the page changes.
+On a repeat look at the same page, 5 of these 7 run: the rest fire only when the page changes.
 
 ## Findings
 
