@@ -90,6 +90,8 @@ var HookConfig = {
   acceptMs: 400,
   /** After a taken chain, the next head's fade-in is looked for from this long on. */
   cycleMs: 1700,
+  /** After any chain, the window does not end for this long (its slash hides the head ~0.9s). */
+  burstMs: 1000,
   /**
    * The drag: each point held a few frames. At 20ms the game took the first
    * link (held 50ms) and dropped the last (recording, 6.0b43).
@@ -480,6 +482,8 @@ function hookPlayWindow(ts: Tsum, opensAt: number): void {
   };
   // No chain before this: the first head arriving, or the last chain's burst.
   let readyAt = opensAt + cfg.firstReadyMs;
+  // The window does not end before this: a chain's burst hides the head and flashes bright.
+  let burstUntil = 0;
   let lastChainAt = 0;
   let chains = 0, taken = 0, looks = 0, fires = 0;
   const pauses0 = ts.pauses;
@@ -490,8 +494,7 @@ function hookPlayWindow(ts: Tsum, opensAt: number): void {
     looks++;
     const now = Date.now();
     const v = look.median;
-    if (look.head || now < readyAt) {
-      // A burst playing hides the head and flashes bright: not the end.
+    if (look.head || now < burstUntil) {
       if (look.head) { head = look.head; }
       headSeenAt = now;
     } else if (now - headSeenAt > cfg.headLostMs || (v >= cfg.endV && now - headSeenAt > cfg.endLostMs)) {
@@ -508,17 +511,22 @@ function hookPlayWindow(ts: Tsum, opensAt: number): void {
     if (r.linked.length === 0) { continue; }
     chains++;
     const end = Date.now();
-    for (let j = 0; j < r.linked.length; j++) { recent.push({p: hookCentre(r.linked[j]), at: end}); }
+    // Taken or not, a burst may follow (its dark can be missed).
+    burstUntil = end + cfg.burstMs;
     // Taken: the board goes dark at once. Dropped: try again straight away.
     let darkV = 255;
     while (Date.now() - end < cfg.acceptMs && ts.pauses === pauses0) {
-      darkV = Math.min(darkV, hookLook(ts).median);
+      const after = hookLook(ts);
+      if (after.head) { head = after.head; headSeenAt = Date.now(); }
+      darkV = Math.min(darkV, after.median);
       if (darkV < cfg.darkV) { break; }
     }
     const took = darkV < cfg.darkV;
     if (took) {
       taken++;
       readyAt = end + cfg.cycleMs;
+      // Only a taken chain clears its Hooks; a dropped one's are tried again.
+      for (let j = 0; j < r.linked.length; j++) { recent.push({p: hookCentre(r.linked[j]), at: end}); }
     }
     // picks: [x, y, h, s, v] of each Hook linked, to check them against a recording.
     const picks = r.linked.map(function(p) {
