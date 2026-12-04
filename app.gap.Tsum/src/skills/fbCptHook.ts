@@ -5,6 +5,8 @@
 // once, for the skill's whole length. Each chain sets off a burst, so the count
 // of chains matters, not their length: the window is spent on short 3-chains,
 // Hook, head, Hook, and lasts while a head is seen (`HookConfig.headLostMs`).
+// The game takes a chain only between bursts, so each one is timed off the
+// board's brightness (`hookPlayWindow`), not a fixed wait.
 //
 // Finding the small Hooks: the board is dimmed only for the head's first
 // ~0.3s and after each burst, otherwise normal colour (device frames, 6.0b43).
@@ -63,14 +65,31 @@ var HookConfig = {
   /** Between looks while waiting. */
   pollMs: 30,
   /**
-   * The window lasts while a head is on the board: each one pops after ~2.5s
-   * and the next appears within ~0.3s. It ends when none is seen this long.
+   * The window lasts while a head is on the board. Bursts hide it up to ~0.9s,
+   * so it ends when none is seen this long...
    */
-  headLostMs: 800,
+  headLostMs: 1500,
+  /** ...or this long on a normal bright board (`endV`): the skill is over. */
+  endLostMs: 400,
+  endV: 170,
   /** Safety cap on one window (a skill ran ~8-10s on recordings). */
   windowCapMs: 15000,
-  /** A chain starts only with this much left (or the last chain's time, if longer). */
-  chainMs: 250,
+  // When the game takes a chain, read off the board's median brightness
+  // (max channel, 0-255) on three recordings, one played by hand. A taken chain
+  // darkens the board at once (~65); the slash, "Wonderful", the head's pop and
+  // the next head's dim arrival follow, and that head's board fades in 1.9s
+  // after the chain, every time. Chains drawn in between are dropped. So each
+  // head takes one chain, and the count comes from chaining it as its board
+  // fades in.
+  /** No chain this soon after the window opens: the first head is still arriving. */
+  firstReadyMs: 700,
+  /** A board this bright takes a chain (the fade-in's start). */
+  readyV: 105,
+  /** A chain was taken when the board falls under this within `acceptMs`. */
+  darkV: 85,
+  acceptMs: 400,
+  /** After a taken chain, the next head's fade-in is looked for from this long on. */
+  cycleMs: 1700,
   /**
    * The drag: each point held a few frames. At 20ms the game took the first
    * link (held 50ms) and dropped the last (recording, 6.0b43).
@@ -84,8 +103,6 @@ var HookConfig = {
   trackReach: 9,
   /** A Hook just linked is still clearing for this long; not linked again. */
   linkedMs: 900,
-  /** Board median value under this is a dimmed board (logged only). */
-  dimV: 90,
   /** A normal board's median value; his colour's value scales by median / this. */
   normalV: 195,
   /** His tsum on a normal board, HSV (device scans: h 12-16, s 45-65, v 155-180). */
@@ -99,15 +116,6 @@ var HookConfig = {
   hookMinS: 35,
   /** The MyTsum library's colour is used only this near `hookHsv` (another tsum's row otherwise). */
   libraryReach: 30,
-  /**
-   * After a chain, no touch for this long: its burst plays and the game drops
-   * chains drawn then (recording: +0.2s and +0.45s lost, +0.73s taken).
-   */
-  cooldownMs: 650,
-  /** A head arriving (the first, or the next after a pop) drops chains this long. */
-  arrivalMs: 400,
-  /** No head for this long, then one: the next head has arrived. */
-  popGapMs: 120,
   /** Board median from which each tsum's face is read (in-skill boards sit ~150-200). */
   faceMinV: 175,
   /** A small Hook's read: cells each side of its centre (4 units each, so 5x5). */
@@ -120,8 +128,6 @@ var HookConfig = {
   hairMaxBlue: 12,
   /** The cluster gate before the face read: looser, as Hooks merge with near colours. */
   hookGateReach: 50,
-  /** Touch time of a chain past its scan: grab + 2 dwells + release. */
-  touchMs: 190,
 };
 
 // ---- State ----------------------------------------------------------------
@@ -133,6 +139,8 @@ interface HookLook {
   headCount: number;
   /** Mean of max(r, g, b) over the grid. */
   bright: number;
+  /** Median of max(r, g, b) over the grid: the window's phase (`HookConfig.readyV`). */
+  median: number;
   /** Skin per grid cell, row-major. */
   skin: boolean[];
   /** The grid's colours, row-major, for per-tsum reads (`hookLooksLikeHook`). */
@@ -174,10 +182,18 @@ function hookReadFrame(img: NativeImage): HookLook {
   const colors = getImageColors(img, pts);
   const skin: boolean[] = [];
   let bright = 0;
+  const hist: number[] = new Array(256).fill(0);
   for (let i = 0; i < colors.length; i++) {
     const c = colors[i];
-    bright += Math.max(c.r, c.g, c.b);
+    const v = Math.max(c.r, c.g, c.b);
+    bright += v;
+    hist[Math.max(0, Math.min(255, Math.round(v)))]++;
     skin.push(hookIsSkin(c));
+  }
+  let median = 0;
+  for (let seen = 0; median < 255; median++) {
+    seen += hist[median];
+    if (seen * 2 >= colors.length) { break; }
   }
   // Summed-area table, so each box count is four lookups.
   const w = cols + 1;
@@ -212,7 +228,7 @@ function hookReadFrame(img: NativeImage): HookLook {
     }
     head = {x: sx / n, y: sy / n};
   }
-  return {head: head, headCount: best, bright: bright / Math.max(1, colors.length),
+  return {head: head, headCount: best, bright: bright / Math.max(1, colors.length), median: median,
     skin: skin, colors: colors, cols: cols, rows: rows};
 }
 
@@ -393,10 +409,9 @@ function hookScreen(ts: Tsum, p: BoardPoint): Point {
 
 /**
  * One chain: scan, and when two Hooks are clear of the head, drag Hook, head,
- * Hook. `linked` is empty when it did not touch; `dim` while the board
- * is still dim. `ok` false if a pause cut it.
+ * Hook. `linked` is empty when it did not touch; `ok` false if a pause cut it.
  */
-function hookChain(ts: Tsum, head: Point, avoid: (p: BoardPoint) => boolean, lookOnly: boolean):
+function hookChain(ts: Tsum, head: Point, avoid: (p: BoardPoint) => boolean):
     {ok: boolean, linked: BoardPoint[], head: Point | null, hooks: number, median: number} {
   const cfg = HookConfig;
   const pauses = ts.pauses;
@@ -410,7 +425,7 @@ function hookChain(ts: Tsum, head: Point, avoid: (p: BoardPoint) => boolean, loo
   const linked: BoardPoint[] = [];
   const out = {ok: ts.pauses === pauses, linked: linked, head: seenHead, hooks: read.hooks.length, median: read.median};
   // No head on this scan (popping, or the next not yet up): nothing to link to.
-  if (lookOnly || !seenHead || read.hooks.length < 2 || !out.ok || !ts.mayTouchBoard()) { return out; }
+  if (!seenHead || read.hooks.length < 2 || !out.ok || !ts.mayTouchBoard()) { return out; }
   // Far ones first: each burst clears round the head.
   const hooks = read.hooks.slice().sort(function(a, b) {
     return hookDist(hookCentre(b), at) - hookDist(hookCentre(a), at);
@@ -433,7 +448,21 @@ function hookChain(ts: Tsum, head: Point, avoid: (p: BoardPoint) => boolean, loo
   return out;
 }
 
-/** The window: chains of the head and two Hooks until it closes. */
+/** One look at the board: the head and the brightness. */
+function hookLook(ts: Tsum): HookLook {
+  const img = ts.playScreenshotSquare();
+  try {
+    return hookReadFrame(img);
+  } finally {
+    releaseImage(img);
+  }
+}
+
+/**
+ * The window: chains of the head and two Hooks until it closes. Each chain is
+ * timed off the board's brightness (`HookConfig.readyV` and below): right as
+ * the last chain's slash ends, or as a new head's board fades in.
+ */
 function hookPlayWindow(ts: Tsum, opensAt: number): void {
   const cfg = HookConfig;
   const closesAt = opensAt + cfg.windowCapMs;
@@ -449,64 +478,62 @@ function hookPlayWindow(ts: Tsum, opensAt: number): void {
     }
     return false;
   };
-  let chains = 0, scans = 0, dim = 0, few = 0;
-  // The first head is still arriving when the window opens.
-  let lostSince = 0;
-  // No chain before this: the last one's burst is still playing.
-  let readyAt = opensAt + cfg.arrivalMs;
+  // No chain before this: the first head arriving, or the last chain's burst.
+  let readyAt = opensAt + cfg.firstReadyMs;
+  let lastChainAt = 0;
+  let chains = 0, taken = 0, looks = 0, fires = 0;
   const pauses0 = ts.pauses;
-  // A chain needs the longer of chainMs and the last one's own time.
-  let needMs = cfg.chainMs;
-  while (ts.isRunning && Date.now() + needMs <= closesAt) {
+  while (ts.isRunning && Date.now() < closesAt && ts.pauses === pauses0) {
     const wait = readyAt - Date.now();
-    if (wait > 0) {
-      if (Date.now() + wait + needMs > closesAt) { break; }
-      ts.sleep(wait);
-      if (ts.pauses !== pauses0) { break; }
+    if (wait > 0) { ts.sleep(Math.min(wait, 200)); }
+    const look = hookLook(ts);
+    looks++;
+    const now = Date.now();
+    const v = look.median;
+    if (look.head || now < readyAt) {
+      // A burst playing hides the head and flashes bright: not the end.
+      if (look.head) { head = look.head; }
+      headSeenAt = now;
+    } else if (now - headSeenAt > cfg.headLostMs || (v >= cfg.endV && now - headSeenAt > cfg.endLostMs)) {
+      break;
     }
-    scans++;
-    const t0 = Date.now();
-    // The dim start is the head arriving: chains there are lost.
-    const r = hookChain(ts, head, avoid, Date.now() < readyAt);
-    // A scan that did not touch still says what a chain would take: it plus the touch.
-    const took = Date.now() - t0;
-    needMs = Math.max(cfg.chainMs, r.linked.length > 0 ? took : took + cfg.touchMs);
+    if (now < readyAt || v < cfg.readyV || !look.head) {
+      ts.sleep(cfg.pollMs);
+      continue;
+    }
+    fires++;
+    const r = hookChain(ts, head, avoid);
     if (!r.ok) { break; }
-    if (r.linked.length > 0) {
-      chains++;
-      for (let j = 0; j < r.linked.length; j++) { recent.push({p: hookCentre(r.linked[j]), at: Date.now()}); }
-      // picks: [x, y, h, s, v] of each Hook linked, to check them against a recording.
-      const picks = r.linked.map(function(p) {
-        const c = ts.boardClusters[+p.tsumIdx];
-        const q = hookCentre(p);
-        return [Math.round(q.x), Math.round(q.y), Math.round(c.b), Math.round(c.g), Math.round(c.r)];
-      });
-      logDebug(Log.Skill.HookChain, { chain: chains, hooks: r.hooks, median: Math.round(r.median), picks: picks,
-        head: [Math.round(head.x), Math.round(head.y)], atMs: Date.now() - opensAt });
-      readyAt = Date.now() + cfg.cooldownMs;
-      // The cooldown does not count towards losing the head.
-      headSeenAt = Math.max(headSeenAt, readyAt);
-    } else {
-      few++;
+    if (r.head) { head = r.head; headSeenAt = Date.now(); }
+    if (r.linked.length === 0) { continue; }
+    chains++;
+    const end = Date.now();
+    for (let j = 0; j < r.linked.length; j++) { recent.push({p: hookCentre(r.linked[j]), at: end}); }
+    // Taken: the board goes dark at once. Dropped: try again straight away.
+    let darkV = 255;
+    while (Date.now() - end < cfg.acceptMs && ts.pauses === pauses0) {
+      darkV = Math.min(darkV, hookLook(ts).median);
+      if (darkV < cfg.darkV) { break; }
     }
-    if (r.median < cfg.dimV) { dim++; }
-    // The head moves as it grows: press where this scan saw it next time.
-    if (r.head) {
-      // A head back after a gap is the next one arriving.
-      if (lostSince && Date.now() - lostSince >= cfg.popGapMs) {
-        readyAt = Math.max(readyAt, Date.now() + cfg.arrivalMs);
-      }
-      lostSince = 0;
-      head = r.head;
-      headSeenAt = Date.now();
-    } else if (!lostSince) {
-      lostSince = Date.now();
+    const took = darkV < cfg.darkV;
+    if (took) {
+      taken++;
+      readyAt = end + cfg.cycleMs;
     }
-    if (Date.now() - headSeenAt > cfg.headLostMs) { break; }
+    // picks: [x, y, h, s, v] of each Hook linked, to check them against a recording.
+    const picks = r.linked.map(function(p) {
+      const c = ts.boardClusters[+p.tsumIdx];
+      const q = hookCentre(p);
+      return [Math.round(q.x), Math.round(q.y), Math.round(c.b), Math.round(c.g), Math.round(c.r)];
+    });
+    // v: the brightness that fired it; darkV: the darkest look after it.
+    logDebug(Log.Skill.HookChain, { chain: chains, took: took, v: v, darkV: darkV, hooks: r.hooks, picks: picks,
+      head: [Math.round(head.x), Math.round(head.y)], atMs: end - opensAt,
+      sinceMs: lastChainAt ? end - lastChainAt : 0 });
+    if (took) { lastChainAt = end; }
   }
-  // dim: scans of a dimmed board; few: scans with no chain (under two Hooks clear
-  // of the head, or the dim start).
-  logInfo(Log.Skill.HookWindow, { open: false, chains: chains, scans: scans, dim: dim, few: few,
+  // taken: chains the board went dark after; fires: tries (a scan, with or without a chain).
+  logInfo(Log.Skill.HookWindow, { open: false, chains: chains, taken: taken, fires: fires, looks: looks,
     lastedMs: Date.now() - opensAt });
 }
 
