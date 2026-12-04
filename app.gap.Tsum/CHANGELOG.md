@@ -57,10 +57,12 @@ release note; they fold back in here when she ships.
 ### Added
 
 - **FB Cpt Hook skill** (`src/skills/fbCptHook.ts`, Alpha): a burst, then
-  short chains (Hook, head, Hook) for the 1.8 s his big head links from
-  anywhere; each chain sets off a burst. The window opens when the head is back
-  after the cut-in. Hooks are tracked by place because the window dims them.
-  A tap the game ignores (gauge still full 0.6 s later) returns at once and
+  short chains (the head, then two Hooks anywhere) for the 1.8 s his big head
+  links from anywhere; each chain sets off a burst. The window opens when the
+  head is back after the cut-in. The window dims every tsum but Hooks, so Hooks
+  are the clusters still lit near his hue (device logs: ~50 dimmed, 110-200 lit).
+  Its own scans keep two more colours, so Hooks running low are not dropped.
+  A tap the game ignores (gauge still full at 0.6 and 1.0 s) returns at once and
   holds re-taps 2 s; a cut-in with no head gives up 1.5 s after it ends. Both
   had waited out the 5 s head timeout (seen when the gauge refilled in the window).
 
