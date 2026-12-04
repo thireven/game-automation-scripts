@@ -57,22 +57,20 @@ release note; they fold back in here when she ships.
 ### Added
 
 - **FB Cpt Hook skill** (`src/skills/fbCptHook.ts`, Alpha): a burst, then
-  short chains (Hook, head, Hook, from anywhere) for as long as a big head is on
-  the board: each pops after ~2.5 s and the next follows, so the window ends
-  only when none is seen for 0.8 s (none during the first one's dim arrival).
-  A Hook is a tsum near his colour whose own face reads as skin with black hair
-  around it: white and pink tsums share his cluster colour on some boards.; each chain sets off a burst. The window opens when the
-  head is back after the cut-in. Each chain scans, takes the clusters near his
-  MyTsum board colour as Hooks (value scaled to the board's, which dims after
-  every burst) and puts the head in the middle: only links to the head ignore
-  distance. Each point is held 50 ms (at 20 ms the game dropped the last
-  link); after each chain it waits 0.55 s, while the game drops chains for the
-  burst playing. The head is never tapped
-  alone: that seems to pop it.
-  Its own scans keep two more colours, so Hooks running low are not dropped.
-  A tap the game ignores (gauge still full at 0.6 and 1.0 s) returns at once and
-  holds re-taps 2 s; a cut-in with no head gives up 1.5 s after it ends. Both
-  had waited out the 5 s head timeout (seen when the gauge refilled in the window).
+  short chains (Hook, head, Hook, from anywhere) while a big head is on the
+  board. Each head pops after ~2.5 s and the next follows, so the window ends
+  when none is seen for 0.8 s (15 s cap). Only links to the head ignore
+  distance, so the head goes in the middle; it is never tapped alone (that
+  seems to pop it). Each point is held 50 ms (at 20 ms the game dropped the
+  last link). It waits 0.4 s for each head's dim arrival and 0.65 s after each
+  chain, while the game drops chains for the burst playing.
+  Hooks: on a bright board, a tsum near his colour whose face reads as skin
+  with black hair (white and pink tsums share his cluster colour on some
+  boards); on a dim one, clusters near his MyTsum colour, scaled to the board's
+  brightness. Its own scans keep two more colours, so Hooks running low are not
+  dropped. A tap the game ignores (gauge still full at 0.6 and 1.0 s) returns at
+  once and holds re-taps 2 s; a cut-in with no head gives up 1.5 s after it
+  ends. Both had waited out the 5 s head timeout.
 
 ## [6.0b42]
 
