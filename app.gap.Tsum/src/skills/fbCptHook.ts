@@ -79,7 +79,7 @@ var HookConfig = {
   dwellMs: 50,
   releaseMs: 50,
   /** Board points this close to the head are the head itself (eyes, hook). */
-  headClear: 34,
+  headClear: 42,
   /** A point this close to a Hook just linked is that Hook. */
   trackReach: 9,
   /** A Hook just linked is still clearing for this long; not linked again. */
@@ -104,6 +104,16 @@ var HookConfig = {
    * chains drawn then (recording: +0.2s and +0.45s lost, +0.73s taken).
    */
   cooldownMs: 550,
+  /** A small Hook's read: cells each side of its centre (4 units each, so 5x5). */
+  faceCells: 2,
+  /** ...at least this many skin cells and this many black-hair cells. */
+  faceMinSkin: 4,
+  faceMinDark: 4,
+  /** Hair: max(r, g, b) under this, after the dim scale, and blue no more than this over red. */
+  hairMaxV: 75,
+  hairMaxBlue: 12,
+  /** The cluster gate before the face read: looser, as Hooks merge with near colours. */
+  hookGateReach: 50,
   /** Touch time of a chain past its scan: grab + 2 dwells + release. */
   touchMs: 190,
 };
@@ -119,6 +129,8 @@ interface HookLook {
   bright: number;
   /** Skin per grid cell, row-major. */
   skin: boolean[];
+  /** The grid's colours, row-major, for per-tsum reads (`hookLooksLikeHook`). */
+  colors: Color[];
   cols: number;
   rows: number;
 }
@@ -195,7 +207,32 @@ function hookReadFrame(img: NativeImage): HookLook {
     head = {x: sx / n, y: sy / n};
   }
   return {head: head, headCount: best, bright: bright / Math.max(1, colors.length),
-    skin: skin, cols: cols, rows: rows};
+    skin: skin, colors: colors, cols: cols, rows: rows};
+}
+
+/**
+ * Whether the tsum centred at `p` reads as a Hook on the frame: skin and black
+ * hair together. Ducks (white), pink tsums (skin, no black) and the rest fail,
+ * though their cluster colour can sit right on his. `scale` is the board's
+ * brightness against a normal one, for a dimmed board.
+ */
+function hookLooksLikeHook(look: HookLook, p: Point, scale: number): boolean {
+  const cfg = HookConfig;
+  const step = cfg.gridStep;
+  const k = cfg.faceCells;
+  const r0 = Math.floor(p.y / step), c0 = Math.floor(p.x / step);
+  const f = Math.max(0.15, scale);
+  let skin = 0, dark = 0;
+  for (let r = Math.max(0, r0 - k); r <= Math.min(look.rows - 1, r0 + k); r++) {
+    for (let c = Math.max(0, c0 - k); c <= Math.min(look.cols - 1, c0 + k); c++) {
+      const col = look.colors[r * look.cols + c];
+      const n = {r: Math.min(255, col.r / f), g: Math.min(255, col.g / f), b: Math.min(255, col.b / f)};
+      if (hookIsSkin(n)) { skin++; }
+      // Black, not the navy board behind the tsums.
+      if (Math.max(n.r, n.g, n.b) < cfg.hairMaxV && n.b - n.r < cfg.hairMaxBlue) { dark++; }
+    }
+  }
+  return skin >= cfg.faceMinSkin && dark >= cfg.faceMinDark;
 }
 
 /** A board point's centre: board points are top-left corners. */
@@ -220,7 +257,7 @@ function hookGroups(board: BoardPoint[]): {[idx: string]: BoardPoint[]} {
  * The Hooks on a scan: points whose cluster is near his board colour. `median`
  * is the board's value.
  */
-function hookHooks(ts: Tsum, board: BoardPoint[]): {hooks: BoardPoint[], median: number} {
+function hookHooks(ts: Tsum, board: BoardPoint[], look: HookLook | null): {hooks: BoardPoint[], median: number} {
   const cfg = HookConfig;
   const values: number[] = [];
   for (let i = 0; i < board.length; i++) {
@@ -238,9 +275,13 @@ function hookHooks(ts: Tsum, board: BoardPoint[]): {hooks: BoardPoint[], median:
   const near: {[idx: string]: boolean} = {};
   for (let i = 0; i < ts.boardClusters.length; i++) {
     const c = ts.boardClusters[i];
-    near[String(i)] = c.g >= cfg.hookMinS && distance3D(chromaFeature(c), target) <= cfg.hookReach;
+    near[String(i)] = distance3D(chromaFeature(c), target) <= (look ? cfg.hookGateReach : cfg.hookReach)
+      && (!!look || c.g >= cfg.hookMinS);
   }
-  return {hooks: board.filter(function(p) { return near[String(+p.tsumIdx)]; }), median: median};
+  // With the frame, each tsum's own face decides; without it, the cluster colour.
+  return {hooks: board.filter(function(p) {
+    return near[String(+p.tsumIdx)] && (!look || hookLooksLikeHook(look, hookCentre(p), scale));
+  }), median: median};
 }
 
 // ---- Choreography ---------------------------------------------------------
@@ -355,7 +396,7 @@ function hookChain(ts: Tsum, head: Point, avoid: (p: BoardPoint) => boolean, loo
   const at = seenHead || head;
   const read = hookHooks(ts, board.filter(function(p) {
     return hookDist(hookCentre(p), at) > cfg.headClear && !avoid(p);
-  }));
+  }), look);
   const linked: BoardPoint[] = [];
   const out = {ok: ts.pauses === pauses, linked: linked, head: seenHead, hooks: read.hooks.length, median: read.median};
   // No head on this scan (popping, or the next not yet up): nothing to link to.
