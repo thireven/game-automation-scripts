@@ -57,13 +57,14 @@ release note; they fold back in here when she ships.
 ### Added
 
 - **FB Cpt Hook skill** (`src/skills/fbCptHook.ts`, Alpha): a burst, then
-  short chains (the head, then two Hooks anywhere) for the 1.8 s his big head
+  short chains (Hook, head, Hook, from anywhere) for the 1.8 s his big head
   links from anywhere; each chain sets off a burst. The window opens when the
   head is back after the cut-in. Each chain scans, takes the clusters near his
-  MyTsum board colour as Hooks (its value scaled to the board's, which dims
-  after every burst) and drags the head to the two farthest, each point held a
-  frame, then waits for its burst: the game ignores chains while the board is
-  dimmed for one. The head is never tapped alone: that seems to pop it.
+  MyTsum board colour as Hooks (value scaled to the board's, which dims after
+  every burst) and puts the head in the middle: only links to the head ignore
+  distance. Each point is held a frame, then it waits for the burst: the game
+  ignores chains while the board is dimmed for one. The head is never tapped
+  alone: that seems to pop it.
   Its own scans keep two more colours, so Hooks running low are not dropped.
   A tap the game ignores (gauge still full at 0.6 and 1.0 s) returns at once and
   holds re-taps 2 s; a cut-in with no head gives up 1.5 s after it ends. Both

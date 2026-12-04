@@ -9,7 +9,7 @@
 // ~0.3s and after each burst, otherwise normal colour (device frames, 6.0b43).
 // So each chain scans, takes the clusters near his board colour (`hookHooks`:
 // the MyTsum library's, else `HookConfig.hookHsv`, its value scaled to the
-// board's) and drags the head to two of them (`hookChain`). The head is never
+// board's) and links Hook, head, Hook (`hookChain`). The head is never
 // tapped alone: a bare tap on it seems to pop it and end the window.
 //
 // The head is the biggest patch of his skin colour (`hookReadFrame`), read off
@@ -329,8 +329,8 @@ function hookScreen(ts: Tsum, p: BoardPoint): Point {
 }
 
 /**
- * One chain: scan, and when two Hooks are clear of the head, drag the head
- * through them. `linked` is empty when it did not touch; `dim` while the board
+ * One chain: scan, and when two Hooks are clear of the head, drag Hook, head,
+ * Hook. `linked` is empty when it did not touch; `dim` while the board
  * is still dim. `ok` false if a pause cut it.
  */
 function hookChain(ts: Tsum, head: Point, avoid: (p: BoardPoint) => boolean, lookOnly: boolean):
@@ -352,15 +352,17 @@ function hookChain(ts: Tsum, head: Point, avoid: (p: BoardPoint) => boolean, loo
   const hooks = read.hooks.slice().sort(function(a, b) {
     return hookDist(hookCentre(b), at) - hookDist(hookCentre(a), at);
   });
-  const down = hookScreen(ts, {tsumIdx: '', x: at.x - Config.tsumWidth / 2, y: at.y - Config.tsumWidth / 2});
-  let last = down;
-  tapDown(down.x, down.y, cfg.grabMs);
+  // Hook, head, Hook: only links to the head ignore distance, so the head goes
+  // in the middle (head first stopped at one Hook whenever the two were apart).
+  const mid = hookScreen(ts, {tsumIdx: '', x: at.x - Config.tsumWidth / 2, y: at.y - Config.tsumWidth / 2});
+  let last = hookScreen(ts, hooks[0]);
+  tapDown(last.x, last.y, cfg.grabMs);
+  linked.push(hooks[0]);
   try {
-    for (let j = 0; j < 2; j++) {
-      last = hookScreen(ts, hooks[j]);
-      moveTo(last.x, last.y, cfg.dwellMs);
-      linked.push(hooks[j]);
-    }
+    moveTo(mid.x, mid.y, cfg.dwellMs);
+    last = hookScreen(ts, hooks[1]);
+    moveTo(last.x, last.y, cfg.dwellMs);
+    linked.push(hooks[1]);
   } finally {
     tapUp(last.x, last.y, cfg.releaseMs);
   }
