@@ -385,6 +385,7 @@ Tsum.prototype.dialogChanged = function(box) {
  */
 Tsum.prototype.tryDismissDialog = function(box, hint) {
   const btn = this.findDialogButton(box);
+  let hasButton = btn !== null;
   if (btn !== null) {
     logInfo(Log.Dialog.TapRightmostLabel, 'Tapping the rightmost label in the dialog button row',
       { x: btn.x, y: btn.y });
@@ -395,8 +396,11 @@ Tsum.prototype.tryDismissDialog = function(box, hint) {
   } else {
     logWarn(Log.Dialog.NoButtonRow, 'No button row found in the dialog panel');
   }
-  if (this.tapDialogButtonViaUi(box) && this.dialogChanged(box)) {
-    return true;
+  if (this.tapDialogButtonViaUi(box)) {
+    hasButton = true;
+    if (this.dialogChanged(box)) {
+      return true;
+    }
   }
   if (hint !== undefined && hint !== null) {
     logInfo(Log.Dialog.TapPageHint, 'Trying the coordinates recorded for the matched page variant',
@@ -424,8 +428,19 @@ Tsum.prototype.tryDismissDialog = function(box, hint) {
   logError(Log.Dialog.DismissFailed,
     'Could not dismiss the dialog -- send the saved screenshot if this keeps happening');
   this.saveDebugScreenshot('dialog');
+  // A blank, buttonless box over the splash is the game hung while starting
+  // (its loading box never drew). Nothing closes it; a fresh launch does.
+  if (!hasButton && this.inBoot() && this.blankDialogRestarts < BlankDialogMaxRestarts) {
+    this.blankDialogRestarts++;
+    logWarn(Log.Dialog.RestartingBlank, 'A dialog with no buttons during startup; restarting the game',
+      { restarts: this.blankDialogRestarts, maxRestarts: BlankDialogMaxRestarts });
+    return this.forceRestartApp();
+  }
   return false;
 };
+
+/** Restarts per boot for a buttonless dialog before falling back to asking the user. */
+const BlankDialogMaxRestarts = 2;
 
 /**
  * Dismiss any native dialog on screen (root warning, permission prompt) by

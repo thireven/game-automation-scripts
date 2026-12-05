@@ -1517,6 +1517,10 @@ interface Tsum {
   stallResets: number;
   /** An unknown screen found no director this run (logged once). */
   directNoneLogged: boolean;
+  /** When the last direction request on an unknown screen timed out; 0 when none is pending. */
+  directTimedOutAt: number;
+  /** Game restarts this boot for a dialog with no buttons (`tryDismissDialog`). */
+  blankDialogRestarts: number;
   updateBoardScale(grayImg: NativeImage): void;
   waitOutEdgeWash(grayImg: NativeImage): boolean;
   scanBoardQuick(): BoardPoint[];

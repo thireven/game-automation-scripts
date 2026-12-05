@@ -382,6 +382,8 @@ namespace Log {
     ReceiveOneOk              = 'gifts.receiveOne.ok',
     ReceiveOneProbe           = 'gifts.receiveOne.probe',
     ReceiveOneReceiveAll      = 'gifts.receiveOne.receiveAll',
+    /** `taken` gifts since the mailbox opened: closed and reopened before the game's ~87-mail crash. */
+    ReceiveOneReopen          = 'gifts.receiveOne.reopen',
     ReceiveOneRelaunch        = 'gifts.receiveOne.relaunch',
     ReceiveOneRelaunchLimit   = 'gifts.receiveOne.relaunchLimit',
     ReceiveOneRowUnderBar     = 'gifts.receiveOne.rowUnderBar',
@@ -573,6 +575,8 @@ namespace Log {
     DismissFailed     = 'dialog.dismissFailed',
     DpadFallback      = 'dialog.dpadFallback',
     NoButtonRow       = 'dialog.noButtonRow',
+    /** A dialog with no buttons at all, during startup: the game hung on its splash. `restarts` so far this boot. */
+    RestartingBlank   = 'dialog.restartingBlank',
     ScreenSaved       = 'dialog.screenSaved',
     ScreenSaveFailed  = 'dialog.screenSaveFailed',
     TapPageHint       = 'dialog.tapPageHint',
@@ -736,6 +740,8 @@ namespace Log {
     Ended = 'direct.ended',
     /** An unknown screen was not asked about: `reason` boot, moving or no-director. */
     Skipped = 'direct.skipped',
+    /** Still unknown right after a timed-out request: the game is restarted instead of asking again. */
+    RestartingApp = 'direct.restartingApp',
     /** The Debug tab's Direct queued a request on the run (`directNow`). */
     NowQueued = 'direct.nowQueued',
     /** `directNow` refused: `reason` no director or walkthrough. */

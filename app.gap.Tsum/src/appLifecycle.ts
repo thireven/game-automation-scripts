@@ -462,6 +462,7 @@ Tsum.prototype.endBoot = function(page) {
   });
   // This process has booted: a popup after the hub is not a startup screen.
   this.bootDoneFor = gameStartedAt(this.gameBuild());
+  this.blankDialogRestarts = 0;
   this.bootStartedAt = 0;
   this.bootUntil = 0;
 }

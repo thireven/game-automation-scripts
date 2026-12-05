@@ -110,6 +110,10 @@ class Tsum {
   stallResets: number;
   /** An unknown screen found no director this run (logged once). */
   directNoneLogged: boolean;
+  /** When the last direction request on an unknown screen timed out; 0 when none is pending. */
+  directTimedOutAt: number;
+  /** Game restarts this boot for a dialog with no buttons (`tryDismissDialog`). */
+  blankDialogRestarts: number;
   devicePath: string;
   originScreenWidth: number;
   originScreenHeight: number;
@@ -515,6 +519,8 @@ class Tsum {
     this.edgeWashBackoffUntil = 0;
     this.stallResets = 0;
     this.directNoneLogged = false;
+    this.directTimedOutAt = 0;
+    this.blankDialogRestarts = 0;
     // Optional safety poll: fire the skill the instant it's ready, even mid-link,
     // rather than only at the end of each board-scan cycle (see maybeAutoTapSkill).
     this.skillAutoTap = false;
@@ -1397,6 +1403,11 @@ const UnknownDirectMovingMaxMs = 30000;
  * video (those move on, or move), so `nav.move.bootUnknown` hands it over.
  */
 const UnknownDirectBootMs = 20000;
+/**
+ * A request asked this soon after the last one timed out is the same stuck
+ * screen (the blind escape did not move it): restart the game instead.
+ */
+const UnknownDirectRestartWithinMs = 60000;
 
 /** How long the current screen has been unknown (`gPages.since`). */
 function unknownForMs(): number {
@@ -1440,10 +1451,20 @@ Tsum.prototype.directUnknownPage = function() {
   if (box !== null && this.tapDialogButtonViaUi(box) && this.dialogChanged(box)) {
     return true;
   }
+  // Nobody answered last time and the screen has not moved since: asking again
+  // only waits another 10 minutes (a 3h loop on a tester's JP game).
+  if (this.autoLaunch && this.directTimedOutAt !== 0
+      && Date.now() - this.directTimedOutAt < UnknownDirectRestartWithinMs) {
+    this.directTimedOutAt = 0;
+    logWarn(Log.Direct.RestartingApp, 'Still on an unfamiliar screen after an unanswered request; restarting the game');
+    this.forceRestartApp();
+    return true;
+  }
   const task = gTaskController !== undefined ? gTaskController.runningTask : '';
   const label = task === '' ? '' : (gAddonTaskLabels[task] || CompanionTasks[task] || '');
   const outcome = requestUserDirection({
     body: 'Paused on an unfamiliar screen' + (label === '' ? '.' : ' (' + label + ').'),
   });
+  this.directTimedOutAt = outcome === 'timeout' ? Date.now() : 0;
   return outcome === 'continue' || outcome === 'stopped';
 }

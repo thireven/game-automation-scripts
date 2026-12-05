@@ -185,6 +185,11 @@ const ReceiveOneDoneSettleMs = 2000;
 const ReceiveOneMaxRelaunches = 3;
 /** Budget for the mailbox to arrive after its button, before the loop looks anyway. */
 const ReceiveOneMailOpenMs = 2000;
+/**
+ * Gifts taken before the mailbox is closed and reopened. The game crashes after
+ * the 87th gift in one opening (seen on INTL and JP, every GAP version).
+ */
+const ReceiveOneReopenEvery = 80;
 
 /**
  * Tap the mailbox open from the friend page and wait for it to be up and still.
@@ -240,9 +245,12 @@ Tsum.prototype.taskReceiveOneItem = function() {
   // is refilled by every gift that does get taken.
   let mailScrolls = 0;
   let relaunches = 0;
+  // Gifts taken since the mailbox last opened (`ReceiveOneReopenEvery`).
+  let takenSinceOpen = 0;
   // From the friend page back into the mail, with the loop's state reset.
   const reopenMail = () => {
     receiveOneOpenMail(this);
+    takenSinceOpen = 0;
     pickedUp = false;
     mailScrolls = 0;
     timeoutCounter = 0;
@@ -360,6 +368,7 @@ Tsum.prototype.taskReceiveOneItem = function() {
         gPages.navigate(PageName.FriendPage);
         this.sleep(500);
         receivedCount = 0;
+        takenSinceOpen = 0;
         pickedUp = true;
         timeoutCounter = 0;
         logInfo(Log.Gifts.CheckUnreceived, { reason: 'heartsWithoutCoins' });
@@ -395,12 +404,21 @@ Tsum.prototype.taskReceiveOneItem = function() {
         // The scroll budget is per run of medals, not per pass: a mailbox that
         // alternates medals and hearts is making progress every time one lands.
         mailScrolls = 0;
+        takenSinceOpen++;
         this.saveRecord();
       }
       pickedUp = false;
       timeoutCounter = 0;
       if (this.claimAllWithoutCoins &&  isHeartWithoutCoins)
         receivedHeartWithoutCoins++;
+      if (takenSinceOpen >= ReceiveOneReopenEvery) {
+        logInfo(Log.Gifts.ReceiveOneReopen, 'Reopening the mailbox before the game crashes',
+          { taken: takenSinceOpen });
+        this.tap(Button.outClose);
+        gPages.navigate(PageName.FriendPage);
+        reopenMail();
+        continue;
+      }
     } else if (isTsumCard) {
       // The gift dialog's Close spot below lands mid-card and does nothing.
       logDebug(Log.Gifts.ReceiveOneTsumCard);
@@ -432,6 +450,7 @@ Tsum.prototype.taskReceiveOneItem = function() {
       } else {
         receiveCheckLimit++;
         receivedCount = 0;
+        takenSinceOpen = 0;
         pickedUp = true;
         timeoutCounter = 0;
         logInfo(Log.Gifts.CheckUnreceived, { reason: 'nextCheckCycle', checks: receiveCheckLimit });

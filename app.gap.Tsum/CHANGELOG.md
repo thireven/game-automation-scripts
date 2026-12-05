@@ -54,6 +54,10 @@ release note; they fold back in here when she ships.
 *Skills*
 - FB Cpt Hook skill added.
 
+**Fixes**
+- Receiving mail one by one no longer crashes the game after 87 gifts.
+- A game stuck on its startup screen or on an unanswered unfamiliar screen is restarted instead of waiting for hours.
+
 ### Added
 
 - **FB Cpt Hook skill** (`src/skills/fbCptHook.ts`, Alpha): a burst, then
@@ -74,6 +78,18 @@ release note; they fold back in here when she ships.
   board's brightness. Its own scans keep two more colours. A tap the game
   ignores returns at once and holds re-taps 2 s; a cut-in with no head gives
   up 1.5 s after it ends.
+
+### Fixed
+
+- **Mail one by one reopens every 80 gifts** (`src/mail.ts`,
+  `gifts.receiveOne.reopen`). The game crashed after the 87th gift in one
+  opening on both builds; closing and reopening the mailbox resets that count.
+- **Buttonless dialog during startup restarts the game** (`src/dialogs.ts`,
+  `dialog.restartingBlank`, at most 2 per boot). A blank box over the splash is
+  the game hung while loading; nothing could close it.
+- **Unanswered direction request restarts the game** (`src/tsum.ts`,
+  `direct.restartingApp`). Asked again within 60 s of a timeout, the game is
+  restarted instead. A JP run re-asked every 10 minutes for 3 hours.
 
 ## [6.0b42]
 
