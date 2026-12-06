@@ -378,9 +378,14 @@ const GameAwayPollMs = 500;
  * then again at the same interval. Long enough not to fight a quick look at
  * another app, and well under the host's 30 s stop for a game with no task: at
  * 30 s the host stopped the run first, every time. A game whose process died
- * is relaunched at once instead.
+ * is relaunched sooner, after `GameDeadRelaunchMs`.
  */
 const GameAwayRelaunchMs = 15000;
+/**
+ * Least time between relaunches of a game whose process is dead. Each one
+ * gets its turn under the host's 30 s stop even if the game dies again at launch.
+ */
+const GameDeadRelaunchMs = 3000;
 
 /** Whether the game has left the front, read at most once per `FrontCheckMs`. */
 Tsum.prototype.gameAway = function() {
@@ -406,19 +411,25 @@ Tsum.prototype.awaitGameBack = function() {
   this.boardHeld = true;
   logWarn(Log.Play.GameAway, 'The game is not in front; holding the round until it is back');
   let relaunchAt = leftAt + GameAwayRelaunchMs;
+  let launchedAt = 0;
   let relaunches = 0;
   while (this.isRunning && !this.gameInFront()) {
-    // Only the first relaunch skips the wait, so a game that keeps crashing
-    // at launch is retried every `GameAwayRelaunchMs`, not back to back.
-    const crashed = relaunches === 0 && this.autoLaunch && !gameRunning(this.gameBuild());
+    // A dead game is relaunched again even when it died at the last launch:
+    // 6.0b42 waited 15 s after one and the host stopped the run first.
+    const crashed = this.autoLaunch && Date.now() - launchedAt >= GameDeadRelaunchMs
+      && !gameRunning(this.gameBuild());
     if (this.autoLaunch && (Date.now() >= relaunchAt || crashed)) {
       relaunches++;
       logInfo(Log.Play.GameAwayRelaunch, 'The game is still not back; bringing it to the front',
-        { awayMs: Date.now() - leftAt, relaunches: relaunches });
+        { awayMs: Date.now() - leftAt, relaunches: relaunches, crashed: crashed });
       this.startApp();
-      relaunchAt = Date.now() + GameAwayRelaunchMs;
+      launchedAt = Date.now();
+      relaunchAt = launchedAt + GameAwayRelaunchMs;
     }
     this.sleep(GameAwayPollMs);
+  }
+  if (!this.isRunning) {
+    return;
   }
   const awayMs = Date.now() - leftAt;
   // A host pause in between has had `onResume` credit its share already.

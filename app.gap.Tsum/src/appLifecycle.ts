@@ -346,6 +346,12 @@ Tsum.prototype.awaitAppUp = function() {
         logDebug(Log.App.Up, { ms: Date.now() - startedAt, looks: looks, page: page.name });
         return true;
       }
+    } else if (looks > 0 && !gameRunning(this.gameBuild())) {
+      // It came up, then died: waiting out the budget only delays the next
+      // launch past the host's 30 s stop for a game with no task.
+      logWarn(Log.App.DiedOnLaunch, 'The game died while starting up',
+        { ms: Date.now() - startedAt, looks: looks });
+      return false;
     }
     this.sleep(AppUpPollMs);
   }

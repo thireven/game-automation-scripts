@@ -54,6 +54,8 @@ namespace Log {
     BootDone         = 'app.bootDone',
     Build            = 'app.build',
     ChosenBuildMissing = 'app.chosenBuildMissing',
+    /** The launched game came up, then its process died before a known screen. */
+    DiedOnLaunch     = 'app.diedOnLaunch',
     Off              = 'app.off',
     OffTimeout       = 'app.offTimeout',
     /** `startApp` found the game still running: a resume, so no boot phase. */

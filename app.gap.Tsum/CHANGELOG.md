@@ -57,6 +57,7 @@ release note; they fold back in here when she ships.
 **Fixes**
 - Receiving mail one by one no longer crashes the game after 87 gifts.
 - A game stuck on its startup screen or on an unanswered unfamiliar screen is restarted instead of waiting for hours.
+- A game that crashes again while relaunching mid-round is relaunched again instead of the run stopping.
 
 ### Added
 
@@ -90,6 +91,12 @@ release note; they fold back in here when she ships.
 - **Unanswered direction request restarts the game** (`src/tsum.ts`,
   `direct.restartingApp`). Asked again within 60 s of a timeout, the game is
   restarted instead. A JP run re-asked every 10 minutes for 3 hours.
+- **Game dying again at relaunch no longer stops the run** (`src/appLifecycle.ts`,
+  `src/play.ts`). `awaitAppUp` returns as soon as a launched game that came up
+  dies (`app.diedOnLaunch`) instead of waiting its 30 s, and `awaitGameBack`
+  relaunches a dead game every 3 s, not only the first time. Before, the
+  second launch came 45 s in and the host had stopped the run at 30 s.
+  `play.gameBack` is no longer logged when the run stopped instead.
 
 ## [6.0b42]
 
