@@ -288,7 +288,6 @@ declare const enum UiText {
   SkillNightmareSet = 'skill.nightmareSet',
   SkillVillainsSet = 'skill.villainsSet',
   SkillColorfulMickeySet = 'skill.colorfulMickeySet',
-  SkillFBCptHook = 'skill.fbCptHook',
   SkillMagicWandChange = 'skill.magicWandChange',
   SkillFormalBeast = 'skill.formalBeast',
   SkillGaston = 'skill.gaston',

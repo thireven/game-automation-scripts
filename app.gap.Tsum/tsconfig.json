@@ -131,7 +131,6 @@
     "src/skills/nbcSet.ts",
     "src/skills/villainsSet.ts",
     "src/skills/colorfulMickeySet.ts",
-    "src/skills/fbCptHook.ts",
     "src/skills/magicWandChange.ts",
     "src/skills/kh2Cloud.ts",
     "src/skills/formalBeast.ts",

@@ -428,7 +428,7 @@ const WorkflowSkillLabels: { [id: string]: string } = {
   elsa_coronation: 'Coronation Elsa', rapunzelplus: 'Rapunzel+', gaston: 'Gaston',
   mickeysplus: 'Sorcerer Mickey+',
   auroraink: 'Lorcana Aurora', nbc_set: 'Nightmare Before Christmas (Set)',
-  pair_tsum: 'Pair Tsum', alice_cheshire: 'Alice & Cheshire', fb_cpt_hook: 'FB Cpt Hook',
+  pair_tsum: 'Pair Tsum', alice_cheshire: 'Alice & Cheshire',
 };
 
 /** `skills`: every skill this build can play, plus No skill. */

@@ -108,9 +108,6 @@ var SkillsDeclared: SkillOption[] = [
      status: ReleaseStatus.Production, group: UiText.SkillGroupBurst},
     {key: SkillType.Donald, share: 'd', title: UiText.SkillDonald,
      status: ReleaseStatus.Production, group: UiText.SkillGroupBurst},
-    // A burst, then short chains through his head while it links from anywhere.
-    {key: SkillType.FBCptHook, share: 'H', title: UiText.SkillFBCptHook,
-     status: ReleaseStatus.Alpha, group: UiText.SkillGroupBurst},
     {key: SkillType.HolidayDonald, share: 'D', title: UiText.SkillHolidayDonald,
      status: ReleaseStatus.Production, group: UiText.SkillGroupBurst},
     {key: SkillType.JediLuke, share: 'j', title: UiText.SkillJediLuke,
