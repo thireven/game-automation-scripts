@@ -54,11 +54,6 @@ release note; they fold back in here when she ships.
 - A game stuck on its startup screen or on an unanswered unfamiliar screen is restarted instead of waiting for hours.
 - A game that crashes again while relaunching mid-round is relaunched again instead of the run stopping.
 
-### Removed
-
-- **FB Cpt Hook skill** (`src/skills/fbCptHook.ts`, Alpha only): abandoned at
-  ~3.1k base coins a round. Its share slot `H` is free again.
-
 ### Fixed
 
 - **Mail one by one reopens every 80 gifts** (`src/mail.ts`,
@@ -79,7 +74,7 @@ release note; they fold back in here when she ships.
 
 ## [6.0b43]
 
-Re-released as 6.0b44 without the FB Cpt Hook skill; its entries moved there.
+Re-released as 6.0b44; its entries moved there.
 
 ## [6.0b42]
 

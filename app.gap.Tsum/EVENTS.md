@@ -19,9 +19,9 @@ Names are declared once, in `src/scriptEvents.ts`, and reached through
 | event | emitted from | payload |
 |---|---|---|
 | `task.start` | `src/taskController.ts:93` | `task` |
-| `round.over` | `src/play.ts:543` | `id`, `round`, `seconds` |
-| `round.start` | `src/play.ts:738` | `id`, `round`, `myTsum`, `myTsumName`, `myTsumNameEn`, `skill`, `build`, `settings` |
-| `round.end` | `src/play.ts:1201` | `id`, `round`, `myTsum`, `myTsumName`, `myTsumNameEn`, `skill`, `build`, `seconds`, `score`, `baseCoins`, `finalCoins`, `medals`, `settings` |
+| `round.over` | `src/play.ts:554` | `id`, `round`, `seconds` |
+| `round.start` | `src/play.ts:749` | `id`, `round`, `myTsum`, `myTsumName`, `myTsumNameEn`, `skill`, `build`, `settings` |
+| `round.end` | `src/play.ts:1212` | `id`, `round`, `myTsum`, `myTsumName`, `myTsumNameEn`, `skill`, `build`, `seconds`, `score`, `baseCoins`, `finalCoins`, `medals`, `settings` |
 | `workflow.end` | `src/gapWorkflow.ts:772` | `id`, `rev`, `status`, `reason`, `loop`, `index` |
 | `workflow.start` | `src/gapWorkflow.ts:836` | `id`, `rev`, `name`, `total`, `resumed` |
 | `workflow.node` | `src/gapWorkflow.ts:880` | `id`, `loop`, `index`, `nodeId`, `node` |
@@ -60,7 +60,7 @@ Emitted from:
 
 Emitted from:
 
-- `src/play.ts:543` — `this.emit(Emit.Round.Over, …)`
+- `src/play.ts:554` — `this.emit(Emit.Round.Over, …)`
 
 ### `round.start`
 
@@ -79,7 +79,7 @@ Emitted from:
 
 Emitted from:
 
-- `src/play.ts:738` — `this.emit(Emit.Round.Start, …)`
+- `src/play.ts:749` — `this.emit(Emit.Round.Start, …)`
 
 ### `round.end`
 
@@ -103,7 +103,7 @@ Emitted from:
 
 Emitted from:
 
-- `src/play.ts:1201` — `this.emit(Emit.Round.End, …)`
+- `src/play.ts:1212` — `this.emit(Emit.Round.End, …)`
 
 ### `workflow.end`
 
