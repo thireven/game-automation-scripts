@@ -97,7 +97,7 @@ engine:
 |---|---|---|
 | `stamp` | `watch`, every call | `<epochSec>`. A fresh one (< 180 s) tells the engine a watcher is there, so GAP can come back after a restart (`comesBack: host`). |
 | `updating` | the engine | `<epochSec> <version>`: GAP is restarting its own service on a new build (GAP Companion's Update GAP). The watcher leaves GAP alone while it is under 2 minutes old; the new service deletes it. |
-| `request` | the engine | `<epochSec> <reason>`: restart this device from the host. The watcher takes it (`--take`) and restarts the emulator; when no watcher takes it within 60 s, the engine reboots from inside. |
+| `request` | the engine | `<epochSec> <reason>`: restart this device from the host. The watcher takes it (`--take`) and restarts the emulator; when no watcher takes it within 60 s, the engine reboots from inside, except on a PC emulator (MuMu, LDPlayer, BlueStacks, Nox, MEmu), where that hangs or freezes it: there the restart fails (`restart-failed`), and with no fresh `stamp` GAP refuses it up front (`restart-needs-host`). |
 | `alive` | the engine, every 30 s | `<epochSec> <active 0\|1> <pid>`. Stale means the engine froze. |
 | `emulator` | `watch --emulator NAME` | The host's name for this emulator (`mumu`, `ldplayer`, `bluestacks`, ...). |
 

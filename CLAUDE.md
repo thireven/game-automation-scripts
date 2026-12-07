@@ -104,10 +104,10 @@ not renormalize a file whose committed blob already has CRLF — that is git's
 anti-churn guard, and clearing it needs the working tree converted by hand.
 
 Automatically commit changed files with a succinct message.
-**Version branches merge forward.** Release branches are named for their version
-(`4.0`, `5.0`, `6.0`, ...). A commit to one also belongs in every higher one: merge
-it up a step at a time (`5.0` into `6.0`, then `6.0` into the next), fixing any
-conflict on the higher branch, and push them together. Never merge a higher
+**All work goes on `6.0`; `5.0` is frozen.** Never commit to `5.0`, merge it into
+or out of anything, or cut it: leave it alone. Release branches are named for their
+version (`4.0`, `5.0`, `6.0`, ...); when a later one opens, merge `6.0` forward into
+it a step at a time, fixing any conflict on the higher branch. Never merge a higher
 branch down. A lower version's changelog entry stays in its own section.
 Only code moves up: a version bump (the `package.json` version and the changelog
 section it opens) stays on its own branch. Mark it merged on the higher branch
