@@ -95,9 +95,9 @@ engine:
 
 | File | Written by | Holds |
 |---|---|---|
-| `stamp` | `watch`, every call | `<epochSec>`. A fresh one (< 180 s) tells the engine a watcher is there, so GAP can come back after a restart (`comesBack: host`). |
+| `stamp` | `watch`, every call | `<epochSec> [host\|adb]`. A fresh one (< 180 s) tells the engine a watcher is there, so GAP can come back after a restart (`comesBack: host`). The second word is `--host-restart`: `host` when the watcher can restart this emulator now (mapped, on its computer, within its limits), `adb` when it can't; kept from the last stamp when the call does not say. The engine sends a restart request only on `host`. |
 | `updating` | the engine | `<epochSec> <version>`: GAP is restarting its own service on a new build (GAP Companion's Update GAP). The watcher leaves GAP alone while it is under 2 minutes old; the new service deletes it. |
-| `request` | the engine | `<epochSec> <reason>`: restart this device from the host. The watcher takes it (`--take`) and restarts the emulator; when no watcher takes it within 60 s, the engine reboots from inside, except on a PC emulator (MuMu, LDPlayer, BlueStacks, Nox, MEmu), where that hangs or freezes it: there the restart fails (`restart-failed`), and with no fresh `stamp` GAP refuses it up front (`restart-needs-host`). |
+| `request` | the engine | `<epochSec> <reason>`: restart this device from the host. The watcher takes it (`--take`) and restarts the emulator; when no watcher takes it within 60 s, the engine reboots from inside, except on MuMu, where that hangs or freezes it: there the restart fails (`restart-failed`), and without a fresh `host` stamp GAP refuses it up front (`restart-needs-host`). A watcher that takes a request it cannot serve by restarting the emulator drops it rather than restart Android from adb on a TCP device; GAP then reports the restart failed. |
 | `alive` | the engine, every 30 s | `<epochSec> <active 0\|1> <pid>`. Stale means the engine froze. |
 | `emulator` | `watch --emulator NAME` | The host's name for this emulator (`mumu`, `ldplayer`, `bluestacks`, ...). |
 
@@ -128,7 +128,7 @@ rc=0
 | `request` | The engine's restart request, as written, or empty. Printed before `--take` removes it. |
 | `updating` | The engine's update marker, as written, or empty. |
 | `taken` | With `--take` only: `1` when the request is gone, `0` when it could not be removed (it would be seen again next poll). |
-| `stamped` | `1` when `stamp` now holds `now`; `0` when it could not be written, so the engine will not see this watcher (`comesBack` is not `host`). |
+| `stamped` | `1` when `stamp` now holds `now` (and the `host`/`adb` word); `0` when it could not be written, so the engine will not see this watcher (`comesBack` is not `host`). |
 
 A write that fails (`taken=0`, `stamped=0`, or `emulator` not written) adds
 `err=watch-dir-unwritable` and a `msg` naming the files; usually the engine
@@ -137,7 +137,9 @@ write the call asked for failed (`--take`, `--emulator`); a failed `stamp`
 alone keeps `rc=0`, since the facts reported are still good.
 
 `--emulator` refuses a name with anything but letters, digits, `.`, `_` and
-`-` (`err=bad-usage`). The verb is an addition to protocol 1, so `proto` stays
+`-` (`err=bad-usage`), and `--host-restart` anything but `0` or `1`. A script
+too old for `--host-restart` answers `err=bad-usage`, which makes the watcher
+push its own. The verb is an addition to protocol 1, so `proto` stays
 `1`: hosts push this script before every call, so the device always has it.
 
 ## Rules for a host implementation

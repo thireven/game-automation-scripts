@@ -12,7 +12,7 @@
 #
 # Usage:  sh gap-service.sh <probe|start|stop|log|clean> [--force] [--tcp PORT]
 #                                                        [--script ID]
-#         sh gap-service.sh watch [--take] [--emulator NAME]
+#         sh gap-service.sh watch [--take] [--emulator NAME] [--host-restart 0|1]
 #
 # Output is key=value lines plus sentinel-delimited raw blocks. See PROTOCOL.md.
 
@@ -31,6 +31,7 @@ TCP_PORT=""
 SCRIPT_ID=""
 TAKE=""
 EMULATOR=""
+HOST_RESTART=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -39,6 +40,13 @@ while [ $# -gt 0 ]; do
     --tcp)    TCP_PORT="$2"; shift 2 ;;
     --script) SCRIPT_ID="$2"; shift 2 ;;
     --take)   TAKE=1; shift ;;
+    --host-restart)
+      case "${2:-}" in
+        0|1) HOST_RESTART="$2" ;;
+        *) echo "proto=$PROTO"; echo "err=bad-usage"; echo "msg=--host-restart needs 0 or 1"
+           echo "rc=2"; exit 2 ;;
+      esac
+      shift 2 ;;
     --emulator)
       EMULATOR="${2:-}"
       case "$EMULATOR" in
@@ -115,7 +123,9 @@ emit_log() {
 # watch: one poll of the PC's watch mode. Reports the boot, the service and the
 # engine's files in WATCH_DIR, and stamps `stamp` so the engine knows a watcher
 # is there. --take removes a restart request once it has been read;
-# --emulator NAME tells the engine which emulator the host can restart.
+# --emulator NAME tells the engine which emulator the host can restart;
+# --host-restart 1|0 whether the host can restart this emulator now (the stamp's
+# second word, `host` or `adb`; kept from the last stamp when not given).
 if [ "$VERB" = watch ]; then
   mkdir -p "$WATCH_DIR" 2>/dev/null
   chmod 755 "$WATCH_DIR" 2>/dev/null
@@ -157,11 +167,17 @@ if [ "$VERB" = watch ]; then
       WATCH_RC=1; WATCH_BAD="${WATCH_BAD:+$WATCH_BAD }emulator"
     fi
   fi
+  case "$HOST_RESTART" in
+    1) CAN=host ;;
+    0) CAN=adb ;;
+    *) CAN=$(cut -d' ' -f2 "$WATCH_DIR/stamp" 2>/dev/null); case "$CAN" in host|adb) ;; *) CAN="" ;; esac ;;
+  esac
+  STAMP="$NOW${CAN:+ $CAN}"
   # rm first: a file the engine wrote as root can be unlinked here but not opened.
   rm -f "$WATCH_DIR/stamp" 2>/dev/null
-  { echo "$NOW" > "$WATCH_DIR/stamp"; } 2>/dev/null
+  { echo "$STAMP" > "$WATCH_DIR/stamp"; } 2>/dev/null
   chmod 644 "$WATCH_DIR/stamp" 2>/dev/null
-  if [ "$(cat "$WATCH_DIR/stamp" 2>/dev/null)" = "$NOW" ]; then
+  if [ "$(cat "$WATCH_DIR/stamp" 2>/dev/null)" = "$STAMP" ]; then
     echo "stamped=1"
   else
     # Still rc=0: the facts above are good; only the engine cannot see us.
