@@ -12,7 +12,7 @@
 #
 # Usage:  sh gap-service.sh <probe|start|stop|log|clean> [--force] [--tcp PORT]
 #                                                        [--script ID]
-#         sh gap-service.sh watch [--take] [--emulator NAME] [--host-restart 0|1]
+#         sh gap-service.sh watch [--take] [--emulator NAME] [--host-restart host|wait|adb]
 #
 # Output is key=value lines plus sentinel-delimited raw blocks. See PROTOCOL.md.
 
@@ -42,8 +42,8 @@ while [ $# -gt 0 ]; do
     --take)   TAKE=1; shift ;;
     --host-restart)
       case "${2:-}" in
-        0|1) HOST_RESTART="$2" ;;
-        *) echo "proto=$PROTO"; echo "err=bad-usage"; echo "msg=--host-restart needs 0 or 1"
+        host|wait|adb) HOST_RESTART="$2" ;;
+        *) echo "proto=$PROTO"; echo "err=bad-usage"; echo "msg=--host-restart needs host, wait or adb"
            echo "rc=2"; exit 2 ;;
       esac
       shift 2 ;;
@@ -124,8 +124,9 @@ emit_log() {
 # engine's files in WATCH_DIR, and stamps `stamp` so the engine knows a watcher
 # is there. --take removes a restart request once it has been read;
 # --emulator NAME tells the engine which emulator the host can restart;
-# --host-restart 1|0 whether the host can restart this emulator now (the stamp's
-# second word, `host` or `adb`; kept from the last stamp when not given).
+# --host-restart host|wait|adb whether the host can restart this emulator now,
+# only later (its own limits), or not at all: the stamp's second word, kept from
+# the last stamp when not given. emu= is the emulator seen from inside (mumu).
 if [ "$VERB" = watch ]; then
   mkdir -p "$WATCH_DIR" 2>/dev/null
   chmod 755 "$WATCH_DIR" 2>/dev/null
@@ -137,6 +138,8 @@ if [ "$VERB" = watch ]; then
   echo "uptime=${UPTIME%%.*}"
   if service_running; then echo "running=1"; else echo "running=0"; fi
   echo "uid=$(service_uid)"
+  # MuMu maps its shared folder here; its props may claim a phone.
+  if [ -d /mnt/shared/MuMuShared ]; then echo "emu=mumu"; else echo "emu="; fi
   # alive: "<epochSec> <active 0|1> <pid>", rewritten by the engine every 30 s.
   ALIVE=$(cat "$WATCH_DIR/alive" 2>/dev/null)
   ALIVE_AT=$(echo "$ALIVE" | cut -d' ' -f1)
@@ -167,16 +170,25 @@ if [ "$VERB" = watch ]; then
       WATCH_RC=1; WATCH_BAD="${WATCH_BAD:+$WATCH_BAD }emulator"
     fi
   fi
-  case "$HOST_RESTART" in
-    1) CAN=host ;;
-    0) CAN=adb ;;
-    *) CAN=$(cut -d' ' -f2 "$WATCH_DIR/stamp" 2>/dev/null); case "$CAN" in host|adb) ;; *) CAN="" ;; esac ;;
-  esac
-  STAMP="$NOW${CAN:+ $CAN}"
-  # rm first: a file the engine wrote as root can be unlinked here but not opened.
-  rm -f "$WATCH_DIR/stamp" 2>/dev/null
-  { echo "$STAMP" > "$WATCH_DIR/stamp"; } 2>/dev/null
-  chmod 644 "$WATCH_DIR/stamp" 2>/dev/null
+  OLD=$(head -1 "$WATCH_DIR/stamp" 2>/dev/null)
+  OLD_AT=$(echo "$OLD" | cut -d' ' -f1)
+  OLD_CAN=$(echo "$OLD" | cut -d' ' -s -f2)
+  case "$OLD_CAN" in host|wait|adb) ;; *) OLD_CAN="" ;; esac
+  CAN=${HOST_RESTART:-$OLD_CAN}
+  # Two watchers (the emulator's own PC and another): a weaker word does not
+  # replace a stronger one another watcher wrote under 45 s ago.
+  rank() { case "$1" in host) echo 2 ;; wait) echo 1 ;; *) echo 0 ;; esac; }
+  case "$OLD_AT" in ''|*[!0-9]*) OLD_AT=0 ;; esac
+  AGE=$((NOW - OLD_AT))
+  if [ -n "$HOST_RESTART" ] && [ "$AGE" -ge 0 ] && [ "$AGE" -lt 45 ] && [ "$(rank "$OLD_CAN")" -gt "$(rank "$CAN")" ]; then
+    STAMP="$OLD"
+  else
+    STAMP="$NOW${CAN:+ $CAN}"
+    # rm first: a file the engine wrote as root can be unlinked here but not opened.
+    rm -f "$WATCH_DIR/stamp" 2>/dev/null
+    { echo "$STAMP" > "$WATCH_DIR/stamp"; } 2>/dev/null
+    chmod 644 "$WATCH_DIR/stamp" 2>/dev/null
+  fi
   if [ "$(cat "$WATCH_DIR/stamp" 2>/dev/null)" = "$STAMP" ]; then
     echo "stamped=1"
   else
