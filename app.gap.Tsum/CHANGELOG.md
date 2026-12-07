@@ -45,40 +45,19 @@ long reasoning belong in the design docs (`OBSCURED_BOARD.md`, `LOGGING.md`,
 while she stays off the production build, so her work does not reach the
 release note; they fold back in here when she ships.
 
-## [6.0b43]
+## [6.0b44]
 
 ### Summary
-
-**Additions**
-
-*Skills*
-- FB Cpt Hook skill added.
 
 **Fixes**
 - Receiving mail one by one no longer crashes the game after 87 gifts.
 - A game stuck on its startup screen or on an unanswered unfamiliar screen is restarted instead of waiting for hours.
 - A game that crashes again while relaunching mid-round is relaunched again instead of the run stopping.
 
-### Added
+### Removed
 
-- **FB Cpt Hook skill** (`src/skills/fbCptHook.ts`, Alpha): a burst, then
-  short chains (Hook, head, Hook, from anywhere) while a big head is on the
-  board. Only links to the head ignore distance, so the head goes in the
-  middle; it is never tapped alone (that seems to pop it). Each point is held
-  50 ms (at 20 ms the game dropped the last link).
-  Each head takes one chain: its slash, pop and the next head's arrival
-  follow, and the game drops chains drawn meanwhile. The next head's board
-  fades in 1.9 s after a taken chain, so each chain fires the moment the board
-  is bright again (`readyV`); one the board does not go dark after was dropped
-  and is redrawn at once. 4-5 taken chains a skill, from 2-3 on fixed waits.
-  The window lasts while heads are seen (not during a burst, which hides it),
-  so normal chains no longer run between heads.
-  Hooks: on a bright board, a tsum near his colour whose face reads as skin
-  with black hair (white and pink tsums share his cluster colour on some
-  boards); on a dimmer one, clusters near his MyTsum colour, scaled to the
-  board's brightness. Its own scans keep two more colours. A tap the game
-  ignores returns at once and holds re-taps 2 s; a cut-in with no head gives
-  up 1.5 s after it ends.
+- **FB Cpt Hook skill** (`src/skills/fbCptHook.ts`, Alpha only): abandoned at
+  ~3.1k base coins a round. Its share slot `H` is free again.
 
 ### Fixed
 
@@ -97,6 +76,10 @@ release note; they fold back in here when she ships.
   relaunches a dead game every 3 s, not only the first time. Before, the
   second launch came 45 s in and the host had stopped the run at 30 s.
   `play.gameBack` is no longer logged when the run stopped instead.
+
+## [6.0b43]
+
+Re-released as 6.0b44 without the FB Cpt Hook skill; its entries moved there.
 
 ## [6.0b42]
 
