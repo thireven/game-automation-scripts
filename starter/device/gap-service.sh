@@ -156,11 +156,16 @@ if [ "$VERB" = watch ]; then
   WATCH_RC=0
   WATCH_BAD=""
   if [ -n "$TAKE" ]; then
-    rm -f "$WATCH_DIR/request" 2>/dev/null
-    if [ -e "$WATCH_DIR/request" ]; then
+    # mv is one rename: of two watchers taking at once, only one gets it
+    # (taken=1); the other sees it gone (gone=1) and must not act on it.
+    TAKEN="$WATCH_DIR/request.taken.$$"
+    if mv "$WATCH_DIR/request" "$TAKEN" 2>/dev/null; then
+      rm -f "$TAKEN" 2>/dev/null
+      echo "taken=1"
+    elif [ -e "$WATCH_DIR/request" ]; then
       echo "taken=0"; WATCH_RC=1; WATCH_BAD="request"
     else
-      echo "taken=1"
+      echo "taken=0"; echo "gone=1"
     fi
   fi
   if [ -n "$EMULATOR" ]; then

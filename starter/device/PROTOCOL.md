@@ -127,6 +127,7 @@ rc=0
 | `emu` | `mumu` when MuMu's shared folder is mapped in the guest, else empty: the watcher must never `adb reboot` it, even when it cannot match its port. |
 | `alive`, `alive_active` | From `alive`: when the engine last wrote it (empty when it never has) and whether a run was active. |
 | `request` | The engine's restart request, as written, or empty. Printed before `--take` removes it. |
+| `taken`, `gone` | With `--take`: `taken=1` when this call took the request (one `mv`, so of two watchers only one does); `taken=0` with `gone=1` when it was already gone (another watcher took it, or GAP did): act on nothing; `taken=0` alone when it could not be removed (`rc=1`). |
 | `updating` | The engine's update marker, as written, or empty. |
 | `taken` | With `--take` only: `1` when the request is gone, `0` when it could not be removed (it would be seen again next poll). |
 | `stamped` | `1` when `stamp` now holds `now` (and the `host`/`adb` word); `0` when it could not be written, so the engine will not see this watcher (`comesBack` is not `host`). |
