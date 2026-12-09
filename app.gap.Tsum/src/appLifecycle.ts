@@ -188,21 +188,8 @@ function gameStartedAt(build: GameBuild): number {
  * running or the shell cannot say. The same process always gives the same string.
  */
 function gameProcess(build: GameBuild): string {
-  try {
-    const pids = execute('pidof ' + GamePackages[build]).trim().split(/\s+/)
-      .filter(function(p) { return /^\d+$/.test(p); })
-      .map(function(p) { return parseInt(p, 10); });
-    if (pids.length === 0) {
-      return '';
-    }
-    const pid = Math.min.apply(null, pids);
-    const stat = execute('cat /proc/' + pid + '/stat');
-    // Fields after the parenthesised name; starttime is field 22, the 20th of these.
-    const start = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19];
-    return start && /^\d+$/.test(start) ? pid + '/' + start : '';
-  } catch (e) {
-    return '';
-  }
+  const stat = gameStat(build);
+  return stat !== null ? stat.pid + '/' + stat.start : '';
 }
 
 /** Which build of the game is in front, or null when neither is. */
@@ -337,6 +324,8 @@ Tsum.prototype.startApp = function() {
     logInfo(Log.App.Resumed, 'The game is still running; bringing it back to the front');
   } else {
     this.beginBoot();
+    // Dead: say how, if Android recorded it (a crash, the low-memory killer, our force-stop).
+    this.checkGameExit('launch');
   }
   startTsumTsumApp(build);
   this.awaitAppUp();
@@ -477,6 +466,7 @@ Tsum.prototype.catchUpBoot = function() {
   logInfo(Log.App.BootCaughtUp, 'The game restarted; treating its screens as startup', {
     ageMs: Date.now() - startedAt,
   });
+  this.checkGameExit('restart');
   return true;
 }
 

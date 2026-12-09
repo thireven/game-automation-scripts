@@ -387,6 +387,10 @@ class Tsum {
   roundGameProcess: string;
   /** Set when the game restarted under the round (`loseRound`); cleared at the next round start. */
   roundLost: boolean;
+  /** This round's frame-rate and CPU sample for `app.health` (src/gameHealth.ts). */
+  roundHealth: RoundHealth;
+  /** Timestamp of the last game exit record logged (`checkGameExit`); '' before the first. */
+  gameExitSeen: string;
   /** When Time out stopped play this round, epoch ms; 0 if it did not. Ends the round's duration. */
   roundCoastedAt: number;
   roundBaseCoins: number;
@@ -620,6 +624,8 @@ class Tsum {
     this.roundEndedAt = 0;
     this.roundGameProcess = '';
     this.roundLost = false;
+    this.roundHealth = { sampled: false, fps: 0, frames: 0, cpuPct: -1, base: null, baseAt: 0 };
+    this.gameExitSeen = '';
     this.roundCoastedAt = 0;
     this.roundBaseCoins = -1;
     this.tallyRow = {buttons: false, medals: false, play: false};

@@ -52,6 +52,15 @@ release note; they fold back in here when she ships.
 **Fixes**
 - A game that restarts mid-round no longer leaves the script playing a round that is gone; it starts over from the title.
 
+### Added
+
+- **Game health in the log** (`src/gameHealth.ts`). `app.exit` logs Android's
+  record of how the game last exited (crash, low-memory kill, force-stop) when
+  it is found dead, with the crash buffer for a crash. `app.health`, once a
+  round: frame rate 20 s in, CPU share, memory (PSS, native, Java, graphics),
+  threads, free device memory and process age, to find what grows as the frame
+  rate sinks over a long run.
+
 ### Fixed
 
 - **Game restarted mid-round drops the round** (`src/play.ts`, `play.roundLost`).

@@ -487,6 +487,7 @@ Tsum.prototype.gameProcessChanged = function() {
 Tsum.prototype.loseRound = function(by: string, page: PageName | null) {
   logWarn(Log.Play.RoundLost, 'The game restarted mid-round; dropping the round',
     { by: by, page: page, playedMs: Date.now() - this.roundStartedAt });
+  this.checkGameExit('round');
   this.boardHeld = false;
   this.roundLost = true;
   return RoundLook.Lost;
@@ -608,6 +609,7 @@ Tsum.prototype.watchRoundEnd = function(hud) {
   this.roundEndedAt = endedAt;
   logInfo(Log.Play.GameOver, { chains: this.runTimes,
     hudLostMs: Date.now() - endedAt });
+  this.logRoundHealth();
   // The board is done; the tally has not started. Not the stop signal -- that
   // is round.end, once the figures can be read.
   this.emit(Emit.Round.Over, {
@@ -892,7 +894,10 @@ Tsum.prototype.taskPlayGameQuick = function() {
   this.roundStartedAt = Date.now();
   // Which game process this round is played in; a different one later means
   // the game restarted under it (`gameProcessChanged`). '' when the shell cannot say.
-  this.roundGameProcess = gameProcess(this.gameBuild());
+  // Its CPU time too, for the round's `app.health` (src/gameHealth.ts).
+  this.resetRoundHealth();
+  const base = this.roundHealth.base;
+  this.roundGameProcess = base !== null ? base.pid + '/' + base.start : '';
   this.roundLost = false;
   this.roundPlaying = true;
   // A new round's first activation is never held by the last round's.
@@ -990,6 +995,8 @@ Tsum.prototype.taskPlayGameQuick = function() {
       }
       continue;
     }
+    // Once a round, 20 s in: the frame rate and CPU share for `app.health`.
+    this.sampleRoundHealth();
     if (this.boardIsHeld()) {
       // Back from a pause or a lost focus with the board not yet seen: look
       // only. The look presses Continue on the pause menu (`dismiss.resumeGame`)

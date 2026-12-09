@@ -697,6 +697,8 @@ function buildRun(settings: Settings, logs: LogCatalogue): void {
   // A Take over shows the screen as it is, so it never launches the game.
   ts.autoLaunch = !takeoverOnly && (settings.autoLaunchApp || gWorkflowRun);
   ts.chosenBuild = chosenGameBuild(settings.gameRegion);
+  // How the game last died, if it did, before this run.
+  ts.checkGameExit('run');
   ts.scoreItem = settings.bonusScore;
   ts.coinItem = settings.bonusCoin;
   ts.expItem = settings.bonusExp;

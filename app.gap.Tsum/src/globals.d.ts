@@ -1450,6 +1450,16 @@ interface Tsum {
   catchUpBoot(): boolean;
   /** End the boot phase on `page` (`bootEndPages`), and log how long it took. */
   endBoot(page: PageName): void;
+
+  // --- gameHealth.ts ---------------------------------------------------
+  /** Log the game's newest exit record once (`app.exit`); `seen` is where the script noticed. */
+  checkGameExit(seen: string): void;
+  /** At round start: clear the round's health sample and take the CPU baseline. */
+  resetRoundHealth(): void;
+  /** Each play-loop turn: sample the frame rate and CPU share once, mid-round. */
+  sampleRoundHealth(): void;
+  /** At game over: log the round's `app.health` line. */
+  logRoundHealth(): void;
   /** One tap through a startup screen nothing fingerprinted: a native dialog first, else TAP TO START. */
   tapThroughBoot(): void;
 

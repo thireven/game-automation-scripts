@@ -56,6 +56,10 @@ namespace Log {
     ChosenBuildMissing = 'app.chosenBuildMissing',
     /** The launched game came up, then its process died before a known screen. */
     DiedOnLaunch     = 'app.diedOnLaunch',
+    /** Android's record of how the game last exited (`checkGameExit`, src/gameHealth.ts). */
+    Exit             = 'app.exit',
+    /** Once a round: the game's frame rate, memory, threads and CPU share. */
+    Health           = 'app.health',
     Off              = 'app.off',
     OffTimeout       = 'app.offTimeout',
     /** `startApp` found the game still running: a resume, so no boot phase. */

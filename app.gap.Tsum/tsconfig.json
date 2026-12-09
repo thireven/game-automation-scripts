@@ -87,6 +87,7 @@
     "src/tsum.ts",
     "src/waits.ts",
     "src/appLifecycle.ts",
+    "src/gameHealth.ts",
     "src/board.ts",
     "src/play.ts",
     "src/mail.ts",
