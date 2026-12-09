@@ -1538,16 +1538,22 @@ interface Tsum {
    * announces. See `openRound` in play.ts.
    */
   openRound(): void;
-  confirmGameOver(): boolean;
+  /** Over, Playing (the board came back) or Lost (the game restarted). */
+  confirmGameOver(): RoundLook;
   /**
    * One liveness look at the round, carrying the debounce in `hud`. Stamps
-   * `roundEndedAt` and emits `round.over` on the turn it answers `Over`.
+   * `roundEndedAt` and emits `round.over` on the turn it answers `Over`;
+   * `Lost` stamps nothing.
    */
   watchRoundEnd(hud: HudWatch): RoundLook;
   /** Whether the game has left the front; reads focus at most once a second. */
   gameAway(): boolean;
-  /** Mid-round, the game is not in front: hold the board and wait for it to come back. */
-  awaitGameBack(): void;
+  /** Mid-round, the game is not in front: hold the board and wait for it to come back. True if it came back as a new process. */
+  awaitGameBack(): boolean;
+  /** Whether the game is a different process from the round's own; false when unknown. */
+  gameProcessChanged(): boolean;
+  /** The game restarted under the round: log it and drop the round (no stats row). */
+  loseRound(by: string, page: PageName | null): RoundLook;
   /** What is left of the between-rounds delay, in ms; 0 when none is running. */
   roundDelayRemainingMs(): number;
   roundPlayedUntil(): number;

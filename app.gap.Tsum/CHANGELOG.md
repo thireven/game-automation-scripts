@@ -50,6 +50,17 @@ release note; they fold back in here when she ships.
 ### Summary
 
 **Fixes**
+- A game that restarts mid-round no longer leaves the script playing a round that is gone; it starts over from the title.
+
+### Fixed
+
+- **Game restarted mid-round drops the round** (`src/play.ts`, `play.roundLost`).
+  The round's game process (`gameProcess`: main pid + start time) is recorded
+  at round start. A different process when the game comes back, or on a title
+  screen or a round-over look, loses the round: no stats row, no Stop-after-N
+  count, no between-rounds delay, straight back in from the title. Without the
+  shell, two title looks in a row. Before, it waited 20 s on the title and
+  wrote an empty row.
 
 ## [6.0b44]
 

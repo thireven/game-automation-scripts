@@ -182,6 +182,29 @@ function gameStartedAt(build: GameBuild): number {
   }
 }
 
+/**
+ * Which game process is running: its main (lowest) pid and that pid's start
+ * time in clock ticks (`/proc/<pid>/stat` field 22), or '' when it is not
+ * running or the shell cannot say. The same process always gives the same string.
+ */
+function gameProcess(build: GameBuild): string {
+  try {
+    const pids = execute('pidof ' + GamePackages[build]).trim().split(/\s+/)
+      .filter(function(p) { return /^\d+$/.test(p); })
+      .map(function(p) { return parseInt(p, 10); });
+    if (pids.length === 0) {
+      return '';
+    }
+    const pid = Math.min.apply(null, pids);
+    const stat = execute('cat /proc/' + pid + '/stat');
+    // Fields after the parenthesised name; starttime is field 22, the 20th of these.
+    const start = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19];
+    return start && /^\d+$/.test(start) ? pid + '/' + start : '';
+  } catch (e) {
+    return '';
+  }
+}
+
 /** Which build of the game is in front, or null when neither is. */
 function focusedGameBuild(): GameBuild | null {
   const packageName = focusedPackage();

@@ -331,6 +331,19 @@ function roundOverPages(): PageName[] {
 }
 
 /**
+ * Screens a running round can only be on if the game restarted (or fell back
+ * to its title) under it.
+ */
+function gameRestartedPages(): PageName[] {
+  return pageSet('gameRestarted', function() {
+    // Not RootDetection: its few probes can pass mid-round, and it guards a
+    // native dialog that `dismissSystemDialog` checks for itself.
+    return [PageName.ExtraUpdate, PageName.ErrorToTitle]
+      .concat(pagesWithRole(PageRole.Boot));
+  });
+}
+
+/**
  * What a running round can be looking at: the board, the pause menu, and every
  * screen the round can end on. The play loop's liveness check passes this as
  * `expect`, because the whole table is not trustworthy mid-round -- `ClosePage`

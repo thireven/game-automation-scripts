@@ -383,6 +383,10 @@ class Tsum {
    */
   boardHeld: boolean;
   roundEndedAt: number;
+  /** The game process this round is played in (`gameProcess`); '' if unknown. */
+  roundGameProcess: string;
+  /** Set when the game restarted under the round (`loseRound`); cleared at the next round start. */
+  roundLost: boolean;
   /** When Time out stopped play this round, epoch ms; 0 if it did not. Ends the round's duration. */
   roundCoastedAt: number;
   roundBaseCoins: number;
@@ -614,6 +618,8 @@ class Tsum {
     this.pausedInRound = false;
     this.boardHeld = false;
     this.roundEndedAt = 0;
+    this.roundGameProcess = '';
+    this.roundLost = false;
     this.roundCoastedAt = 0;
     this.roundBaseCoins = -1;
     this.tallyRow = {buttons: false, medals: false, play: false};

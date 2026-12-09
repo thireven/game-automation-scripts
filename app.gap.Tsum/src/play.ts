@@ -267,7 +267,8 @@ function isRoundOverPage(page: PageName): boolean {
   return roundOverPages().indexOf(page) !== -1;
 }
 
-// Watch until the round is proven over, or the board comes back.
+// Watch until the round is proven over, or the board comes back: `Over`,
+// `Playing`, or `Lost` when the game restarted under the round.
 //
 // Nothing plays while this runs: the loop below neither scans nor taps, so
 // every millisecond spent here is a millisecond of a round that may still be
@@ -278,6 +279,9 @@ Tsum.prototype.confirmGameOver = function() {
   const startedAt = Date.now();
   const deadline = startedAt + this.gameOverGraceMs;
   let looks = 0;
+  // Looks in a row on a title screen. `TitleWait` is only "white here", which a
+  // white flash over the board can pass, so one look proves nothing.
+  let titleLooks = 0;
   while (this.isRunning) {
     // A popup of the skill's own can hide the HUD (Magic Wand Change's
     // locket); the skill taps it away here and the HUD comes back.
@@ -299,36 +303,55 @@ Tsum.prototype.confirmGameOver = function() {
     if (page === PageName.GamePlaying || page === PageName.GamePause) {
       // Still playing after all. `idleMs` is what this cost the round.
       logDebug(Log.Play.HudBack, { page: page, looks: looks, idleMs: Date.now() - startedAt });
-      return false;
+      return RoundLook.Playing;
+    }
+    // A title screen: the game restarted, the round is gone. Proven by a new
+    // process, or (shell unknown) a second look in a row. Back at the title in
+    // the same process is only `ErrorToTitle`/`ExtraUpdate`, both specific.
+    if (gameRestartedPages().indexOf(page) !== -1) {
+      titleLooks++;
+      if (page === PageName.ErrorToTitle || page === PageName.ExtraUpdate
+          || this.gameProcessChanged()
+          || (this.roundGameProcess === '' && titleLooks >= 2)) {
+        return this.loseRound('title', page);
+      }
+    } else {
+      titleLooks = 0;
     }
     if (isRoundOverPage(page)) {
       // A screen the round can genuinely end on. If it was the Magical Time
       // offer, `dismiss.magicalTime` has already cancelled it inside the
       // detection above -- which is the earliest point on this path that the
       // dialog can be seen, and used to be a branch here.
+      // The splash's black frames can pass a round-over page too.
+      if (this.gameProcessChanged()) {
+        return this.loseRound('process', page);
+      }
       logInfo(Log.Play.GameOverConfirmed, 'Game over confirmed by a round-over page',
         { page: page, looks: looks, idleMs: Date.now() - startedAt });
-      return true;
+      return RoundLook.Over;
     }
     // Not an ending either: the game went from the front. Wait for it, then
     // let the board look decide.
     if (this.gameAway()) {
-      this.awaitGameBack();
-      return false;
+      return this.awaitGameBack() ? RoundLook.Lost : RoundLook.Playing;
     }
     // Everything else -- `Unknown`, or a page the game cannot reach from a
     // running round -- is an animation or a misread, not an ending. Keep
     // polling: either the HUD comes back or the grace window runs out.
     if (Date.now() > deadline) {
+      if (this.gameProcessChanged()) {
+        return this.loseRound('process', page);
+      }
       logWarn(Log.Play.GameOverAssumed,
         'Assumed game over: no recognisable screen within the grace window',
         { graceMs: this.gameOverGraceMs, lastPage: page, looks: looks,
           idleMs: Date.now() - startedAt });
-      return true;
+      return RoundLook.Over;
     }
     this.sleep(250);
   }
-  return true;
+  return RoundLook.Over;
 }
 
 // How long the play loop keeps playing through a screen it cannot read as the
@@ -404,6 +427,9 @@ Tsum.prototype.gameAway = function() {
  * back by itself). A backgrounded game returns on its pause menu, which the play
  * loop's held turns press Continue on; a crashed one boots to its title. The
  * time away is taken off the round's clock.
+ *
+ * True when the game came back as a new process: the round is gone, and
+ * `loseRound` has already dropped it.
  */
 Tsum.prototype.awaitGameBack = function() {
   const leftAt = Date.now();
@@ -429,7 +455,7 @@ Tsum.prototype.awaitGameBack = function() {
     this.sleep(GameAwayPollMs);
   }
   if (!this.isRunning) {
-    return;
+    return false;
   }
   const awayMs = Date.now() - leftAt;
   // A host pause in between has had `onResume` credit its share already.
@@ -438,6 +464,32 @@ Tsum.prototype.awaitGameBack = function() {
   }
   logInfo(Log.Play.GameBack, 'The game is back; waiting for the board',
     { awayMs: awayMs, relaunches: relaunches });
+  if (this.gameProcessChanged()) {
+    this.loseRound('process', null);
+    return true;
+  }
+  return false;
+}
+
+Tsum.prototype.gameProcessChanged = function() {
+  if (this.roundGameProcess === '') {
+    return false;
+  }
+  const now = gameProcess(this.gameBuild());
+  return now !== '' && now !== this.roundGameProcess;
+}
+
+/**
+ * The game restarted under the round, so there is no round left to play or
+ * score. Dropped like a stopped one: `roundEndedAt` stays 0, so
+ * `finishRoundStats` writes no row, and the next round walks in from the title.
+ */
+Tsum.prototype.loseRound = function(by: string, page: PageName | null) {
+  logWarn(Log.Play.RoundLost, 'The game restarted mid-round; dropping the round',
+    { by: by, page: page, playedMs: Date.now() - this.roundStartedAt });
+  this.boardHeld = false;
+  this.roundLost = true;
+  return RoundLook.Lost;
 }
 
 /** What one liveness look says about the round. */
@@ -451,6 +503,13 @@ const enum RoundLook {
   Unreadable,
   /** Over: `roundEndedAt` is stamped and `round.over` has gone out. */
   Over,
+  /** The game restarted under the round (`loseRound`): nothing stamped, no stats row. */
+  Lost,
+}
+
+/** Whether the play loop should leave: the round ended or was lost. */
+function roundDone(look: RoundLook): boolean {
+  return look === RoundLook.Over || look === RoundLook.Lost;
 }
 
 /** How old `useSkill`'s look may be and still answer for `watchRoundEnd`. */
@@ -512,8 +571,7 @@ Tsum.prototype.watchRoundEnd = function(hud) {
   // which would end the round and play on over whatever is showing.
   if (!isRoundOverPage(page) && this.gameAway()) {
     hud.misses = 0;
-    this.awaitGameBack();
-    return RoundLook.Unreadable;
+    return this.awaitGameBack() ? RoundLook.Lost : RoundLook.Unreadable;
   }
   if (!isRoundOverPage(page) && stillDebouncing) {
     // Nothing matched, or something matched that a running round cannot turn
@@ -541,10 +599,11 @@ Tsum.prototype.watchRoundEnd = function(hud) {
   // `record.baseCoins` waits for the level-up screen, which is the first one
   // that is certainly after the payout, and finishRoundStats' wait for the
   // score page is what polls long enough to see it.
-  if (!this.confirmGameOver()) {
-    // Still playing after all: the screen that looked like an ending was an
-    // animation.
-    return RoundLook.Playing;
+  const confirmed = this.confirmGameOver();
+  if (confirmed !== RoundLook.Over) {
+    // Playing: the screen that looked like an ending was an animation.
+    // Lost: the game restarted; nothing to stamp.
+    return confirmed;
   }
   this.roundEndedAt = endedAt;
   logInfo(Log.Play.GameOver, { chains: this.runTimes,
@@ -831,6 +890,10 @@ Tsum.prototype.taskPlayGameQuick = function() {
   // ahead of the tap so `round.start` lands with the items in frame, and
   // `duration_seconds` must still measure play rather than the walk in.
   this.roundStartedAt = Date.now();
+  // Which game process this round is played in; a different one later means
+  // the game restarted under it (`gameProcessChanged`). '' when the shell cannot say.
+  this.roundGameProcess = gameProcess(this.gameBuild());
+  this.roundLost = false;
   this.roundPlaying = true;
   // A new round's first activation is never held by the last round's.
   this.skillActivatedAt = 0;
@@ -922,7 +985,7 @@ Tsum.prototype.taskPlayGameQuick = function() {
         nextCoastBeatAt = Date.now() + RoundCoastHeartbeatMs;
       }
       this.sleep(RoundCoastPollMs);
-      if (this.watchRoundEnd(hud) === RoundLook.Over) {
+      if (roundDone(this.watchRoundEnd(hud))) {
         break;
       }
       continue;
@@ -934,7 +997,7 @@ Tsum.prototype.taskPlayGameQuick = function() {
       drawnChain = null;
       deadScans = 0;
       this.sleep(HeldBoardPollMs);
-      if (this.watchRoundEnd(hud) === RoundLook.Over) {
+      if (roundDone(this.watchRoundEnd(hud))) {
         break;
       }
       continue;
@@ -1000,7 +1063,7 @@ Tsum.prototype.taskPlayGameQuick = function() {
       if (!coinDone) {
         drawnChain = turn.drawn;
         const carefulLook = this.watchRoundEnd(hud);
-        if (carefulLook === RoundLook.Over) {
+        if (roundDone(carefulLook)) {
           break;
         }
         if (carefulLook === RoundLook.Unreadable) {
@@ -1174,7 +1237,7 @@ Tsum.prototype.taskPlayGameQuick = function() {
     // Is the board still up? See `watchRoundEnd` -- it owns the debounce and,
     // on the turn the round is proven over, the stamp and `round.over`.
     const look = this.watchRoundEnd(hud);
-    if (look === RoundLook.Over) {
+    if (roundDone(look)) {
       break;
     }
     if (look === RoundLook.Unreadable) {
@@ -1235,6 +1298,12 @@ Tsum.prototype.taskPlayGameQuick = function() {
   // whatever comes next. Before the delay below, which measures from the game
   // being back between rounds.
   this.raiseMyTsumLevelCapIfPending();
+  // A lost round (the game restarted under it) is no game played and earns no
+  // wait: walk straight back in from the title. "Stop after this round" still holds.
+  if (this.roundLost) {
+    this.roundLost = false;
+    return !this.wrapUpIfAsked('roundEnd');
+  }
   // Not due again at once: a pause lands at the next sleep, not the next walk.
   if (this.countGameTowardStop()) {
     return false;

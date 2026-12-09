@@ -186,6 +186,8 @@ namespace Log {
     /** Still away after the wait, so the script brings it back itself. */
     GameAwayRelaunch      = 'play.gameAwayRelaunch',
     GameBack              = 'play.gameBack',
+    /** The game restarted under a running round: the round is dropped and the run goes on from the title. */
+    RoundLost             = 'play.roundLost',
     GameOver              = 'play.gameOver',
     GameOverAssumed       = 'play.gameOverAssumed',
     GameOverConfirmed     = 'play.gameOverConfirmed',
