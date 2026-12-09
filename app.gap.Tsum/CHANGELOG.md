@@ -49,6 +49,11 @@ release note; they fold back in here when she ships.
 
 ### Summary
 
+**Additions**
+
+*Starter tool*
+- On Windows the starter can start by itself when you sign in: "Start with Windows" on its page.
+
 **Fixes**
 - A game that restarts mid-round no longer leaves the script playing a round that is gone; it starts over from the title.
 
@@ -60,6 +65,11 @@ release note; they fold back in here when she ships.
   round: frame rate 20 s in, CPU share, memory (PSS, native, Java, graphics),
   threads, free device memory and process age, to find what grows as the frame
   rate sinks over a long run.
+- **Starter: start at sign-in** (`starter/bin/win/gap.ps1 -Autostart on|off`,
+  tsum-stats' "Start with Windows" card). Both write `Tsum Tsum Starter.cmd`
+  in the Startup folder, which runs `Start-Windows.cmd` minimized with
+  `GAP_STARTER_NO_BROWSER=1` (no browser tab). Starter 1.11; the card needs
+  the next tsum-stats release.
 
 ### Fixed
 

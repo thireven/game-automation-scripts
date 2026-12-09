@@ -89,6 +89,14 @@ you are welcome to open it in Notepad first.
 If your workplace locks PowerShell down and Start-Windows.cmd will not run, see
 "Doing it by hand" at the bottom.
 
+To have the starter start by itself each time you sign in to Windows, open
+"Start with Windows" on the page and press "Start at sign-in" -- or run
+Start-Windows.cmd -Autostart on  once. It then starts minimized, without
+opening the browser (the page is at http://127.0.0.1:8090/starter/ as usual).
+It is one file, "Tsum Tsum Starter.cmd", in your Startup folder; "Turn off",
+Start-Windows.cmd -Autostart off, or deleting that file undoes it. Moved this
+folder? Turn it on again from the new place.
+
 
 Linux
 -----

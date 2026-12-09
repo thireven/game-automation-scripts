@@ -294,7 +294,9 @@ the page's **Update the starter**, tsum-stats exits 76 (`SITE_RELOAD_CODE`,
 passed as `GAP_STARTER_RELOAD_CODE`) and the launcher starts itself again.
 On Windows, `starter/bin/win/gap.ps1` transcribes each run to `starter-log.txt` in the bundle
 (`Start-Windows.cmd` keeps the one before as `starter-log.prev.txt`, and writes
-the log itself when PowerShell never reached that script). The terminal menu and the
+the log itself when PowerShell never reached that script). `gap.ps1 -Autostart on|off`
+(`Set-Autostart` in `gap-site.ps1`) puts a file in the Startup folder that runs
+it minimized at sign-in, with `GAP_STARTER_NO_BROWSER`; tsum-stats' page writes the same file. The terminal menu and the
 command-line actions (`bin/posix`, `bin/win`) remain, and the device side is
 still only `device/gap-service.sh`, now with three hosts reading it. Its
 `watch` verb (`starter/device/PROTOCOL.md`) is what tsum-stats' watch mode polls to start GAP
