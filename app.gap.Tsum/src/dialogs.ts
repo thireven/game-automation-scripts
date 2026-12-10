@@ -365,6 +365,31 @@ Tsum.prototype.tapDialogButtonViaUi = function(box) {
   return true;
 };
 
+/**
+ * Whether the UI tree has an Android view inside `box`. A native dialog is made
+ * of views; the game draws its own popups on one full-screen surface, so a
+ * white game card (an event mission) has none. Null when the dump is unavailable.
+ */
+function uiHasViewIn(xml: string, box: DialogBox, margin: number): boolean | null {
+  if (xml === '') {
+    return null;
+  }
+  const re = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(xml)) !== null) {
+    const l = +m[1], t = +m[2], r = +m[3], b = +m[4];
+    if (r > l && b > t && l >= box.dx0 - margin && r <= box.dx1 + margin
+        && t >= box.dy0 - margin && b <= box.dy1 + margin) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Last time a light game panel was logged as not native (`Log.Dialog.NotNative`), to log it once a while. */
+let gDialogNotNativeLoggedAt = 0;
+const DialogNotNativeLogEveryMs = 10 * 60 * 1000;
+
 /** Wait out the dismiss animation, then report whether that dialog is gone (or was replaced by a different one). */
 Tsum.prototype.dialogChanged = function(box) {
   this.sleep(1200);
@@ -455,6 +480,21 @@ Tsum.prototype.dismissSystemDialog = function(hint) {
     if (box === null) {
       return dismissed;
     }
+    // Past the boot, and with no fingerprint saying it is the root warning, a
+    // light panel may be the game's own popup: its blind taps and dpad Enter
+    // then went to the game every look (41 min on an event mission card).
+    // Only a dump showing no view in the panel rules it out; no dump, go on.
+    if (hint === undefined && !this.inBoot()) {
+      const margin = Math.max(8, Math.round(this.originScreenHeight * 0.01));
+      if (uiHasViewIn(this.dumpUiXml(), box, margin) === false) {
+        if (Date.now() - gDialogNotNativeLoggedAt >= DialogNotNativeLogEveryMs) {
+          gDialogNotNativeLoggedAt = Date.now();
+          logInfo(Log.Dialog.NotNative, 'A light panel on screen is the game\'s own, not a native dialog',
+            { x: box.dx0, y: box.dy0, width: box.dx1 - box.dx0, height: box.dy1 - box.dy0, units: 'devicePx' });
+        }
+        return dismissed;
+      }
+    }
     logInfo(Log.Dialog.Detected, 'Native dialog on screen', {
       x: box.dx0,
       y: box.dy0,
@@ -512,7 +552,7 @@ const StallMaxRestarts = 3;
 
 Tsum.prototype.newStallGuard = function(where) {
   return {where: where, page: '', repeats: 0, rounds: 0, dialogTried: false, restarts: 0, noRoute: '',
-    resets: this.stallResets};
+    resets: this.stallResets, notified: false};
 };
 
 Tsum.prototype.checkStall = function(guard, page) {
@@ -587,6 +627,23 @@ Tsum.prototype.checkStall = function(guard, page) {
       autoLaunch: this.autoLaunch,
       waitMs: 30000,
     });
+    // Without a director nothing else tells the phone; with one, its request
+    // timed out. Either way the user has to look: say so once per stall.
+    if (!guard.notified) {
+      guard.notified = true;
+      const what = page === PageName.Unknown ? 'an unfamiliar screen' : 'the ' + page + ' screen';
+      gapNotify({
+        title: 'Stuck',
+        body: 'Stuck on ' + what + (this.autoLaunch
+          ? '; restarting the game ' + guard.restarts + ' times did not help. '
+          : '; turn on Auto launch app to let the script restart the game. ')
+          + (userDirectionAvailable() ? '' : 'No add-on to ask you for direction is installed. ')
+          + 'The script keeps trying; check the device.',
+        category: 'alert',
+        tag: 'stall',
+      });
+      logInfo(Log.Stall.Notified, 'Told the phone the run is stuck', { where: guard.where, page: page });
+    }
     this.saveDebugScreenshot('stall');
     // A screen the loop cannot leave is worth keeping whether or not the table
     // recognised it: either the fingerprint is wrong, or the handling is.

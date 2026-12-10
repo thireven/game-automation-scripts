@@ -575,6 +575,8 @@ namespace Log {
     DismissFailed     = 'dialog.dismissFailed',
     DpadFallback      = 'dialog.dpadFallback',
     NoButtonRow       = 'dialog.noButtonRow',
+    /** A light panel passed the pixel test but the UI tree has no view in it: the game's own popup. */
+    NotNative         = 'dialog.notNative',
     /** A dialog with no buttons at all, during startup: the game hung on its splash. `restarts` so far this boot. */
     RestartingBlank   = 'dialog.restartingBlank',
     ScreenSaved       = 'dialog.screenSaved',
@@ -589,6 +591,8 @@ namespace Log {
   export const enum Stall {
     CheckingDialog = 'stall.checkingDialog',
     GivingUp       = 'stall.givingUp',
+    /** The phone was told the run is stuck (once per stall, at its first give-up). */
+    Notified       = 'stall.notified',
     RestartingApp  = 'stall.restartingApp',
   }
 

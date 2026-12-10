@@ -1139,6 +1139,8 @@ interface StallGuard {
   noRoute: PageName | '';
   /** `Tsum#stallResets` when last checked: a direction request since starts the count over. */
   resets: number;
+  /** The phone was told this stall gave up (`gapNotify`), so it is not told again every few minutes. */
+  notified: boolean;
 }
 
 // --- Click Assist (clickAssist.ts) ---
