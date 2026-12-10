@@ -91,7 +91,9 @@ interface GapAddonHost {
   /** A card (`{card, icon, items}`) on the Stats tab, after the My Tsum card. */
   addStatsCard(card: unknown): void;
   /**
-   * Called at each run's start; at once if a run is already going. Not for a
+   * Called at each run's start; at once if a run is already going. That late
+   * call can come from GAP's sync thread while the run is parked, so it may only
+   * set state or queue a task: never tap or sleep. Not for a
    * run started for one direction request alone (the Debug tab's Direct, GAP
    * Companion's Take over on a stopped script): nothing may tap there.
    */
