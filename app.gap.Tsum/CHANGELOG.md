@@ -50,6 +50,20 @@ release note; they fold back in here when she ships.
 ### Summary
 
 **Fixes**
+- A stuck run now tells GAP Companion once restarting the game has not helped, even without the direction add-on.
+- The game's own white popups (an event mission card) are no longer mistaken for Android dialogs.
+
+### Fixed
+
+- **Stuck runs notify** (`src/dialogs.ts`, `stall.notified`). The first
+  `stall.givingUp` of a stall sends a `stall`-tagged alert through `gapNotify`.
+  Before, a device without a director add-on gave up silently every 4 min (41
+  min on an event mission card, add-ons gone after a relink).
+- **Native dialog check asks the UI tree** (`src/dialogs.ts`,
+  `dialog.notNative`). Past the boot and without a page hint,
+  `dismissSystemDialog` acts on a light panel only if the uiautomator dump has
+  a view inside it; the game's GL popups have none. No dump: pixels only, as
+  before. Each look on that card had spent ~6 s on taps and a dpad Enter.
 
 ## [6.0b45]
 
@@ -62,8 +76,6 @@ release note; they fold back in here when she ships.
 
 **Fixes**
 - A game that restarts mid-round no longer leaves the script playing a round that is gone; it starts over from the title.
-- A stuck run now tells GAP Companion once restarting the game has not helped, even without the direction add-on.
-- The game's own white popups (an event mission card) are no longer mistaken for Android dialogs and pressed blindly.
 
 ### Added
 
@@ -88,15 +100,6 @@ release note; they fold back in here when she ships.
   count, no between-rounds delay, straight back in from the title. Without the
   shell, two title looks in a row. Before, it waited 20 s on the title and
   wrote an empty row.
-- **Stuck runs notify** (`src/dialogs.ts`, `stall.notified`). The first
-  `stall.givingUp` of a stall sends a `stall`-tagged alert through `gapNotify`.
-  Before, a device without a director add-on gave up silently every 4 min (41
-  min on an event mission card, add-ons gone after a relink).
-- **Native dialog check asks the UI tree** (`src/dialogs.ts`,
-  `dialog.notNative`). Past the boot and without a page hint,
-  `dismissSystemDialog` acts on a light panel only if the uiautomator dump has
-  a view inside it; the game's GL popups have none. No dump: pixels only, as
-  before. Each look on that card had spent ~6 s on taps and a dpad Enter.
 
 ## [6.0b44]
 
