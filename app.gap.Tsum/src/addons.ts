@@ -7,7 +7,8 @@
 // (src/companion.ts, src/companionScreens.ts), at a run's start and end
 // (`buildRun` / `endRun`, src/index.ts), when the pre-round screen's tsum is
 // read (`identifyMyTsum`, src/roundStats.ts) and after each round's stats row
-// (`finishRoundStats`, src/roundStats.ts), and on unknown screens
+// (`finishRoundStats`, src/roundStats.ts), when a chore's turn is done
+// (`gapAddonsChoreDone`: mail.ts, hearts.ts, levelCap.ts, boxes.ts), and on unknown screens
 // (`dismiss.addonScreen`, src/pageHandlers.ts). One add-on may be the director, which
 // answers user direction requests (`requestUserDirection`, `gapDirect`,
 // src/companion.ts). Workflow nodes need no hook: an add-on calls
@@ -19,7 +20,7 @@
 // at `JobPriority.AddonNow`; its constants, probes and texts stay in the add-on.
 // Bump GAP_ADDON_API when a change here would break an existing add-on, and
 // when a const enum value an add-on uses changes (tsc copies those values into
-// the add-on: JobPriority.AddonNow, PageName, CollectionSort, Log.*).
+// the add-on: JobPriority.AddonNow, PageName, CollectionSort, TaskName, Log.*).
 
 /** The hook API version. An add-on built for another one is refused. */
 const GAP_ADDON_API = 1;
@@ -101,6 +102,14 @@ interface GapAddonHost {
   /** Called as each run ends, before `ts` is cleared; also for a run whose start was not announced. */
   onRunEnd(fn: () => void): void;
   /**
+   * Called when a chore's turn is over and counts as done, from its job, its
+   * Now sweep or a workflow node: not when it stood aside for a round, yielded
+   * to a Now sweep, or the run stopped under it. `task` is the timed job it
+   * counts as (`TaskName`: receive one by one or all, send hearts, unlock
+   * level, buy boxes). On the run's thread, between taps.
+   */
+  onChoreDone(fn: (run: Tsum, task: TaskName) => void): void;
+  /**
    * Called once a round's stats row is written, with the finished score page
    * still on screen (not called when it never showed). `round` is what was read.
    */
@@ -137,6 +146,7 @@ const gAddonMyTsumCard: { facts: unknown[]; buttons: unknown[] } = { facts: [], 
 const gAddonStatsCards: unknown[] = [];
 const gAddonRunStart: { id: string; fn: (run: Tsum, controller: TsumTaskController) => void }[] = [];
 const gAddonRunEnd: { id: string; fn: () => void }[] = [];
+const gAddonChoreDone: { id: string; fn: (run: Tsum, task: TaskName) => void }[] = [];
 const gAddonRoundStats: { id: string; fn: (run: Tsum, round: RoundOutcome) => void }[] = [];
 const gAddonMyTsum: { id: string; fn: (run: Tsum, short: string, name: string) => void }[] = [];
 const gAddonScreens: { id: string; handler: GapAddonScreenHandler }[] = [];
@@ -173,6 +183,7 @@ function gapAddonRegister(id: string, api: number, install: (host: GapAddonHost)
   const buttons: unknown[] = [];
   const runStart: ((run: Tsum, controller: TsumTaskController) => void)[] = [];
   const runEnd: (() => void)[] = [];
+  const choreDone: ((run: Tsum, task: TaskName) => void)[] = [];
   const statsCards: unknown[] = [];
   const roundStats: ((run: Tsum, round: RoundOutcome) => void)[] = [];
   const myTsum: ((run: Tsum, short: string, name: string) => void)[] = [];
@@ -191,6 +202,7 @@ function gapAddonRegister(id: string, api: number, install: (host: GapAddonHost)
     addStatsCard: function(card) { statsCards.push(card); },
     onRunStart: function(fn) { runStart.push(fn); },
     onRunEnd: function(fn) { runEnd.push(fn); },
+    onChoreDone: function(fn) { choreDone.push(fn); },
     onRoundStats: function(fn) { roundStats.push(fn); },
     onMyTsum: function(fn) { myTsum.push(fn); },
     setDirector: function(d) {
@@ -240,6 +252,7 @@ function gapAddonRegister(id: string, api: number, install: (host: GapAddonHost)
   gAddonMyTsumCard.buttons.push(...buttons);
   gAddonStatsCards.push(...statsCards);
   runEnd.forEach(function(fn) { gAddonRunEnd.push({ id: id, fn: fn }); });
+  choreDone.forEach(function(fn) { gAddonChoreDone.push({ id: id, fn: fn }); });
   roundStats.forEach(function(fn) { gAddonRoundStats.push({ id: id, fn: fn }); });
   myTsum.forEach(function(fn) { gAddonMyTsum.push({ id: id, fn: fn }); });
   screens.forEach(function(h) { gAddonScreens.push({ id: id, handler: h }); });
@@ -305,6 +318,14 @@ function gapAddonsRunStart(run: Tsum, controller: TsumTaskController): void {
   for (let i = 0; i < gAddonRunStart.length; i++) {
     const entry = gAddonRunStart[i];
     gapAddonCall(entry.id, 'onRunStart', function() { entry.fn(run, controller); });
+  }
+}
+
+/** Called by the chores (mail.ts, hearts.ts, levelCap.ts, boxes.ts) when a turn counts as done. */
+function gapAddonsChoreDone(run: Tsum, task: TaskName): void {
+  for (let i = 0; i < gAddonChoreDone.length; i++) {
+    const entry = gAddonChoreDone[i];
+    gapAddonCall(entry.id, 'onChoreDone', function() { entry.fn(run, task); });
   }
 }
 

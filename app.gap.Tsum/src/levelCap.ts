@@ -666,13 +666,21 @@ Tsum.prototype.taskAutoUnlockLevel = function() {
   if (previous === null) {
     logInfo(Log.Unlock.End);
     this.lastChore = { raised: 0, reason: 'sort failed' };
+    // A stop during the sort reads as a failed sort too.
+    if (this.isRunning) {
+      gapAddonsChoreDone(this, TaskName.UnlockLevel);
+    }
     return true;
   }
   const outcome = this.raiseCappedCards();
   this.lastChore = outcome;
   this.restoreCollectionSort(previous, CollectionSort.LevelLock);
+  // null: the run stopped under it. A stop can also end it with a reason ('raise failed').
   if (outcome !== null) {
     logInfo(Log.Unlock.End, outcome);
+    if (this.isRunning) {
+      gapAddonsChoreDone(this, TaskName.UnlockLevel);
+    }
   }
   return true;
 }

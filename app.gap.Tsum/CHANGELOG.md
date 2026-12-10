@@ -53,6 +53,14 @@ release note; they fold back in here when she ships.
 - A stuck run now tells GAP Companion once restarting the game has not helped, even without the direction add-on.
 - The game's own white popups (an event mission card) are no longer mistaken for Android dialogs.
 
+### Added
+
+- **Add-on hook `onChoreDone`** (`src/addons.ts`): called with the run and the
+  timed job's `TaskName` when receive, send hearts, unlock or buy boxes
+  finishes a turn that counts; not when it stood aside for a round, yielded to
+  a Now sweep, or was stopped. Covers Now sweeps and workflow nodes. Additive,
+  so `GAP_ADDON_API` stays 1.
+
 ### Fixed
 
 - **Stuck runs notify** (`src/dialogs.ts`, `stall.notified`). The first

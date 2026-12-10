@@ -19,6 +19,9 @@
 /** Budget for one panel of the receive-all choreography to arrive or leave. */
 const ReceiveAllSettleMs = 3000;
 
+/** True while receive one by one runs receive all inside its own turn: one turn, one `onChoreDone`. */
+let gReceiveAllNested = false;
+
 Tsum.prototype.taskReceiveAllItems = function() {
   if (roundInProgress()) {
     return;
@@ -44,6 +47,9 @@ Tsum.prototype.taskReceiveAllItems = function() {
   this.tap(Button.outClose);
   gPages.navigate(PageName.FriendPage);
   logInfo(Log.Gifts.AllReceived);
+  if (this.isRunning && !gReceiveAllNested) {
+    gapAddonsChoreDone(this, TaskName.ReceiveAllItems);
+  }
 }
 
 Tsum.prototype.fetchAllMails = function() {
@@ -356,7 +362,12 @@ Tsum.prototype.taskReceiveOneItem = function() {
         if (receivedCount <= 5 + receivedHeartWithoutCoins) {
           this.sleep(2000);
           logDebug(Log.Gifts.ReceiveOneReceiveAll, { receivedCount: receivedCount });
-          this.taskReceiveAllItems();
+          gReceiveAllNested = true;
+          try {
+            this.taskReceiveAllItems();
+          } finally {
+            gReceiveAllNested = false;
+          }
           this.tap(Button.outReceive);
           this.sleep(1500);
         }
@@ -481,5 +492,9 @@ Tsum.prototype.taskReceiveOneItem = function() {
       }
       this.sleep(1000);
     }
+  }
+  // Done unless the run stopped or a Now sweep took the screen.
+  if (this.isRunning && !this.yieldAsked) {
+    gapAddonsChoreDone(this, TaskName.ReceiveOneItem);
   }
 }

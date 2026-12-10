@@ -576,6 +576,7 @@ let hookRan = false;
 let started = null;
 const roundStatsSeen = [];
 const myTsumSeen = [];
+const choreSeen = [];
 // A run already going: an add-on that loads now catches up on onRunStart.
 run('gRunActive = true; gAddonRunStarted = true; ts = { fake: 1 }; var realController = gTaskController; gTaskController = { fake: 2 }');
 check('addons: a test add-on registers',
@@ -589,6 +590,7 @@ check('addons: a test add-on registers',
     host.addMyTsumCard({ facts: [{ label: 'Test', bind: 'state.info.testInfo' }], buttons: [{ button: 'test.echo' }] });
     host.onRunStart((r, controller) => { started = { r, controller }; });
     host.onRunEnd(() => { hookRan = true; });
+    host.onChoreDone((r, task) => { choreSeen.push({ r, task }); throw new Error('reads nothing'); });
     host.addStatsCard({ card: 'Test card', icon: 'coins', items: [{ stats: [{ label: 'T', bind: 'state.info.testInfo' }] }] });
     host.onRoundStats((r, round) => { roundStatsSeen.push({ r, round }); throw new Error('reads nothing'); });
     host.onMyTsum((r, short, name) => { myTsumSeen.push({ r, short, name }); throw new Error('reads nothing'); });
@@ -623,6 +625,33 @@ run(`var gapCheckReadRun = { fake: 6, banner: function() {}, applyAutoSkillLevel
 check('addons: onMyTsum gets the run, short id and name of a confident read only; a throw stays in the add-on',
   myTsumSeen.length === 1 && myTsumSeen[0].r.fake === 6 && myTsumSeen[0].short === 'snowwhite'
   && myTsumSeen[0].name === 'Snow White', myTsumSeen);
+// onChoreDone: called directly, then from two real chores on a stand-in run.
+ctx.gapAddonsChoreDone({ fake: 7 }, 'sendHearts');
+check('addons: onChoreDone gets the run and the task; a throw stays in the add-on',
+  choreSeen.length === 1 && choreSeen[0].r.fake === 7 && choreSeen[0].task === 'sendHearts', choreSeen);
+run(`var gapCheckChoreRun = { isRunning: true, yieldAsked: false, lastChore: null,
+  sortCollection: function() { return null; }, buyBoxes: function() { return { bought: 0, reason: 'stood aside' }; } };
+  var gapCheckRealRound = roundInProgress; var gapCheckRealPages = gPages;
+  roundInProgress = function() { return true; }; gPages = { navigate: function() {} };
+  Tsum.prototype.taskAutoUnlockLevel.call(gapCheckChoreRun);
+  roundInProgress = function() { return false; };
+  Tsum.prototype.taskAutoUnlockLevel.call(gapCheckChoreRun);
+  Tsum.prototype.taskBuyBoxes.call(gapCheckChoreRun);
+  roundInProgress = gapCheckRealRound; gPages = gapCheckRealPages;`);
+check('addons: onChoreDone not called for a stand-aside or a yielded sweep, called for a finished one',
+  choreSeen.length === 2 && choreSeen[1].task === 'autoUnlockLevel', choreSeen.map((c) => c.task));
+// A stop during the sort (or a box tab that never came) ends the chore with a reason: not done.
+run(`var gapCheckStopRun = { isRunning: true, yieldAsked: false, lastChore: null,
+  sortCollection: function() { this.isRunning = false; return null; },
+  buyBoxes: function() { this.isRunning = false; return { bought: 0, reason: 'box unavailable' }; } };
+  var gapCheckRealRound2 = roundInProgress; var gapCheckRealPages2 = gPages;
+  roundInProgress = function() { return false; }; gPages = { navigate: function() {} };
+  Tsum.prototype.taskAutoUnlockLevel.call(gapCheckStopRun);
+  gapCheckStopRun.isRunning = true;
+  Tsum.prototype.taskBuyBoxes.call(gapCheckStopRun);
+  roundInProgress = gapCheckRealRound2; gPages = gapCheckRealPages2;`);
+check('addons: onChoreDone not called when the run stopped inside unlock or boxes',
+  choreSeen.length === 2, choreSeen.map((c) => c.task));
 check('addons: task label merged', screens.maps.tasks.testTask === 'Testing'
   && screens.maps.tasks.buyBoxes === 'Buying boxes', screens.maps.tasks);
 check('addons: state info merged', JSON.parse(ctx.gapRemoteState()).info.testInfo === 7);

@@ -608,6 +608,10 @@ Tsum.prototype.taskSendHearts = function() {
   while (this.isRunning) {
     if (!this.sweepHearts(this.sendHeartsDownwards, startTime)) {
       logDebug(Log.Hearts.SendTaskUnfinished, {downwards: this.sendHeartsDownwards});
+      // Out of time or network: this turn is over all the same. A yield or a stop is not.
+      if (this.isRunning && !this.yieldAsked) {
+        gapAddonsChoreDone(this, TaskName.SendHearts);
+      }
       return;
     }
     if (!this.sendHeartsDownwards) {
@@ -630,6 +634,9 @@ Tsum.prototype.taskSendHearts = function() {
     this.friendPageGoToSelf();
   }
   logInfo(Log.Hearts.SendDone);
+  if (this.isRunning) {
+    gapAddonsChoreDone(this, TaskName.SendHearts);
+  }
 }
 
 // `hearts.json` holds one thing: how many hearts this account has

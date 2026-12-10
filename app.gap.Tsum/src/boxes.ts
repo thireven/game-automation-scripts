@@ -668,6 +668,10 @@ Tsum.prototype.taskBuyBoxes = function() {
   if (outcome !== null) {
     logInfo(Log.Box.End, outcome);
   }
+  // A stop can end it with a reason too ('box unavailable'); 'stood aside': a Now sweep took the screen.
+  if (this.isRunning && outcome !== null && outcome.reason !== 'stood aside') {
+    gapAddonsChoreDone(this, TaskName.BuyBoxes);
+  }
   return true;
 }
 
