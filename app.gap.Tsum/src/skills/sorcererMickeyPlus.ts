@@ -11,13 +11,10 @@
 //
 // So the activation only arms the hats for this round (`gSorcerer`). While
 // armed:
-//   - each scan links one chain, its longest, capped by "Maximum Chain Number"
-//     unless `armedUncapped` (`chainLimits`,
+//   - each scan links one chain, its longest, uncapped (`chainLimits`,
 //     `orderPaths`): its bubble is the next hat's, a longer chain makes a
 //     bigger blast, and the next scan moves the bubble before another chain
-//     can be drawn over it (four chains a scan blasted waiting bubbles in place).
-//     That chain waits until its tsums are at rest (`sorcererSettled`, up to
-//     1s), so a 7+ one is not broken by tsums still falling;
+//     can be drawn over it (four chains a scan blasted waiting bubbles in place);
 //   - each scan looks for magic bubbles first (`watchScan`) and drags each to
 //     the next spot of a layout spread to cover the most board (`spots`): two
 //     to the left and right halves, three to the bottom corners and the top
@@ -74,12 +71,14 @@ var SorcererMickeyConfig = {
   // where one moved, and its bubble is sized by what the game took: in the
   // 6.0b31 runs, 9 scans in hat windows drew a 7+ chain and all 22 bubbles
   // dropped were small. After `chainHoldMs` of waiting it is drawn anyway.
+  // 0 (off since 6.0b47): each wait was a scan with no chain, which the play
+  // loop counts as barren, and players saw fewer coins than on 6.0b30.
   chainRestPx: 4,
-  chainHoldMs: 1000,
+  chainHoldMs: 0,
   // While armed, chains ignore "Maximum Chain Number" (true) or keep to it
-  // (false). At 7 both make the big bubble; the capped drag is shorter, so
-  // less likely to break.
-  armedUncapped: false,
+  // (false). Uncapped since 6.0b47: the setting defaults to 5, and only a 7+
+  // chain makes the big bubble.
+  armedUncapped: true,
   // Most one scan spends on drops, in gestures (beyond the hats left) and
   // time; the rest waits for the next scan. Generous: handing back with a
   // bubble still up lets the play loop chain over it.
@@ -1021,6 +1020,4 @@ registerSkill({
     return sorcererArmed(ts)
       ? sorcererSettled(paths.slice().sort((a, b) => b.length - a.length), board) : paths;
   },
-  // Logs how much of each armed chain the game counted (`Log.Board.ChainDrawn`).
-  readsChainCounter: sorcererArmed,
 });

@@ -49,17 +49,18 @@ release note; they fold back in here when she ships.
 
 ### Summary
 
-**Additions**
-
-*Area*
--
-
 **Fixes**
--
+- Sorcerer Mickey+ plays like 6.0b30 again: hat chains make big magic bubbles at the default Maximum Chain Number, with no pause before each chain.
 
 ### Changed
 
--
+- **Sorcerer Mickey+ back to 6.0b30's armed chains**
+  (`src/skills/sorcererMickeyPlus.ts`). Three 6.0b31 changes were undone:
+  - `armedUncapped: true`: the default cap of 5 meant no armed chain reached
+    the 7 a big bubble needs.
+  - `chainHoldMs: 0`: the wait for tsums to settle (up to 1s) handed the play
+    loop empty scans, which it counts as barren (and may answer with the Fan).
+  - The chain counter read (60ms plus a capture before each armed release) is gone.
 
 ## [6.0b46]
 
