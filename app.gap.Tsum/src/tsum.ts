@@ -1457,6 +1457,10 @@ Tsum.prototype.directUnknownPage = function() {
     logDebug(Log.Direct.Skipped, { reason: 'moving', unknownMs: unknownMs });
     return true;
   }
+  // An empty dialog over the splash has nothing to answer: relaunch instead.
+  if (this.restartOnBlankDialog()) {
+    return true;
+  }
   // A native dialog (the root warning) is the script's to answer, not the user's.
   // Only one the UI tree confirms: a light game popup can pass the pixel test.
   const box = this.findSystemDialog();

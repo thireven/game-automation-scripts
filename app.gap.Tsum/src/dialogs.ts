@@ -409,6 +409,10 @@ Tsum.prototype.dialogChanged = function(box) {
  * dpi, so it is worth a try, but only after the two self-calibrating paths.
  */
 Tsum.prototype.tryDismissDialog = function(box, hint) {
+  // Nothing to press: the dpad and blind taps below only waste a minute.
+  if (this.restartOnBlankDialog()) {
+    return true;
+  }
   const btn = this.findDialogButton(box);
   let hasButton = btn !== null;
   if (btn !== null) {
@@ -466,6 +470,30 @@ Tsum.prototype.tryDismissDialog = function(box, hint) {
 
 /** Restarts per boot for a buttonless dialog before falling back to asking the user. */
 const BlankDialogMaxRestarts = 2;
+
+/**
+ * Whether the UI tree is an empty native dialog: an AlertDialog panel with no
+ * text and nothing to tap. The game leaves one over its splash when it hangs
+ * starting up (its loading box never draws); only a fresh launch clears it.
+ */
+function isBlankNativeDialog(xml: string): boolean {
+  return xml.indexOf(':id/parentPanel"') !== -1
+    && !/ text="[^"]/.test(xml)
+    && xml.indexOf('clickable="true"') === -1;
+}
+
+Tsum.prototype.restartOnBlankDialog = function() {
+  if (!this.autoLaunch || this.blankDialogRestarts >= BlankDialogMaxRestarts) {
+    return false;
+  }
+  if (!isBlankNativeDialog(this.dumpUiXml())) {
+    return false;
+  }
+  this.blankDialogRestarts++;
+  logWarn(Log.Dialog.RestartingBlank, 'An empty dialog over the game; restarting it',
+    { restarts: this.blankDialogRestarts, maxRestarts: BlankDialogMaxRestarts });
+  return this.forceRestartApp();
+};
 
 /**
  * Dismiss any native dialog on screen (root warning, permission prompt) by

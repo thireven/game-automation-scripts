@@ -1883,6 +1883,8 @@ interface Tsum {
   tapDialogButtonViaUi(box: DialogBox): boolean;
   dialogChanged(box: DialogBox): boolean;
   tryDismissDialog(box: DialogBox, hint?: Coord): boolean;
+  /** Force-restart the game if an empty native dialog (no text, no buttons) is up. */
+  restartOnBlankDialog(): boolean;
   dismissSystemDialog(hint?: Coord): boolean;
   saveDebugScreenshot(tag: string): void;
   newStallGuard(where: string): StallGuard;

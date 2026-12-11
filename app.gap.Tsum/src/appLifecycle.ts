@@ -304,6 +304,10 @@ function startTsumTsumApp(build: GameBuild): void {
 const AppUpWaitMs = 30000;
 /** Between looks while it comes up. */
 const AppUpPollMs = 500;
+/** Into a launch with no known screen, start checking for an empty dialog over the splash. */
+const BlankDialogCheckAfterMs = 8000;
+/** Between those checks (each is a ~1 s UI dump). */
+const BlankDialogCheckEveryMs = 5000;
 /** Budget for a force-stopped game to leave the foreground. */
 const AppOffWaitMs = 3000;
 /** Between focus checks while it goes. */
@@ -350,6 +354,7 @@ Tsum.prototype.awaitAppUp = function() {
   const startedAt = Date.now();
   const deadline = startedAt + AppUpWaitMs;
   let looks = 0;
+  let blankCheckAt = startedAt + BlankDialogCheckAfterMs;
   while (this.isRunning && Date.now() < deadline) {
     if (this.isAppOn()) {
       const page = gPages.peek(1, 0);
@@ -357,6 +362,13 @@ Tsum.prototype.awaitAppUp = function() {
       if (page !== null) {
         logDebug(Log.App.Up, { ms: Date.now() - startedAt, looks: looks, page: page.name });
         return true;
+      }
+      // A splash under an empty dialog never moves on; a UI dump spots it.
+      if (Date.now() >= blankCheckAt) {
+        blankCheckAt = Date.now() + BlankDialogCheckEveryMs;
+        if (this.restartOnBlankDialog()) {
+          return true;
+        }
       }
     } else if (looks > 0 && !gameRunning(this.gameBuild())) {
       // It came up, then died: waiting out the budget only delays the next

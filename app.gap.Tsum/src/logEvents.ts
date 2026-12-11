@@ -577,7 +577,7 @@ namespace Log {
     NoButtonRow       = 'dialog.noButtonRow',
     /** A light panel passed the pixel test but the UI tree has no view in it: the game's own popup. */
     NotNative         = 'dialog.notNative',
-    /** A dialog with no buttons at all, during startup: the game hung on its splash. `restarts` so far this boot. */
+    /** An empty dialog (no text, no buttons): the game hung on its splash. `restarts` so far this boot. */
     RestartingBlank   = 'dialog.restartingBlank',
     ScreenSaved       = 'dialog.screenSaved',
     ScreenSaveFailed  = 'dialog.screenSaveFailed',

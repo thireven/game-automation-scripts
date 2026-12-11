@@ -45,6 +45,21 @@ long reasoning belong in the design docs (`OBSCURED_BOARD.md`, `LOGGING.md`,
 while she stays off the production build, so her work does not reach the
 release note; they fold back in here when she ships.
 
+## [6.0b48]
+
+### Summary
+
+**Fixes**
+- Startup no longer stalls on an empty white box over the splash screen: the game is closed and relaunched.
+
+### Changed
+
+- **Empty dialog over the splash restarts the game** (`src/dialogs.ts` `restartOnBlankDialog`).
+  A native dialog with no text and no buttons is caught from the UI dump
+  during `awaitAppUp` (from 8 s, every 5 s), before user direction, and
+  before any dismiss attempt; up to 2 restarts a boot. It used to reach the
+  restart only through the boot taps, so it asked the phone instead.
+
 ## [6.0b47]
 
 ### Summary
