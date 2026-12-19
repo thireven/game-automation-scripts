@@ -589,6 +589,8 @@ const enum PageName {
   // The tip card ("Making Magical Bubbles", "Pink-Eared Tsum Tsum") the
   // coloring event opens over its page when a new mission unlocks.
   EventTip = 'EventTip',
+  // The mission bingo card while it plays its newly cleared missions.
+  BingoCard = 'BingoCard',
   // Home / navigation
   StartPage = 'StartPage',
   FriendPage = 'FriendPage',
@@ -2470,6 +2472,56 @@ var Page = {
     back: {x: 540, y: 1400},
     next: {x: 540, y: 1400}
   },
+  // The bingo card's reward dialog, one per completed line: the same dialog
+  // titled "BINGO!". It read as `FriendInfo`, so nothing pressed its Close.
+  // The title probes sit on its flat blue outline, which is gold on GET! at
+  // the first and panel navy at the second.
+  EventGiftBingo: {
+    name: PageName.EventGift,
+    variant: 'bingo',
+    colors: [
+      {x: 431, y:  539, r:  26, g: 193, b: 233, match: true, threshold: 50},  // header band
+      {x: 119, y:  551, r:  26, g: 197, b: 233, match: true, threshold: 50},  // header band
+      {x: 275, y: 1217, r:  31, g: 197, b: 238, match: true, threshold: 50},  // footer band
+      {x: 665, y: 1193, r:  31, g: 199, b: 239, match: true, threshold: 50},  // footer band
+      {x: 502, y:  664, r:   0, g: 121, b: 222, match: true, threshold: 80},  // BINGO! title outline
+      {x: 572, y:  671, r:   0, g: 121, b: 222, match: true, threshold: 80},  // BINGO! title outline
+      {x: 390, y: 1420, r: 250, g: 174, b:   6, match: true, threshold: 40},  // Close button, left of the text
+      {x: 700, y: 1420, r: 252, g: 175, b:   4, match: true, threshold: 40},  // Close button, right of the text
+      {x: 540, y: 1345, r: 252, g: 180, b:   4, match: true, threshold: 40}   // Close button, above the text
+    ],
+    back: {x: 540, y: 1400},
+    next: {x: 540, y: 1400}
+  },
+  // The mission bingo card after a round, playing its CLEAR banners and BINGO!
+  // lines. It waits for taps, and has no buttons until it is done; then the
+  // Card / Close / How to Play row appears and it reads as `EventMain`.
+  //
+  // Cards come in seven colours, so the card colour is never matched: these
+  // read the pale paper in the corners of the outer cells (clear of the number
+  // seals and both banners), ask only that the card's edge is not pale, and
+  // that the button row is still empty.
+  //
+  // `back` is the LEVEL line: on the card but not on a cell, so a tap landing
+  // as the buttons appear cannot open a mission.
+  BingoCard: {
+    name: PageName.BingoCard,
+    colors: [
+      {x: 142, y:  770, r: 247, g: 221, b: 214, match: true, threshold: 70},  // cell paper, left column
+      {x: 142, y: 1102, r: 247, g: 221, b: 214, match: true, threshold: 70},  // cell paper, left column
+      {x: 142, y: 1270, r: 247, g: 221, b: 214, match: true, threshold: 70},  // cell paper, left column
+      {x: 936, y:  936, r: 247, g: 221, b: 214, match: true, threshold: 70},  // cell paper, right column
+      {x: 936, y: 1102, r: 247, g: 221, b: 214, match: true, threshold: 70},  // cell paper, right column
+      {x: 936, y: 1270, r: 247, g: 221, b: 214, match: true, threshold: 70},  // cell paper, right column
+      {x: 113, y: 1300, r: 247, g: 221, b: 214, match: false, threshold: 100}, // card edge, any colour but pale
+      {x: 967, y: 1300, r: 247, g: 221, b: 214, match: false, threshold: 100}, // card edge, any colour but pale
+      {x: 170, y: 1589, r:   8, g:  18, b:  28, match: true, threshold: 40},  // no Card button
+      {x: 540, y: 1588, r:   8, g:  18, b:  28, match: true, threshold: 40},  // no Close button
+      {x: 884, y: 1600, r:   8, g:  18, b:  28, match: true, threshold: 40}   // no How to Play button
+    ],
+    back: {x: 540, y: 1440},
+    next: {x: 540, y: 1440}
+  },
   ClosePage: { // including EventPage, MyInfo, SettingPage, others
     name: PageName.ClosePage, // the close button at center bottom
     colors: [
@@ -2687,7 +2739,15 @@ var PageProfiles: PageProfileMap = {
         + 'item rather than a tsum (a Premium Ticket once its tsums are maxed). '
         + 'Also "Last Prize!" (the `lastPrize` configuration), the same dialog '
         + 'over the store once the last capsule is bought, and the JP build\'s '
-        + 'とじる button (the `jp` configuration).'
+        + 'とじる button (the `jp` configuration), and the bingo card\'s '
+        + '"BINGO!" line reward (the `bingo` configuration).'
+  },
+  BingoCard: {
+    kind: PageKind.Permanent,
+    roles: [PageRole.PreTally],
+    note: 'The mission bingo card playing its newly cleared missions after a '
+        + 'round. Each step waits for a tap; once done its buttons appear and '
+        + 'it reads as `EventMain`.'
   },
   EventTip: {
     kind: PageKind.Permanent,
@@ -3875,10 +3935,17 @@ var PageRoutes: PageRouteMap = {
   EventCardReveal: [
     { via: PageAnchor.Back, to: PageName.EventGift, source: RouteSource.Handler }
   ],
-  // Two destinations for one Close, by what raised it: the event's card reveal
-  // leads back to the event, the Pick-Up Capsule's item prize to the store.
+  // The bingo card: a tap plays the next cleared mission, raises a line's
+  // reward, or ends on the card with its buttons out.
+  BingoCard: [
+    { via: PageAnchor.Back, to: PageName.EventGift, source: RouteSource.Handler },
+    { via: PageAnchor.Back, to: PageName.EventMain, source: RouteSource.Handler }
+  ],
+  // By what raised it: the event's card reveal leads back to the event, a bingo
+  // line to its card, the Pick-Up Capsule's item prize to the store.
   EventGift: [
     { via: PageAnchor.Back, to: PageName.EventMain, source: RouteSource.Handler },
+    { via: PageAnchor.Back, to: PageName.BingoCard, source: RouteSource.Handler },
     { via: PageAnchor.Back, to: PageName.TsumTsumStorePage, source: RouteSource.Declared }
   ],
   // The tip card is drawn over the event page; Close leaves that behind.

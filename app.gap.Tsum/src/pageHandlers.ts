@@ -442,6 +442,22 @@ gPages.subscribe({
 });
 
 gPages.subscribe({
+  id: 'dismiss.bingoCard',
+  category: PageCategory.Dismiss,
+  what: 'Tap the bingo card through its newly cleared missions. Each CLEAR banner and '
+      + 'BINGO! line waits for a tap; the line rewards are closed by dismiss.eventGift, '
+      + 'and the finished card, with its buttons out, by dismiss.eventMain.',
+  pages: [PageName.BingoCard],
+  every: true,
+  steps: [
+    { do: 'log', event: Log.Page.BingoCardTapping, message: 'Bingo card, tapping through its cleared missions' },
+    { do: 'tap', anchor: PageAnchor.Back },
+    // Blind: the card keeps animating, so there is no still frame to wait for.
+    { do: 'sleep', ms: 500 }
+  ]
+});
+
+gPages.subscribe({
   id: 'dismiss.errorToTitle',
   category: PageCategory.Dismiss,
   what: 'Press Close on the game\'s error dialog ("Returning to Title Screen"). It is '

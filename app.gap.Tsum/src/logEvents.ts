@@ -103,6 +103,7 @@ namespace Log {
     EventGiftClosing      = 'page.eventGift.closing',
     EventMainClosing      = 'page.eventMain.closing',
     EventTipClosing       = 'page.eventTip.closing',
+    BingoCardTapping      = 'page.bingoCard.tapping',
     Friends               = 'page.friends',
     GameResuming          = 'page.gamePause.resuming',
     HeldOff               = 'page.heldOff',

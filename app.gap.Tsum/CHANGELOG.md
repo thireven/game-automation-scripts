@@ -52,8 +52,16 @@ release note; they fold back in here when she ships.
 **Fixes**
 - Point Battles no longer ask "Which Tsum?" before every battle.
 - The daily Login Bonus dialog is closed instead of leaving the script stuck on it.
+- Bingo cards no longer get stuck after a round: completed missions are tapped through and every reward is closed.
 
 ### Changed
+
+- **Bingo card played through after a round** (`BingoCard`, `EventGiftBingo` in
+  `src/data.ts`, `dismiss.bingoCard` in `src/pageHandlers.ts`). The animating
+  card read as `unknown` and its BINGO! reward as `FriendInfo`, so neither was
+  pressed. The card is tapped until its buttons appear (`EventMain`).
+  Fingerprinted from INTL frames of a red card; the probes avoid the card
+  colour, as the game has seven.
 
 - **Login Bonus dialog recognised and closed** (`LoginBonus` in `src/data.ts`,
   `dismiss.loginBonus` in `src/pageHandlers.ts`). It read as `unknown`, so
