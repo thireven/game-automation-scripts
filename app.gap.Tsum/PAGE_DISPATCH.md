@@ -236,7 +236,7 @@ roles put it in and in no other.
 | `NetworkDisable` | permanent | `interrupt` | — | — | — | OK button. |
 | `NetworkTimeout` | permanent | `interrupt` | — | — | — | OK button. |
 | `ErrorToTitle` | permanent | `interrupt` | — | — | — | The game's error dialog that ends "Returning to Title Screen". Close sends the game back to its title without a new process, so seeing it starts the boot phase. |
-| `LoginBonus` | permanent | `interrupt` | — | — | — | The daily "Login Bonus" gift dialog shown as the game comes up. Close; the gift waits in the mailbox. |
+| `LoginBonus` | permanent | `interrupt` | — | — | — | The daily "Login Bonus" gift dialog shown as the game comes up. Close; the gift waits in the mailbox. Also the JP build's ログインボーナス! with とじる (the `jp` configuration). |
 | `ExtraUpdate` | permanent | — | — | — | — | OK / Cancel. |
 | `unknown` | permanent | — | — | — | — | What the router reports when nothing fingerprinted. Permanent is the safe reading: an unrecognised screen that would have cleared itself costs one wasted escape attempt, where treating a stuck one as transient would wait forever. |
 

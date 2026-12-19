@@ -58,7 +58,8 @@ release note; they fold back in here when she ships.
 - **Login Bonus dialog recognised and closed** (`LoginBonus` in `src/data.ts`,
   `dismiss.loginBonus` in `src/pageHandlers.ts`). It read as `unknown`, so
   nothing pressed its Close. Fingerprinted on the cyan bands, the title and
-  Close, from one INTL MuMu frame.
+  Close, from one INTL MuMu frame; `LoginBonusJp` covers the JP build's
+  ログインボーナス! / とじる from one BlueStacks frame.
 
 - **No MyTsum read on a pre-round screen without the button** (`src/roundStats.ts`
   `myTsumButtonShown`, `MyTsumButton` in `src/data.ts`). As of game 12.12 a Point

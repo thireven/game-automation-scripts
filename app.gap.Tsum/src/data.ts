@@ -2073,6 +2073,27 @@ var Page = {
     back: {x: 540, y: 1490},
     next: {x: 540, y: 1490}
   },
+  // The JP build's Login Bonus: the same dialog with ログインボーナス! as its
+  // title and とじる on the button. Only the title probes differ; both read
+  // panel blue on the INTL frame, as the INTL title probes do here.
+  // Measured on one JP BlueStacks frame, 2026-12.
+  LoginBonusJp: {
+    name: PageName.LoginBonus,
+    variant: 'jp',
+    colors: [
+      {x:  120, y:  600, r:  33, g: 198, b: 230, match: true, threshold: 50},  // header band
+      {x:  960, y:  600, r:  33, g: 194, b: 230, match: true, threshold: 50},  // header band
+      {x:  200, y: 1256, r:  33, g: 202, b: 239, match: true, threshold: 50},  // footer band
+      {x:  880, y: 1256, r:  33, g: 194, b: 230, match: true, threshold: 50},  // footer band
+      {x:  292, y:  698, r: 255, g: 247, b: 115, match: true, threshold: 50},  // title, ロ
+      {x:  888, y:  698, r: 255, g: 251, b: 115, match: true, threshold: 50},  // title, !
+      {x:  400, y: 1490, r: 239, g: 174, b:   8, match: true, threshold: 40},  // とじる, left of the text
+      {x:  690, y: 1490, r: 239, g: 174, b:   8, match: true, threshold: 40},  // とじる, right of the text
+      {x:  540, y: 1424, r: 247, g: 182, b:   8, match: true, threshold: 40}   // とじる, above the text
+    ],
+    back: {x: 540, y: 1490},
+    next: {x: 540, y: 1490}
+  },
   FriendInfo: { // FriendInfo of Friend Page, SocailAccount of Setting Page
     name: PageName.FriendInfo,
     colors: [
@@ -2830,7 +2851,8 @@ var PageProfiles: PageProfileMap = {
     kind: PageKind.Permanent,
     roles: [PageRole.Interrupt],
     note: 'The daily "Login Bonus" gift dialog shown as the game comes up. Close; '
-        + 'the gift waits in the mailbox.'
+        + 'the gift waits in the mailbox. Also the JP build\'s ログインボーナス! with '
+        + 'とじる (the `jp` configuration).'
   },
   ExtraUpdate: {kind: PageKind.Permanent, note: 'OK / Cancel.'},
 
