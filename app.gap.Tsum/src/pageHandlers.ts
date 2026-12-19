@@ -457,6 +457,19 @@ gPages.subscribe({
 });
 
 gPages.subscribe({
+  id: 'dismiss.loginBonus',
+  category: PageCategory.Dismiss,
+  what: 'Press Close on the daily Login Bonus dialog. The gift waits in the mailbox.',
+  pages: [PageName.LoginBonus],
+  every: true,
+  steps: [
+    { do: 'log', event: Log.Page.LoginBonusClosing, message: 'Login Bonus, pressing Close' },
+    { do: 'tap', anchor: PageAnchor.Back },
+    { do: 'settle', ms: PanelGoneSettleMs }
+  ]
+});
+
+gPages.subscribe({
   id: 'dismiss.eventGift',
   category: PageCategory.Dismiss,
   what: 'Press Close on the GET! gift dialog. The game\'s generic reward dialog, '

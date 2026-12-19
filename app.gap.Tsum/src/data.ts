@@ -653,6 +653,8 @@ const enum PageName {
   NetworkTimeout = 'NetworkTimeout',
   // "ERROR CODE: n ... Returning to Title Screen." with one Close.
   ErrorToTitle = 'ErrorToTitle',
+  // The daily "Login Bonus" gift dialog shown when the game comes up. Close.
+  LoginBonus = 'LoginBonus',
   ExtraUpdate = 'ExtraUpdate',
   // Not a screen: what findPage() reports when nothing fingerprinted. No `Page`
   // entry carries it.
@@ -2050,6 +2052,27 @@ var Page = {
     back: {x: 540, y: 1400},
     next: {x: 540, y: 1400}
   },
+  // The daily "Login Bonus" dialog ("You got a gift!") over the month's
+  // login calendar. Same chrome as `EventGift` but taller, so its bands and
+  // Close sit lower. The gift and the calendar behind change, so only the
+  // frame, the title and Close are probed. Measured on one INTL MuMu frame,
+  // 2026-12.
+  LoginBonus: {
+    name: PageName.LoginBonus,
+    colors: [
+      {x:  120, y:  600, r:  33, g: 199, b: 239, match: true, threshold: 50},  // header band
+      {x:  960, y:  600, r:  33, g: 195, b: 231, match: true, threshold: 50},  // header band
+      {x:  200, y: 1256, r:  33, g: 203, b: 247, match: true, threshold: 50},  // footer band
+      {x:  880, y: 1256, r:  33, g: 195, b: 231, match: true, threshold: 50},  // footer band
+      {x:  250, y:  694, r: 255, g: 251, b: 107, match: true, threshold: 50},  // title, the L's stem
+      {x:  554, y:  696, r: 255, g: 251, b: 107, match: true, threshold: 50},  // title, the B's stem
+      {x:  400, y: 1490, r: 247, g: 174, b:   8, match: true, threshold: 40},  // Close, left of the text
+      {x:  690, y: 1490, r: 247, g: 174, b:   8, match: true, threshold: 40},  // Close, right of the text
+      {x:  540, y: 1424, r: 247, g: 182, b:   8, match: true, threshold: 40}   // Close, above the text
+    ],
+    back: {x: 540, y: 1490},
+    next: {x: 540, y: 1490}
+  },
   FriendInfo: { // FriendInfo of Friend Page, SocailAccount of Setting Page
     name: PageName.FriendInfo,
     colors: [
@@ -2802,6 +2825,12 @@ var PageProfiles: PageProfileMap = {
     note: 'The game\'s error dialog that ends "Returning to Title Screen". Close '
         + 'sends the game back to its title without a new process, so seeing it '
         + 'starts the boot phase.'
+  },
+  LoginBonus: {
+    kind: PageKind.Permanent,
+    roles: [PageRole.Interrupt],
+    note: 'The daily "Login Bonus" gift dialog shown as the game comes up. Close; '
+        + 'the gift waits in the mailbox.'
   },
   ExtraUpdate: {kind: PageKind.Permanent, note: 'OK / Cancel.'},
 
@@ -3989,5 +4018,9 @@ var PageRoutes: PageRouteMap = {
   // dismiss.errorToTitle: Close, onto the title screen.
   ErrorToTitle: [
     { via: PageAnchor.Back, to: PageName.TitleWait, source: RouteSource.Handler }
+  ],
+  // dismiss.loginBonus: Close, onto the month's login calendar.
+  LoginBonus: [
+    { via: PageAnchor.Back, source: RouteSource.Handler }
   ],
 };

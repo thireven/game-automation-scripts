@@ -51,8 +51,14 @@ release note; they fold back in here when she ships.
 
 **Fixes**
 - Point Battles no longer ask "Which Tsum?" before every battle.
+- The daily Login Bonus dialog is closed instead of leaving the script stuck on it.
 
 ### Changed
+
+- **Login Bonus dialog recognised and closed** (`LoginBonus` in `src/data.ts`,
+  `dismiss.loginBonus` in `src/pageHandlers.ts`). It read as `unknown`, so
+  nothing pressed its Close. Fingerprinted on the cyan bands, the title and
+  Close, from one INTL MuMu frame.
 
 - **No MyTsum read on a pre-round screen without the button** (`src/roundStats.ts`
   `myTsumButtonShown`, `MyTsumButton` in `src/data.ts`). As of game 12.12 a Point

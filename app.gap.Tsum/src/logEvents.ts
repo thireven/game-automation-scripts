@@ -106,6 +106,7 @@ namespace Log {
     Friends               = 'page.friends',
     GameResuming          = 'page.gamePause.resuming',
     HeldOff               = 'page.heldOff',
+    LoginBonusClosing     = 'page.loginBonus.closing',
     HighScoreClosing      = 'page.highScore.closing',
     HistoryFrameFailed    = 'page.historyFrameFailed',
     Matched               = 'page.matched',
