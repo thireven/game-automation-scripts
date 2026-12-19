@@ -61,7 +61,10 @@ release note; they fold back in here when she ships.
   card read as `unknown` and its BINGO! reward as `FriendInfo`, so neither was
   pressed. The card is tapped until its buttons appear (`EventMain`).
   Fingerprinted from INTL frames of a red card; the probes avoid the card
-  colour, as the game has seven.
+  colour, as the game has seven, and the character drawn across each card's
+  cells. A long card gets 3 minutes before the score read gives up and counts
+  a quarter toward the stall guard. The full-card "BINGO! complete" reward is
+  covered too, from the game's own art rather than a device frame.
 
 - **Login Bonus dialog recognised and closed** (`LoginBonus` in `src/data.ts`,
   `dismiss.loginBonus` in `src/pageHandlers.ts`). It read as `unknown`, so

@@ -496,6 +496,9 @@ const StatsSettleMissLimit = 6;
 // is what stops them running for ever -- a dismiss tap that never lands, or a
 // panel the game leaves up.
 const StatsScorePageMaxWaitMs = 60 * 1000;
+// The same cap once a bingo card has shown: it takes a tap for every cleared
+// mission and a Close for every line.
+const StatsBingoMaxWaitMs = 3 * 60 * 1000;
 
 // Where the post-round blind taps land, and how often for each of the two
 // things tapped: the tally while it is still counting up (`dismiss.tallyCountUp`,
@@ -2479,6 +2482,9 @@ Tsum.prototype.waitForScorePage = function() {
   let tapFrame: Color[] | null = null;
   let stillTaps = 0;
   let stuck = false;
+  // The last page read, so a bingo card mid-animation is tapped off its cells.
+  let lastKnown = PageName.Unknown;
+  let sawBingo = false;
   const seen: {[page: string]: number} = {};
   while (this.isRunning && Date.now() < deadline && Date.now() < hardDeadline) {
     const lookAt = Date.now();
@@ -2488,6 +2494,11 @@ Tsum.prototype.waitForScorePage = function() {
       tapFrame = null;
       stillTaps = 0;
       stuck = false;
+      lastKnown = page;
+    }
+    if (page === PageName.BingoCard && !sawBingo) {
+      sawBingo = true;
+      hardDeadline += StatsBingoMaxWaitMs - StatsScorePageMaxWaitMs;
     }
     if (page === PageName.ScorePage) {
       if (!sawTally) {
@@ -2568,7 +2579,7 @@ Tsum.prototype.waitForScorePage = function() {
         if (stillTaps >= StatsStuckTaps) {
           stuck = true;
         } else {
-          this.tap(StatsBlindTapSpot);
+          this.tap(lastKnown === PageName.BingoCard ? Page.BingoCard.back! : StatsBlindTapSpot);
           lastTapAt = Date.now();
           taps++;
         }

@@ -2474,8 +2474,8 @@ var Page = {
   },
   // The bingo card's reward dialog, one per completed line: the same dialog
   // titled "BINGO!". It read as `FriendInfo`, so nothing pressed its Close.
-  // The title probes sit on its flat blue outline, which is gold on GET! at
-  // the first and panel navy at the second.
+  // The title probes sit on its blue outline, where the full card's smaller
+  // "BINGO! complete" title is blue too; that one read as `ErrorToTitle`.
   EventGiftBingo: {
     name: PageName.EventGift,
     variant: 'bingo',
@@ -2484,8 +2484,9 @@ var Page = {
       {x: 119, y:  551, r:  26, g: 197, b: 233, match: true, threshold: 50},  // header band
       {x: 275, y: 1217, r:  31, g: 197, b: 238, match: true, threshold: 50},  // footer band
       {x: 665, y: 1193, r:  31, g: 199, b: 239, match: true, threshold: 50},  // footer band
-      {x: 502, y:  664, r:   0, g: 121, b: 222, match: true, threshold: 80},  // BINGO! title outline
-      {x: 572, y:  671, r:   0, g: 121, b: 222, match: true, threshold: 80},  // BINGO! title outline
+      {x: 570, y:  640, r:   0, g: 121, b: 222, match: true, threshold: 80},  // BINGO! title outline
+      {x: 568, y:  671, r:   0, g: 121, b: 222, match: true, threshold: 80},  // BINGO! title outline
+      {x: 120, y: 1040, r:  35, g:  66, b: 110, match: true, threshold: 40},  // body, left edge; the tenth probe outranks `ErrorToTitle`'s nine
       {x: 390, y: 1420, r: 250, g: 174, b:   6, match: true, threshold: 40},  // Close button, left of the text
       {x: 700, y: 1420, r: 252, g: 175, b:   4, match: true, threshold: 40},  // Close button, right of the text
       {x: 540, y: 1345, r: 252, g: 180, b:   4, match: true, threshold: 40}   // Close button, above the text
@@ -2499,7 +2500,8 @@ var Page = {
   //
   // Cards come in seven colours, so the card colour is never matched: these
   // read the pale paper in the corners of the outer cells (clear of the number
-  // seals and both banners), ask only that the card's edge is not pale, and
+  // seals, both banners, and the tinted character every card draws differently
+  // across its cells -- checked on all 97 INTL and JP card sprites), ask only that the card's edge is not pale, and
   // that the button row is still empty.
   //
   // `back` is the LEVEL line: on the card but not on a cell, so a tap landing
@@ -2507,11 +2509,11 @@ var Page = {
   BingoCard: {
     name: PageName.BingoCard,
     colors: [
-      {x: 142, y:  770, r: 247, g: 221, b: 214, match: true, threshold: 70},  // cell paper, left column
-      {x: 142, y: 1102, r: 247, g: 221, b: 214, match: true, threshold: 70},  // cell paper, left column
+      {x: 145, y:  896, r: 247, g: 221, b: 214, match: true, threshold: 70},  // cell paper, left column
+      {x: 145, y: 1228, r: 247, g: 221, b: 214, match: true, threshold: 70},  // cell paper, left column
       {x: 142, y: 1270, r: 247, g: 221, b: 214, match: true, threshold: 70},  // cell paper, left column
-      {x: 936, y:  936, r: 247, g: 221, b: 214, match: true, threshold: 70},  // cell paper, right column
-      {x: 936, y: 1102, r: 247, g: 221, b: 214, match: true, threshold: 70},  // cell paper, right column
+      {x: 928, y:  896, r: 247, g: 221, b: 214, match: true, threshold: 70},  // cell paper, right column
+      {x: 931, y: 1228, r: 247, g: 221, b: 214, match: true, threshold: 70},  // cell paper, right column
       {x: 936, y: 1270, r: 247, g: 221, b: 214, match: true, threshold: 70},  // cell paper, right column
       {x: 113, y: 1300, r: 247, g: 221, b: 214, match: false, threshold: 100}, // card edge, any colour but pale
       {x: 967, y: 1300, r: 247, g: 221, b: 214, match: false, threshold: 100}, // card edge, any colour but pale

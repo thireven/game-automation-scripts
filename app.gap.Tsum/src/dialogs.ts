@@ -577,6 +577,9 @@ Tsum.prototype.saveDebugScreenshot = function(tag) {
 const StallDialogAfter = 12;   // ~15s stuck: look for a modal dialog
 const StallRestartAfter = 30;  // ~40s stuck: bounce the game app
 const StallMaxRestarts = 3;
+// A bingo card with many cleared missions takes a tap for each, so the same
+// page coming back is progress: its looks count for a quarter.
+const StallBingoLook = 0.25;
 
 Tsum.prototype.newStallGuard = function(where) {
   return {where: where, page: '', repeats: 0, rounds: 0, dialogTried: false, restarts: 0, noRoute: '',
@@ -608,12 +611,13 @@ Tsum.prototype.checkStall = function(guard, page) {
     guard.rounds = 0;
     return;
   }
-  guard.rounds++;
+  const look = page === PageName.BingoCard ? StallBingoLook : 1;
+  guard.rounds += look;
   if (page !== guard.page) {
     guard.page = page;
     guard.repeats = 0;
   } else {
-    guard.repeats++;
+    guard.repeats += look;
   }
   // Two signals: the same screen coming back (the common case) and the loop
   // simply never reaching its target, which also covers a screen that flickers
