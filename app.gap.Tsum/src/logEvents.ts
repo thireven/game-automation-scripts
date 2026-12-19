@@ -232,6 +232,8 @@ namespace Log {
     LibraryLoaded  = 'tsums.libraryLoaded',
     NoBoardColors  = 'tsums.noBoardColors',
     NoLibrary      = 'tsums.noLibrary',
+    /** The pre-round screen draws no MyTsum button (a Point Battle): not read, not asked. */
+    NoButton       = 'tsums.noButton',
     /** The user named an unrecognised icon on the Quick Bar (`myTsumPick`). */
     Picked         = 'tsums.picked',
     /** An icon named on the Quick Bar earlier this run came back. */

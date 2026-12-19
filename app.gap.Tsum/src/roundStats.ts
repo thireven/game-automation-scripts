@@ -1842,20 +1842,36 @@ Tsum.prototype.myTsumSignature = function(rect) {
  */
 Tsum.prototype.selectedTsum = function() {
   const read = myTsumRead(this);
-  return read === null || read === 'unreadable' ? null : read.selected;
+  return read === null || typeof read === 'string' ? null : read.selected;
 };
+
+/** Whether the pre-round screen draws the MyTsum button at all (`MyTsumButton`). */
+function myTsumButtonShown(t: Tsum): boolean {
+  const img = t.screenshot();
+  try {
+    const read = t.getColors(img, MyTsumButton.points);
+    return read.some(c => isSameColor(MyTsumButton.color, c, MyTsumButton.threshold));
+  } finally {
+    releaseImage(img);
+  }
+}
 
 /**
  * `selectedTsum`, plus the icon's prepared signature, which an unknown icon is
  * remembered by. `unreadable` when there is no icon to score (a failed capture,
- * or a flat one: every library entry scores 0 against it); null with no library.
+ * or a flat one: every library entry scores 0 against it); `noButton` when the
+ * screen draws no MyTsum button to read; null with no library.
  */
-function myTsumRead(t: Tsum): { selected: MyTsumSelection; vec: number[] } | 'unreadable' | null {
+function myTsumRead(t: Tsum): { selected: MyTsumSelection; vec: number[] } | 'unreadable' | 'noButton' | null {
   // Before the capture, not after it: with no library there is nothing to score
   // the icon against, and reading one costs a screenshot and a resize chain on
   // every pre-round screen. myTsumLibrary() has already said why, once.
   if (myTsumLibrary().length === 0) {
     return null;
+  }
+  if (!myTsumButtonShown(t)) {
+    logInfo(Log.Tsums.NoButton, {});
+    return 'noButton';
   }
   const sig = t.myTsumSignature(MyTsumPortrait.icon);
   const vec = sig === null ? [] : myTsumPrepare(sig);
@@ -1894,7 +1910,7 @@ function myTsumRead(t: Tsum): { selected: MyTsumSelection; vec: number[] } | 'un
  */
 Tsum.prototype.identifyMyTsum = function() {
   const read = myTsumRead(this);
-  const selected = read !== null && read !== 'unreadable' ? read.selected : null;
+  const selected = read !== null && typeof read !== 'string' ? read.selected : null;
   // The CSV carries the short name, and only when the match cleared both
   // thresholds: an empty cell is honest, a coin flip between two lookalikes is
   // not. myTsumRead() has already said why on the other paths.
@@ -1904,6 +1920,11 @@ Tsum.prototype.identifyMyTsum = function() {
     // Nothing to ask about, but its rounds still need a shot to be filled in by.
     this.myTsumAsk = null;
     myTsumShotFor(this, []);
+    return;
+  }
+  if (read === 'noButton') {
+    // No tsum on screen to name (a Point Battle): no shot and no ask.
+    this.myTsumAsk = null;
     return;
   }
   if (read === null || selected === null) {

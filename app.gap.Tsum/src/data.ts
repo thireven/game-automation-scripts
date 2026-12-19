@@ -303,6 +303,18 @@ var MyTsumPortrait = {
   twinGap: 0.02
 };
 
+// The orange MyTsum button `MyTsumPortrait.icon` sits in, by its left and right
+// edges. Some pre-round screens do not draw it (a Point Battle's as of 12.12:
+// Start alone, with the rival's banner above), and the icon rect then lands on
+// background, which reads as the same "unknown tsum" for every tsum. Either
+// probe matching counts as drawn. Measured: 239,174,8 with the button, 49,101,165
+// on a Point Battle.
+var MyTsumButton = {
+  points: [{x: 792, y: 1660}, {x: 1011, y: 1675}],
+  color: {r: 239, g: 171, b: 8},
+  threshold: 60
+};
+
 // What a tsum looks like *on the board*, which is a different question from
 // what it looks like in the pre-round button above.
 //

@@ -97,6 +97,7 @@ var LogsEn = {
   [Log.Tsums.PickReused]: 'MyTsum picked earlier this run',
   [Log.Tsums.Unpicked]: 'MyTsum pick undone; asking again',
   [Log.Tsums.Unreadable]: 'Pre-round tsum icon unreadable',
+  [Log.Tsums.NoButton]: 'No MyTsum shown on this screen; round recorded without one',
   [Log.Tsums.NoLibrary]: 'Tsum library missing; rounds recorded without a tsum',
   [Log.Tsums.StaleTemplate]: 'Tsum library mismatches this release; ignored',
   [Log.Tsums.NoBoardColors]: 'No board colours in tsum library; sampling skill button',

@@ -71,6 +71,7 @@ var LogsJa: LogCataloguePartial = {
   [Log.Tsums.Identified]: 'マイツムを判定',
   [Log.Tsums.Unidentified]: '選択中のツムが不明。ツムなしで記録',
   [Log.Tsums.Unreadable]: 'プレイ開始前のツムアイコンを読み取れない',
+  [Log.Tsums.NoButton]: 'この画面にマイツムが表示されていない。ツムなしで記録',
   [Log.Tsums.NoLibrary]: 'ツムのライブラリがない。ツムなしで記録',
   [Log.Tsums.StaleTemplate]: 'ツムのライブラリがこのリリースと不一致のため無視',
   [Log.Tsums.NoBoardColors]: 'ライブラリに盤面の色がないため、スキルボタンから取得',
