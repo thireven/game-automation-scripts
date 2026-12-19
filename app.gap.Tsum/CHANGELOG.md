@@ -64,7 +64,9 @@ release note; they fold back in here when she ships.
   `myTsumButtonShown`, `MyTsumButton` in `src/data.ts`). As of game 12.12 a Point
   Battle's pre-round screen has no MyTsum button, so the icon rect read the Start
   button background and every tsum came out as the same unknown (Woody 0.664).
-  Now it logs `tsums.noButton` and leaves the tsum empty with no shot and no ask.
+  Now a read that is not confident checks the button first and, with none,
+  logs `tsums.noButton` and leaves the tsum empty with no shot and no ask.
+  Confident reads skip the check, so normal rounds are unchanged.
 
 ## [6.0b47]
 

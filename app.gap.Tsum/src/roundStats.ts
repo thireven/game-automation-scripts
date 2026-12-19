@@ -1845,15 +1845,36 @@ Tsum.prototype.selectedTsum = function() {
   return read === null || typeof read === 'string' ? null : read.selected;
 };
 
-/** Whether the pre-round screen draws the MyTsum button at all (`MyTsumButton`). */
+/**
+ * Whether the pre-round screen draws the MyTsum button at all (`MyTsumButton`).
+ * Tiny raw captures (3x3 around each probe) rather than `t.screenshot()`, which also answers a
+ * pending Take over and so must not run off the Debug tab's Detect.
+ */
 function myTsumButtonShown(t: Tsum): boolean {
-  const img = t.screenshot();
-  try {
-    const read = t.getColors(img, MyTsumButton.points);
-    return read.some(c => isSameColor(MyTsumButton.color, c, MyTsumButton.threshold));
-  } finally {
-    releaseImage(img);
+  for (const p of MyTsumButton.points) {
+    const real = t.toRealXY(p.x, p.y);
+    const img = getScreenshotModify(Math.max(real.x - 1, 0), Math.max(real.y - 1, 0), 3, 3, 0, 0, 100);
+    if (!statsImageOk(img)) {
+      continue;
+    }
+    try {
+      if (isSameColor(MyTsumButton.color, getImageColor(img, 1, 1), MyTsumButton.threshold)) {
+        return true;
+      }
+    } finally {
+      releaseImage(img);
+    }
   }
+  return false;
+}
+
+/** `noButton` when the screen has no MyTsum button, else `read` unchanged. */
+function myTsumNoButton<T>(t: Tsum, read: T): T | 'noButton' {
+  if (myTsumButtonShown(t)) {
+    return read;
+  }
+  logInfo(Log.Tsums.NoButton, {});
+  return 'noButton';
 }
 
 /**
@@ -1869,22 +1890,23 @@ function myTsumRead(t: Tsum): { selected: MyTsumSelection; vec: number[] } | 'un
   if (myTsumLibrary().length === 0) {
     return null;
   }
-  if (!myTsumButtonShown(t)) {
-    logInfo(Log.Tsums.NoButton, {});
-    return 'noButton';
-  }
   const sig = t.myTsumSignature(MyTsumPortrait.icon);
   const vec = sig === null ? [] : myTsumPrepare(sig);
   if (sig === null || myTsumSimilarity(vec, vec) < 0.5) {
-    logWarn(Log.Tsums.Unreadable, 'Could not read the pre-round tsum icon', { flat: sig !== null });
-    return 'unreadable';
+    // Only a read that would end in an ask checks for the button (a Point
+    // Battle draws none), so a confident read never depends on it.
+    const gated = myTsumNoButton(t, 'unreadable' as const);
+    if (gated === 'unreadable') {
+      logWarn(Log.Tsums.Unreadable, 'Could not read the pre-round tsum icon', { flat: sig !== null });
+    }
+    return gated;
   }
   // Named as the build in front prints it.
   const match = myTsumMatch(sig, t.gameBuild());
   if (match === null) {
     return null;
   }
-  return {
+  const read = {
     selected: {
       short: match.short,
       full: match.full,
@@ -1897,6 +1919,7 @@ function myTsumRead(t: Tsum): { selected: MyTsumSelection; vec: number[] } | 'un
     },
     vec: vec,
   };
+  return read.selected.confident ? read : myTsumNoButton(t, read);
 }
 
 /**
@@ -1923,8 +1946,10 @@ Tsum.prototype.identifyMyTsum = function() {
     return;
   }
   if (read === 'noButton') {
-    // No tsum on screen to name (a Point Battle): no shot and no ask.
+    // No tsum on screen to name (a Point Battle): no shot and no ask. Its row
+    // stays empty without a shot of its own, so it is not one to backfill.
     this.myTsumAsk = null;
+    this.banner('Tsum: not shown on this screen');
     return;
   }
   if (read === null || selected === null) {

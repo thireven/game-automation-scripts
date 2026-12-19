@@ -73,6 +73,7 @@ var LogsZhTw: LogCataloguePartial = {
   [Log.Tsums.Identified]: '使用中的 Tsum',
   [Log.Tsums.Unidentified]: '無法辨識 Tsum，本局不記錄',
   [Log.Tsums.Unreadable]: '無法讀取開始畫面的 Tsum 圖示',
+  [Log.Tsums.NoButton]: '此畫面未顯示使用中的 Tsum，本局不記錄 Tsum',
   [Log.Tsums.NoLibrary]: '無法載入 Tsum 樣板，不記錄 Tsum',
   [Log.Tsums.StaleTemplate]: 'Tsum 樣板版本不符，已略過',
   [Log.Tsums.NoBoardColors]: '樣板無盤面顏色，改讀技能按鈕',
