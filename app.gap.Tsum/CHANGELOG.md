@@ -45,13 +45,29 @@ long reasoning belong in the design docs (`OBSCURED_BOARD.md`, `LOGGING.md`,
 while she stays off the production build, so her work does not reach the
 release note; they fold back in here when she ships.
 
+## [6.0b49]
+
+### Summary
+
+**Fixes**
+- Point Battles no longer ask "Which Tsum?" before every battle.
+
+### Changed
+
+- **No MyTsum read on a pre-round screen without the button** (`src/roundStats.ts`
+  `myTsumButtonShown`, `MyTsumButton` in `src/data.ts`). As of game 12.12 a Point
+  Battle's pre-round screen has no MyTsum button, so the icon rect read the Start
+  button background and every tsum came out as the same unknown (Woody 0.664).
+  Now a read that is not confident checks the button first and, with none,
+  logs `tsums.noButton` and leaves the tsum empty with no shot and no ask.
+  Confident reads skip the check, so normal rounds are unchanged.
+
 ## [6.0b48]
 
 ### Summary
 
 **Fixes**
 - Startup no longer stalls on an empty white box over the splash screen: the game is closed and relaunched.
-- Point Battles no longer ask "Which Tsum?" before every battle.
 
 ### Changed
 
@@ -60,13 +76,6 @@ release note; they fold back in here when she ships.
   during `awaitAppUp` (from 8 s, every 5 s), before user direction, and
   before any dismiss attempt; up to 2 restarts a boot. It used to reach the
   restart only through the boot taps, so it asked the phone instead.
-- **No MyTsum read on a pre-round screen without the button** (`src/roundStats.ts`
-  `myTsumButtonShown`, `MyTsumButton` in `src/data.ts`). As of game 12.12 a Point
-  Battle's pre-round screen has no MyTsum button, so the icon rect read the Start
-  button background and every tsum came out as the same unknown (Woody 0.664).
-  Now a read that is not confident checks the button first and, with none,
-  logs `tsums.noButton` and leaves the tsum empty with no shot and no ask.
-  Confident reads skip the check, so normal rounds are unchanged.
 
 ## [6.0b47]
 
