@@ -93,13 +93,13 @@ var SkillsDeclared: SkillOption[] = [
     // --- Burst: fires, clears, hands the board back --------------------------
     // A pair: Pair Tsum's activation, plus the Cheshire faces tapped.
     {key: SkillType.AliceCheshire, share: 'A', title: UiText.SkillAliceCheshire,
-     status: ReleaseStatus.Beta, group: UiText.SkillGroupBurst},
+     status: ReleaseStatus.Production, group: UiText.SkillGroupBurst},
     {key: SkillType.Burst, share: 'b', title: UiText.SkillBurst,
      status: ReleaseStatus.Production, group: UiText.SkillGroupBurst},
     {key: SkillType.CabbageMickey, share: 'g', title: UiText.SkillCabbageMickey,
      status: ReleaseStatus.Production, group: UiText.SkillGroupBurst},
     {key: SkillType.ColorfulMickeySet, share: 'M', title: UiText.SkillColorfulMickeySet,
-     status: ReleaseStatus.Beta, group: UiText.SkillGroupBurst},
+     status: ReleaseStatus.Production, group: UiText.SkillGroupBurst},
     {key: SkillType.CoronationElsa, share: 'e', title: UiText.SkillCoronationElsa,
      status: ReleaseStatus.Production, group: UiText.SkillGroupBurst},
     {key: SkillType.CptLightyear, share: 'l', title: UiText.SkillCptLightyear,
@@ -115,7 +115,7 @@ var SkillsDeclared: SkillOption[] = [
     {key: SkillType.LightningMcQueenPlus, share: 'q', title: UiText.SkillLightningMcQueenPlus,
      status: ReleaseStatus.Production, group: UiText.SkillGroupBurst},
     {key: SkillType.MagicWandChange, share: 'W', title: UiText.SkillMagicWandChange,
-     status: ReleaseStatus.Beta, group: UiText.SkillGroupBurst},
+     status: ReleaseStatus.Production, group: UiText.SkillGroupBurst},
     {key: SkillType.NightmareSet, share: 'N', title: UiText.SkillNightmareSet,
      status: ReleaseStatus.Production, group: UiText.SkillGroupBurst},
     {key: SkillType.VillainsSet, share: 'v', title: UiText.SkillVillainsSet,
@@ -143,7 +143,7 @@ var SkillsDeclared: SkillOption[] = [
     {key: SkillType.Gaston, share: 'G', title: UiText.SkillGaston,
      status: ReleaseStatus.Production, group: UiText.SkillGroupUnique},
     {key: SkillType.KH2Cloud, share: 'C', title: UiText.SkillKH2Cloud,
-     status: ReleaseStatus.Beta, group: UiText.SkillGroupUnique},
+     status: ReleaseStatus.Production, group: UiText.SkillGroupUnique},
     // The one entry with `enables`: her second skill only exists once the card
     // has been tapped, and tapping it is that switch's job, not hers.
     {key: SkillType.LorcanaAurora, share: 'a', title: UiText.SkillLorcanaAurora,
@@ -155,7 +155,7 @@ var SkillsDeclared: SkillOption[] = [
      status: ReleaseStatus.Production, group: UiText.SkillGroupUnique},
      // Aimed drags, but each one ends in a plain blast.
     {key: SkillType.SorcererMickeyPlus, share: 'S', title: UiText.SkillSorcererMickeyPlus,
-     status: ReleaseStatus.Beta, group: UiText.SkillGroupUnique},
+     status: ReleaseStatus.Production, group: UiText.SkillGroupUnique},
 
     // Under no heading: not a kind of skill, but the absence of one.
     {key: SkillType.NoSkill, share: 'n', title: UiText.SkillNoSkill,
