@@ -79,6 +79,7 @@ release note; they fold back in here when she ships.
 
 *Boxes and stats*
 - Buy open box can buy 10 at a time until the box is sold out.
+- Buy 5▸4 Tickets buys as many 5▸4 Ticket ×1 as you set from the Item Store with Medals.
 - When your tsum is not recognised, Which tsum? on the Quick Bar lets you pick it so its rounds are recorded.
 
 *Platform*
@@ -98,7 +99,7 @@ release note; they fold back in here when she ships.
 ### Changed
 
 - First production release of the 6.0 line. The Summary covers everything since 5.8; the detail is in the 6.0a and 6.0b sections below.
-- Alice & Cheshire, Colorful Mickey (Set), Magic Wand Change, KH2 Cloud and Sorcerer Mickey+ are `ReleaseStatus.Production` (`src/skillOptions.ts`). Buy 5▸4 Tickets stays Beta and Coin target stays Alpha, so a Production build hides them.
+- Alice & Cheshire, Colorful Mickey (Set), Magic Wand Change, KH2 Cloud and Sorcerer Mickey+ are `ReleaseStatus.Production` (`src/skillOptions.ts`). So is the Buy 5▸4 Tickets row (`src/settings.ts`). Coin target stays Alpha, so a Production build hides it.
 
 ## [6.0b49]
 
