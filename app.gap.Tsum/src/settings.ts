@@ -35,6 +35,14 @@ var PANEL_TITLE = 'Tsum Tsum v' + VERSION
         : ReleaseStatusMin === ReleaseStatus.Beta ? ' (Beta)' : '');
 
 /**
+ * The channel, read by the host after load like `VERSION`: a Beta or Alpha
+ * build gets a mark on the bar's version chip. Said outright because a build
+ * can be made for a channel its version suffix does not name.
+ */
+var CHANNEL = ReleaseStatusMin === ReleaseStatus.Alpha ? 'alpha'
+    : ReleaseStatusMin === ReleaseStatus.Beta ? 'beta' : 'production';
+
+/**
  * The localStorage key this page owns. THEME_KEY and TAB_KEY are only ever read
  * from a function, so they stay in their sections; the language tag is not here
  * at all -- `src/i18n.ts` owns it, because the Quick Bar reads the same entry.
@@ -82,6 +90,14 @@ var tabs: TabSpec[] = [
                         step: 1,
                         max: 6,
                         min: 1
+                    },
+                    {
+                        // Reads the level off the Tsum List for the selected
+                        // MyTsum each round; the box above is the fallback.
+                        key: SettingKey.AutoSkillLevel,
+                        title: UiText.SettingAutoSkillLevel,
+                        help: UiText.SettingAutoSkillLevelHelp,
+                        default: SettingDefaults[SettingKey.AutoSkillLevel]
                     },
                     {
                         // Not part of the skill above it: every Lorcana tsum
@@ -188,7 +204,8 @@ var tabs: TabSpec[] = [
                         default: SettingDefaults[SettingKey.MaxChain],
                         step: 1,
                         max: 15,
-                        min: 3
+                        min: 3,
+                        allowZero: true
                     }
                 ]
             },
@@ -376,6 +393,31 @@ var tabs: TabSpec[] = [
                         title: UiText.SettingPrioritizeMyTsum,
                         help: UiText.SettingPrioritizeMyTsumHelp,
                         default: SettingDefaults[SettingKey.PrioritizeMyTsum]
+                    },
+                    {
+                        // Plays a round to an exact coin figure, for bingo
+                        // missions; 0 is off. See src/coinTarget.ts.
+                        key: SettingKey.CoinTarget,
+                        title: UiText.SettingCoinTarget,
+                        help: UiText.SettingCoinTargetHelp,
+                        default: SettingDefaults[SettingKey.CoinTarget],
+                        step: 100,
+                        max: CoinTargetMax,
+                        min: 0,
+                        status: ReleaseStatus.Alpha,
+                        // A mission's figure, not a way of playing: kept out
+                        // of share codes and presets.
+                        neverShared: true
+                    },
+                    {
+                        // Coin Target's skill hold, off. Its payout is still
+                        // counted, so chains stop where they fit.
+                        key: SettingKey.CoinTargetAlwaysSkill,
+                        title: UiText.SettingCoinTargetAlwaysSkill,
+                        help: UiText.SettingCoinTargetAlwaysSkillHelp,
+                        default: SettingDefaults[SettingKey.CoinTargetAlwaysSkill],
+                        status: ReleaseStatus.Alpha,
+                        neverShared: true
                     }
                 ]
             },
@@ -546,6 +588,37 @@ var tabs: TabSpec[] = [
                             {text: i18nThunk(UiText.ButtonNow), onClick: function () { askBuyOpenCapsuleNow(); },
                                 remote: 'buyOpenCapsuleNow', confirm: UiText.CompanionConfirmSpendNow, whenStopped: true}
                         ]
+                    },
+                    {
+                        // As Buy Open Capsule, 10 at a time -- see `askBuyOpenTenNow`.
+                        key: RowKey.BuyOpenTen,
+                        title: UiText.SettingBuyOpenTen,
+                        help: UiText.SettingBuyOpenTenHelp,
+                        buttons: [
+                            {text: i18nThunk(UiText.ButtonNow), onClick: function () { askBuyOpenTenNow(); },
+                                remote: 'buyOpenTenNow', confirm: UiText.CompanionConfirmSpendNow, whenStopped: true}
+                        ]
+                    }
+                ]
+            },
+            {
+                title: UiText.GroupItemStore,
+                help: UiText.GroupItemStoreHelp,
+                rows: [
+                    {
+                        // How many to buy; Now buys them -- see `askBuy5to4Now`.
+                        key: SettingKey.Buy5to4Count,
+                        title: UiText.SettingBuy5to4,
+                        help: UiText.SettingBuy5to4Help,
+                        default: SettingDefaults[SettingKey.Buy5to4Count],
+                        confirm: UiText.CompanionConfirmSpend,
+                        min: 1,
+                        max: Buy5to4Max,
+                        step: 10,
+                        buttons: [
+                            {text: i18nThunk(UiText.ButtonNow), onClick: function () { askBuy5to4Now(); },
+                                remote: 'buy5to4Now', confirm: UiText.CompanionConfirmSpendNow, whenStopped: true}
+                        ]
                     }
                 ]
             },
@@ -581,12 +654,6 @@ var tabs: TabSpec[] = [
                         // written out, so a new language file is a new button
                         // with nothing here to edit.
                         buttons: localeButtons()
-                    },
-                    {
-                        key: SettingKey.SpecialScreenRatio,
-                        title: UiText.SettingSpecialScreenRatio,
-                        help: UiText.SettingSpecialScreenRatioHelp,
-                        default: SettingDefaults[SettingKey.SpecialScreenRatio]
                     },
                     {
                         // Minutes, in 30-minute steps.
@@ -673,7 +740,7 @@ var tabs: TabSpec[] = [
                         help: UiText.SettingMaxRoundHelp,
                         default: SettingDefaults[SettingKey.MaxRoundMinutes],
                         step: 1,
-                        max: 60,
+                        max: 1440,
                         min: 0,
                         // How long the *run* will spend on one round before
                         // giving up on it, not a rule the round is played under
@@ -835,6 +902,16 @@ var tabs: TabSpec[] = [
                         help: UiText.SettingDetectMyTsumHelp,
                         buttons: [
                             {text: i18nThunk(UiText.ButtonDetect), onClick: function () { askDetectMyTsum(); }}
+                        ]
+                    },
+                    {
+                        // Pauses for user direction from GAP Companion -- see
+                        // `askDirectNow`.
+                        key: RowKey.DirectNow,
+                        title: UiText.SettingDirectNow,
+                        help: UiText.SettingDirectNowHelp,
+                        buttons: [
+                            {text: i18nThunk(UiText.ButtonNow), onClick: function () { askDirectNow(); }}
                         ]
                     },
                     {
@@ -1097,14 +1174,23 @@ var SAVE_MAX_WAIT_MS = 2000;
 var saveTimer: number | undefined;
 var savePending: SettingSpec[][] | undefined;
 var saveDueBy = 0;
+/**
+ * The rows changed on this page since the last write. Only these go to the store
+ * and the run: the rest of the form may be behind the strip, the phone or a
+ * preset, and writing it whole put those old values back.
+ */
+var saveDirty: { [key: string]: true } = {};
 
-/** Records a change, once the changes stop coming. */
-function saveSettings(settings: SettingSpec[][]) {
+/** Records a change to `keys`, once the changes stop coming. */
+function saveSettings(settings: SettingSpec[][], keys: string[]) {
     var now = Date.now();
     if (saveTimer === undefined) {
         saveDueBy = now + SAVE_MAX_WAIT_MS;
     } else {
         clearTimeout(saveTimer);
+    }
+    for (var i = 0; i < keys.length; i++) {
+        saveDirty[keys[i]] = true;
     }
     savePending = settings;
     saveTimer = setTimeout(flushSettings, Math.max(0, Math.min(SAVE_DEBOUNCE_MS, saveDueBy - now)));
@@ -1122,34 +1208,63 @@ function flushSettings() {
         saveTimer = undefined;
     }
     var pending = savePending;
+    var dirty = Object.keys(saveDirty);
     savePending = undefined;
+    saveDirty = {};
     if (pending === undefined) {
         return;
     }
     // And onto a run in progress, for the rows one can take mid-run -- so a
     // change made here shows on the Quick Bar's strip, and takes effect, without
-    // either side waiting for the next start().
-    pushLiveSettings(recordSettings(pending));
+    // either side waiting for the next start(). Only the changed rows: the run
+    // is the authority on the rest.
+    var values = recordSettings(pending, dirty);
+    var changed: { [key: string]: SettingValue } = {};
+    for (var i = 0; i < dirty.length; i++) {
+        if (values.hasOwnProperty(dirty[i])) {
+            changed[dirty[i]] = values[dirty[i]];
+        }
+    }
+    pushLiveSettings(changed);
 }
 
 /**
- * Writes the form to the store and rebuilds the Run order card.
+ * Writes `keys` from the form into the store and rebuilds the Run order card.
+ *
+ * A merge, not a rewrite: the store is also patched by the strip (`qbRemember`)
+ * and the phone, and a row this form has not caught up on must not be written
+ * back over them. A form key the store lacks yet is added (a fresh device, a
+ * build that added a row). Answers with the whole form's values.
  *
  * The half of a save that is only about this page. `flushSettings` pushes the
- * result at the run as well; `takeSettingValues` does not, because what it just
- * wrote onto the form came from the run in the first place.
+ * changed rows at the run as well; `takeSettingValues` does not, because what it
+ * just wrote onto the form came from the run in the first place.
  */
-function recordSettings(from: SettingSpec[][]): { [key: string]: SettingValue } {
+function recordSettings(from: SettingSpec[][], keys: string[]): { [key: string]: SettingValue } {
     var values = collectSettingValues(from);
     if (localStorage !== undefined) {
-        localStorage.setItem(SETTINGS_KEY, JSON.stringify(values));
+        var stored = storedSettings();
+        for (var key in values) {
+            if (!(key in stored)) {
+                stored[key] = values[key];
+            }
+        }
+        for (var i = 0; i < keys.length; i++) {
+            if (values.hasOwnProperty(keys[i])) {
+                stored[keys[i]] = values[keys[i]];
+            }
+        }
+        // Read once by the carry* migrations; the old whole-form write dropped them.
+        delete stored[RETIRED_BUY_BOX_TEN_TIMES];
+        delete stored[RETIRED_RESTART_HOURS];
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(stored));
 
         logInfo(Log.Settings.Saved, i18nText(UiText.LogSaveSettings));
     }
     // Every control change lands here, which makes this the one place the Run
-    // order card has to be told that what it is describing has changed -- and
-    // the one place the preset dropdown can learn that the form is no longer the
-    // preset it is claiming.
+    // order card has to be told that what it is describing has changed. The
+    // preset label is redrawn with it; whether a preset is still in use is the
+    // engine's (`presetEdited`).
     refreshRunOrder();
     refreshPresetLabel();
     return values;
@@ -1162,7 +1277,10 @@ function resetSettings() {
         saveTimer = undefined;
     }
     savePending = undefined;
+    saveDirty = {};
     localStorage.removeItem(SETTINGS_KEY);
+    // Every row goes back to its default at the next load, so no preset is in use.
+    presetEdited();
     var note = document.getElementById('restartNowText');
     if (note !== null) {
         note.textContent = i18nText(UiText.ChromeRestartNow);
@@ -1219,7 +1337,9 @@ var LIVE_POLL_MS = 3000;
 /**
  * Hands what was just saved to a run in progress.
  *
- * The whole form goes. `applyLiveSettings` in the engine holds the one list of
+ * Only the rows this page changed go (`saveDirty`): the rest of the form may be
+ * behind the strip, the phone or a preset, and sending it put those values
+ * back. `applyLiveSettings` in the engine holds the one list of
  * what can be changed mid-run -- the same list the strip's own changes go
  * through -- and ignores the rest in silence, so there is no second list here
  * to fall behind it. With nothing running it answers 'no run' and nothing
@@ -1249,7 +1369,12 @@ function pushLiveSettings(values: { [key: string]: SettingValue }): void {
 }
 
 /**
- * The engine has taken the save; tell the other page to read it.
+ * The engine has taken the save; tell the other page to read it, and read it
+ * back here too.
+ *
+ * The read makes up for a nudge this page dropped while the save was pending
+ * (`pullLiveSettings` refuses then), which would otherwise leave the form behind
+ * until the next on-screen poll.
  *
  * Named by `pushLiveSettings` above, so the host can find it. The result is
  * discarded -- the completion is the whole message.
@@ -1260,6 +1385,7 @@ function onLiveSettingsApplied(): void {
     if (iface !== undefined && iface.broadcast !== undefined) {
         iface.broadcast(PageMessage.LiveSettings);
     }
+    pullLiveSettings(true);
 }
 
 /**
@@ -1388,6 +1514,8 @@ function pullLiveSettings(force?: boolean): void {
     if (document.hidden && force !== true) {
         return;
     }
+    // The preset list: a sync with GAP Companion changes it in the engine.
+    presetsRefresh();
     // First, so a phone change saved for the next start is in the store before
     // `takeStoredSettings` reads it.
     iface.runScriptCallback(
@@ -1412,10 +1540,9 @@ function onRemoteSettings(json: string): void {
     if (values === null || typeof values !== 'object') {
         return;
     }
-    var moved = takeSettingValues(values);
-    if (moved.length > 0) {
-        logInfo(Log.Settings.RemoteRead, 'Took settings changed from GAP Companion onto the form',
-            {settings: moved.join(' ')});
+    var taken = takeSettingValues(values);
+    logTaken(Log.Settings.RemoteRead, 'Took settings changed from GAP Companion onto the form', taken);
+    if (taken.moved.length > 0) {
         // The strip draws from the store while no run is going.
         var iface = bridge();
         if (iface !== undefined && iface.broadcast !== undefined) {
@@ -1455,11 +1582,8 @@ function onLiveSettings(json: string): void {
         takeStoredSettings();
         return;
     }
-    var moved = takeSettingValues(state);
-    if (moved.length > 0) {
-        logInfo(Log.Settings.LiveRead, 'Took a change made to the running run onto the form',
-            {settings: moved.join(' ')});
-    }
+    logTaken(Log.Settings.LiveRead, 'Took a change made to the running run onto the form',
+        takeSettingValues(state));
 }
 
 /**
@@ -1472,15 +1596,12 @@ function onLiveSettings(json: string): void {
  * away: Play builds its command from the controls, and they never heard.
  */
 function takeStoredSettings(): void {
-    var moved = takeSettingValues(storedSettings());
-    if (moved.length > 0) {
-        logInfo(Log.Settings.StoreRead, 'Took a change made to the stored settings onto the form',
-            {settings: moved.join(' ')});
-    }
+    logTaken(Log.Settings.StoreRead, 'Took a change made to the stored settings onto the form',
+        takeSettingValues(storedSettings()));
 }
 
 /**
- * Writes the whole form to the store when the store is missing any row of it.
+ * Adds to the store any row of the form it is missing (and only those).
  *
  * A fresh device, or a build that added a setting, leaves the store without
  * those rows, and nothing writes them until a control is changed. The Quick Bar
@@ -1495,7 +1616,7 @@ function completeStoredSettings(): void {
     var form = collectSettingValues(settings);
     for (var key in form) {
         if (!(key in stored)) {
-            recordSettings(settings);
+            recordSettings(settings, []);
             var iface = bridge();
             if (iface !== undefined && iface.broadcast !== undefined) {
                 iface.broadcast(PageMessage.Presets);
@@ -1525,9 +1646,10 @@ function storedSettings(): { [key: string]: SettingValue } {
  * about which rows may move or when the write happens. Answers with the keys
  * that moved, so a caller says nothing when nothing did.
  */
-function takeSettingValues(values: { [key: string]: SettingValue }): string[] {
+function takeSettingValues(values: { [key: string]: SettingValue }): TakenSettings {
     var byKey = settingsByKey();
     var moved: string[] = [];
+    var skipped: string[] = [];
     for (var key in values) {
         var setting = byKey[key];
         // The reply carries the run's coin averages beside its settings; a key
@@ -1535,8 +1657,9 @@ function takeSettingValues(values: { [key: string]: SettingValue }): string[] {
         if (setting === undefined || readSettingValue(setting) === values[key]) {
             continue;
         }
-        // Never a row the user has hold of -- that is a field being typed into.
-        if (controlFor(setting.key) === document.activeElement) {
+        // Never a field being typed into.
+        if (isBeingTyped(controlFor(setting.key))) {
+            skipped.push(key);
             continue;
         }
         if (applySettingValue(setting, values[key])) {
@@ -1547,11 +1670,42 @@ function takeSettingValues(values: { [key: string]: SettingValue }): string[] {
         // Written now, and not pushed back. These values came from the other two
         // copies, so there is nothing to debounce and nothing to tell the run --
         // and a save left pending is what `pullLiveSettings` refuses to read
-        // over, so scheduling one here would drop the next nudge on the floor
-        // and then write this stale form over the store the strip had patched.
-        recordSettings(settings);
+        // over, so scheduling one here would drop the next nudge on the floor.
+        // Only the moved rows: the rest of the form may be the stale part.
+        recordSettings(settings, moved);
     }
-    return moved;
+    return {moved: moved, skipped: skipped};
+}
+
+/** What `takeSettingValues` moved, and what it left because it was being typed into. */
+interface TakenSettings {
+    moved: string[];
+    skipped: string[];
+}
+
+/**
+ * Whether `control` is a number or text field with focus. Only those are held
+ * back from an incoming value: a button or switch keeps focus after a tap too,
+ * and holding those left the row stale for the rest of the session.
+ */
+function isBeingTyped(control: HTMLElement | null): boolean {
+    if (control === null || control !== document.activeElement || control.tagName !== 'INPUT') {
+        return false;
+    }
+    var type = (control as HTMLInputElement).type;
+    return type === 'text' || type === 'number';
+}
+
+/** Logs what a take moved, and anything it held back. Silent when neither. */
+function logTaken(event: Log.Settings, message: string, taken: TakenSettings): void {
+    if (taken.moved.length === 0 && taken.skipped.length === 0) {
+        return;
+    }
+    var data: { settings: string; skipped?: string } = {settings: taken.moved.join(' ')};
+    if (taken.skipped.length > 0) {
+        data.skipped = taken.skipped.join(' ');
+    }
+    logInfo(event, message, data);
 }
 
 // --- Sharing settings ------------------------------------------------------
@@ -1684,6 +1838,7 @@ var SHARE_SLOTS: (SettingKey | '')[] = [
     SettingKey.HoldBubblesLastFeverSec,
     SettingKey.SkillSettleMs,
     SettingKey.SkillReactivationTenths,
+    SettingKey.AutoSkillLevel,
 ];
 
 /**
@@ -2128,12 +2283,7 @@ function applySettingValue(setting: SettingSpec, value: SettingValue): boolean {
         }
         // Clamped rather than refused: a code made where the range was wider is
         // still worth taking, at this version's limits.
-        if (setting.max !== undefined) {
-            num = Math.min(num, setting.max);
-        }
-        if (setting.min !== undefined) {
-            num = Math.max(num, setting.min);
-        }
+        num = clampToRow(setting, num, setting.default as number);
         setting.default = num;
         if (control !== null) {
             control.value = shownNumber(setting, num);
@@ -2180,7 +2330,8 @@ function applySharedSettings(shared: SharedSettings): { applied: number; skipped
                 'Ignoring a key from a share code that this version does not know', {key: key});
         }
     }
-    saveSettings(settings);
+    // A code is a whole configuration, so every row it covers is written.
+    saveSettings(settings, Object.keys(byKey));
     return {applied: applied, skipped: skipped};
 }
 
@@ -2235,8 +2386,11 @@ function askUnlockLevelsNow(): void {
     flushSettings();
     iface.hideMenu();
     iface.showMenu();
-    iface.runScript('typeof unlockLevelsNow === "function" && unlockLevelsNow('
-        + JSON.stringify(startSettings(settings)) + ');');
+    // Built once the form has caught up (`syncFormForStart`).
+    syncFormForStart(function () {
+        iface!.runScript('typeof unlockLevelsNow === "function" && unlockLevelsNow('
+            + JSON.stringify(startSettings(settings)) + ');');
+    });
     logInfo(Log.Settings.UnlockLevelsNowAsked, 'Asked the run to raise level caps now');
 }
 
@@ -2260,8 +2414,11 @@ function askBuyBoxesNow(): void {
     flushSettings();
     iface.hideMenu();
     iface.showMenu();
-    iface.runScript('typeof buyBoxesNow === "function" && buyBoxesNow('
-        + JSON.stringify(startSettings(settings)) + ');');
+    // Built once the form has caught up (`syncFormForStart`).
+    syncFormForStart(function () {
+        iface!.runScript('typeof buyBoxesNow === "function" && buyBoxesNow('
+            + JSON.stringify(startSettings(settings)) + ');');
+    });
     logInfo(Log.Settings.BuyBoxesNowAsked, 'Asked the run to buy boxes now');
 }
 
@@ -2278,9 +2435,46 @@ function askBuyOpenCapsuleNow(): void {
     flushSettings();
     iface.hideMenu();
     iface.showMenu();
-    iface.runScript('typeof buyOpenCapsuleNow === "function" && buyOpenCapsuleNow('
-        + JSON.stringify(startSettings(settings)) + ');');
+    // Built once the form has caught up (`syncFormForStart`).
+    syncFormForStart(function () {
+        iface!.runScript('typeof buyOpenCapsuleNow === "function" && buyOpenCapsuleNow('
+            + JSON.stringify(startSettings(settings)) + ');');
+    });
     logInfo(Log.Settings.BuyOpenCapsuleNowAsked, 'Asked the run to buy the open capsule until sold out');
+}
+
+/** Buy Open Box 10-Time's Now button. As `askBuyOpenCapsuleNow`, through `buyOpenTenNow`. */
+// noinspection JSUnusedGlobalSymbols
+function askBuyOpenTenNow(): void {
+    var iface = bridge();
+    if (iface === undefined) {
+        return;
+    }
+    flushSettings();
+    iface.hideMenu();
+    iface.showMenu();
+    syncFormForStart(function () {
+        iface!.runScript('typeof buyOpenTenNow === "function" && buyOpenTenNow('
+            + JSON.stringify(startSettings(settings)) + ');');
+    });
+    logInfo(Log.Settings.BuyOpenTenNowAsked, 'Asked the run to buy the open box 10 at a time until sold out');
+}
+
+/** Buy 5▸4 Tickets' Now button. As `askBuyBoxesNow`, through `buy5to4Now`. */
+// noinspection JSUnusedGlobalSymbols
+function askBuy5to4Now(): void {
+    var iface = bridge();
+    if (iface === undefined) {
+        return;
+    }
+    flushSettings();
+    iface.hideMenu();
+    iface.showMenu();
+    syncFormForStart(function () {
+        iface!.runScript('typeof buy5to4Now === "function" && buy5to4Now('
+            + JSON.stringify(startSettings(settings)) + ');');
+    });
+    logInfo(Log.Settings.Buy5to4NowAsked, 'Asked the run to buy 5▸4 Tickets');
 }
 
 /**
@@ -2296,9 +2490,34 @@ function askExportTsumListNow(): void {
     flushSettings();
     iface.hideMenu();
     iface.showMenu();
-    iface.runScript('typeof exportTsumListNow === "function" && exportTsumListNow('
-        + JSON.stringify(startSettings(settings)) + ');');
+    // Built once the form has caught up (`syncFormForStart`).
+    syncFormForStart(function () {
+        iface!.runScript('typeof exportTsumListNow === "function" && exportTsumListNow('
+            + JSON.stringify(startSettings(settings)) + ');');
+    });
     logInfo(Log.Settings.ExportTsumListAsked, 'Asked the run to export the Tsum list');
+}
+
+/**
+ * The Debug tab's Direct button. As `askBuyBoxesNow`: the panel closes so the
+ * phone sees the game, and a stopped script starts a run for the request alone
+ * (`directNow`).
+ */
+// noinspection JSUnusedGlobalSymbols
+function askDirectNow(): void {
+    var iface = bridge();
+    if (iface === undefined) {
+        return;
+    }
+    flushSettings();
+    iface.hideMenu();
+    iface.showMenu();
+    // Built once the form has caught up (`syncFormForStart`).
+    syncFormForStart(function () {
+        iface!.runScript('typeof directNow === "function" && directNow('
+            + JSON.stringify(startSettings(settings)) + ');');
+    });
+    logInfo(Log.Settings.DirectNowAsked, 'Asked the run for user direction');
 }
 
 /**
@@ -2581,9 +2800,12 @@ function askDetectMyTsum(): void {
     iface.hideMenu();
     iface.showMenu();
     logInfo(Log.Settings.DetectMyTsumAsked, 'Asked the engine to read the selected tsum');
-    iface.runScriptCallback('typeof detectMyTsum === "function" ? detectMyTsum('
-        + JSON.stringify(startSettings(settings)) + ') : "no script"',
-        'onMyTsumDetected');
+    // Built once the form has caught up (`syncFormForStart`).
+    syncFormForStart(function () {
+        iface!.runScriptCallback('typeof detectMyTsum === "function" ? detectMyTsum('
+            + JSON.stringify(startSettings(settings)) + ') : "no script"',
+            'onMyTsumDetected');
+    });
 }
 
 /**
@@ -2876,10 +3098,11 @@ function applySettingsCodeText(text: string): void {
     // `Name: code` lines are a preset export: save them, and only apply one when
     // it is the only line, so pasting a whole export does not load its first preset.
     var named = presetsFromText(text);
-    var imported = named.length > 0 ? importPresets(named) : '';
     if (named.length > 1) {
         showShareText(text, false);
-        setShareStatus(imported, imported === i18nText(UiText.PresetStoreFailed));
+        importPresets(named, function (message, failed) {
+            setShareStatus(message, failed);
+        });
         return;
     }
     var shared = parseSettingsCode(text);
@@ -2890,14 +3113,23 @@ function applySettingsCodeText(text: string): void {
         return;
     }
     var result = applySharedSettings(shared);
+    // A pasted code is a hand edit of every preset row.
+    presetEdited();
     var from = shared.v ? ' (v' + shared.v + ')' : '';
     showShareText(text, false);
     // Two sentences rather than one with an optional tail: a language that puts
     // the skipped count somewhere else in the sentence has nowhere to put it
     // when the tail is glued on here.
-    setShareStatus((imported !== '' ? imported + ' ' : '') + i18nFormat(
+    var applied = i18nFormat(
         result.skipped > 0 ? UiText.ShareAppliedSkipped : UiText.ShareApplied,
-        {applied: result.applied, from: from, skipped: result.skipped}), false);
+        {applied: result.applied, from: from, skipped: result.skipped});
+    setShareStatus(applied, false);
+    if (named.length === 1) {
+        // One `Name: code` line is applied and saved; the save's answer joins the status.
+        importPresets(named, function (message, failed) {
+            setShareStatus((message !== '' ? message + ' ' : '') + applied, failed);
+        }, true);
+    }
 }
 
 /** localStorage key for the Copy with settings list switch. A page preference, so not a setting. */
@@ -3023,11 +3255,12 @@ function pasteSettingsCode(): void {
 //
 // Two things are worth knowing before editing any of it.
 //
-// **Nothing remembers which preset is loaded.** The dropdown's label is worked
-// out by matching the form against every preset on each save (`presetMatchName`),
-// so a value changed by hand afterwards drops it back to "No preset" with nothing
-// to invalidate -- and a change made on the Quick Bar's strip does the same, for
-// free, because that change reaches this form and this form is what is matched.
+// **Which preset is loaded is the engine's to remember** (`active`, see
+// src/presets.ts). Loading one sends `use`; the sheet's No preset sends `none`
+// and writes back the settings from before the first preset; a preset row
+// changed by hand sends `edited` (`presetEdited`, from the controls' own
+// handlers only), which makes the form the user's own. Values taken from the
+// run, the store or the phone go through `applySettingValue` and are never edits.
 //
 // **Applying one is applying a whole round configuration**, exactly as
 // pasting a share code is: every row a slot names is written, the ones the
@@ -3041,18 +3274,34 @@ function presetFormValues(): SettingValues {
     return collectSettingValues(settings, isUnsharedSetting);
 }
 
-/** Which saved preset the form currently is, or '' for none. */
+/**
+ * What is set now, for a preset's `own` values (what No preset puts back): the
+ * store, which the strip and the phone also write, with this page's own
+ * changes flushed into it first. The form fills a row the store lacks.
+ */
+function presetCurrentValues(): SettingValues {
+    flushSettings();
+    var stored = storedSettings();
+    var values = presetFormValues();
+    for (var key in values) {
+        if (stored.hasOwnProperty(key)) {
+            values[key] = stored[key];
+        }
+    }
+    return values;
+}
+
+/** The name of the preset in use, or '' for none. */
 function presetLoadedName(): string {
-    return presetMatchName(presetsLoad(), presetFormValues());
+    var active = presetActive(presetsLoad());
+    return active !== undefined ? active.name : '';
 }
 
 /**
- * Redraws the app bar's dropdown.
+ * Redraws the app bar's dropdown: the preset in use, else No preset.
  *
- * Called from `recordSettings`, which is the one place every save funnels
- * through -- a change made here, a change taken off the running world, a change
- * the strip made and pushed back -- so the label cannot go stale without the
- * settings themselves going stale with it.
+ * Called from `recordSettings`, which every save funnels through, and from
+ * `presetsChanged` when the engine's reply moved the list or what is in use.
  */
 function refreshPresetLabel(): void {
     var select = document.getElementById('presetSelect') as HTMLButtonElement | null;
@@ -3061,35 +3310,44 @@ function refreshPresetLabel(): void {
         return;
     }
     var list = presetsLoad();
-    var name = presetMatchName(list, presetFormValues());
-    label.textContent = name !== '' ? name : i18nText(UiText.PresetNone);
-    // An empty list has nothing to open; the save button beside it is the way in.
-    select.disabled = list.length === 0;
+    var active = presetActive(list);
+    label.textContent = active !== undefined ? active.name : i18nText(UiText.PresetNone);
+    // Nothing to open with no presets and no own settings to bring back; the
+    // save button beside it is the way in.
+    select.disabled = list.length === 0 && !presetsInUse().hasOwn;
 }
 
-/** The list of saved presets; picking one loads it. */
+/** The sheet: No preset first, then the saved presets; picking one loads it. */
 function openPresetSheet(): void {
     var owner = document.getElementById('presetSelect');
     var list = presetsLoad();
-    if (owner === null || list.length === 0) {
+    if (owner === null || (list.length === 0 && !presetsInUse().hasOwn)) {
         return;
     }
-    var current = presetLoadedName();
+    var active = presetActive(list);
     openListSheet(owner, function (box, close) {
-        var chosen: HTMLElement | null = null;
+        var none = fromTemplate('tpl-select-option');
+        none.textContent = i18nText(UiText.PresetNone);
+        none.setAttribute('aria-selected', active === undefined ? 'true' : 'false');
+        none.addEventListener('click', function () {
+            close();
+            applyNoPreset();
+        });
+        box.appendChild(none);
+        var chosen: HTMLElement | null = active === undefined ? none : null;
         for (var i = 0; i < list.length; i++) {
             var option = fromTemplate('tpl-select-option');
             // The user's own text, so it is set as text and never as a key --
             // `getTitle` is for a `UiText`, and a preset name is not one.
             option.textContent = list[i].name;
-            option.setAttribute('aria-selected', list[i].name === current ? 'true' : 'false');
+            option.setAttribute('aria-selected', list[i] === active ? 'true' : 'false');
             option.addEventListener('click', (function (preset: Preset) {
                 return function () {
                     close();
                     applyPreset(preset);
                 };
             })(list[i]));
-            if (list[i].name === current) {
+            if (list[i] === active) {
                 chosen = option;
             }
             box.appendChild(option);
@@ -3099,35 +3357,89 @@ function openPresetSheet(): void {
 }
 
 /**
- * Loads a preset onto the form, and onto the run in progress.
+ * Loads a preset onto the form, and onto the run in progress, and marks it in
+ * use. The engine answers with its full set (`use`); without an answer (no
+ * engine, an entry with no lid yet) this page's own defaults fill it in.
+ */
+function applyPreset(preset: Preset): void {
+    presetsSendUse({op: 'use', lid: preset.lid, current: presetCurrentValues()}, function (result) {
+        var values = result !== null && result.values ? result.values : presetFullValues(preset.values);
+        var applied = presetWriteForm(values);
+        var field = presetNameField();
+        if (field !== null) {
+            // So the panel opens on the preset that is loaded and Update is one tap.
+            field.value = preset.name;
+        }
+        presetsChanged();
+        logInfo(Log.Settings.PresetApplied, 'Loaded a preset onto the form',
+            {preset: preset.name, settings: applied, inUse: result !== null});
+    });
+}
+
+/** The sheet's No preset: the settings from before the first preset back, when any were kept. */
+function applyNoPreset(): void {
+    presetsSendUse({op: 'none'}, function (result) {
+        var own = result !== null ? result.values : null;
+        if (own) {
+            var applied = presetWriteForm(own);
+            logInfo(Log.Settings.PresetOwnRestored, 'Put the settings from before the preset back',
+                {settings: applied});
+        }
+        var field = presetNameField();
+        if (field !== null) {
+            field.value = '';
+        }
+        presetsChanged();
+    });
+}
+
+/** A preset's full set as this page has it: its values, else each row's default. */
+function presetFullValues(values: SettingValues): SettingValues {
+    var byKey = sharedSettingsByKey();
+    var full: SettingValues = {};
+    for (var key in byKey) {
+        var value = values.hasOwnProperty(key) ? values[key] : SHARE_DEFAULTS[key];
+        if (value !== undefined) {
+            full[key] = value;
+        }
+    }
+    return full;
+}
+
+/**
+ * Writes the preset rows `values` names onto the form, and onto the run.
  *
  * Written now rather than on the debounce: this is a deliberate act like Play or
  * a Now button, and half of what it is worth is that the strip and the run move
  * with it. `flushSettings` is what carries it to both -- the store the next
  * `start()` reads, and `applyLiveSettings` for the rows a run can take live.
  */
-function applyPreset(preset: Preset): void {
+function presetWriteForm(values: SettingValues): number {
     var byKey = sharedSettingsByKey();
     var applied = 0;
     for (var key in byKey) {
-        var value = preset.values.hasOwnProperty(key) ? preset.values[key] : SHARE_DEFAULTS[key];
-        if (value === undefined) {
-            continue;
-        }
-        if (applySettingValue(byKey[key], value)) {
+        if (values.hasOwnProperty(key) && applySettingValue(byKey[key], values[key])) {
             applied++;
         }
     }
-    saveSettings(settings);
+    // A preset is a full set: every row it names is written, moved or not.
+    saveSettings(settings, Object.keys(values).filter(function (k) { return byKey.hasOwnProperty(k); }));
     flushSettings();
-    var field = document.getElementById('presetNameInput') as HTMLInputElement | null;
-    if (field !== null) {
-        // So the panel opens on the preset that is loaded and Update is one tap.
-        field.value = preset.name;
+    return applied;
+}
+
+/**
+ * A preset row changed by hand: the form is the user's own now, so nothing is
+ * in use (`edited`). Only the controls' handlers call this, never
+ * `applySettingValue`. No `setting` is a change to every preset row (a pasted
+ * code, a reset).
+ */
+function presetEdited(setting?: SettingSpec): void {
+    if ((setting !== undefined && isUnsharedSetting(setting)) || !presetsEditMatters()) {
+        return;
     }
-    refreshPresetPanel();
-    logInfo(Log.Settings.PresetApplied, 'Loaded a preset onto the form',
-        {preset: preset.name, settings: applied});
+    // The reply redraws the label (`presetsTake`).
+    presetsSendUse({op: 'edited'}, function () { /* nothing more */ });
 }
 
 /** The save panel, and the field inside it. */
@@ -3181,7 +3493,9 @@ function refreshPresetPanel(): void {
         return;
     }
     var name = presetCleanName(field.value);
-    var exists = presetIndexOf(presetsLoad(), name) >= 0;
+    var list = presetsLoad();
+    var exists = presetIndexOf(list, name) >= 0;
+    var from = presetRenameSource(list);
     var setEnabled = function (id: string, enabled: boolean) {
         var button = document.getElementById(id) as HTMLButtonElement | null;
         if (button !== null) {
@@ -3190,7 +3504,15 @@ function refreshPresetPanel(): void {
     };
     setEnabled('presetSaveNew', name !== '' && !exists);
     setEnabled('presetUpdate', exists);
+    // Rename gives the loaded preset the typed name: a new one, or its own in another case.
+    setEnabled('presetRename', from !== undefined && name !== '' && name !== from.name
+        && (!exists || name.toLowerCase() === from.name.toLowerCase()));
     setEnabled('presetDelete', exists);
+}
+
+/** What Rename renames: the preset in use. */
+function presetRenameSource(list: Preset[]): Preset | undefined {
+    return presetActive(list);
 }
 
 /** Says what just happened, inside the save panel. */
@@ -3221,7 +3543,8 @@ function savePreset(overwrite: boolean): void {
         return;
     }
     var list = presetsLoad();
-    var exists = presetIndexOf(list, name) >= 0;
+    var existing = presetByName(list, name);
+    var exists = existing !== undefined;
     if (overwrite && !exists) {
         setPresetStatus(i18nFormat(UiText.PresetUnknownName, {name: name}), true);
         return;
@@ -3234,18 +3557,102 @@ function savePreset(overwrite: boolean): void {
         setPresetStatus(i18nFormat(UiText.PresetFull, {max: PRESET_MAX}), true);
         return;
     }
-    if (!presetsStore(presetsPut(list, name, presetFormValues()))) {
+    // `base` is the copy this page saw, so the engine can tell an edit of an older one.
+    // `use`: the form it was saved from is that preset now, so it is the one in use.
+    presetsSubmit([{op: 'put', name: name, values: presetFormValues(), base: presetBase(existing), use: true}],
+        function (reply) {
+            var result = presetResult(reply, 0);
+            if (result === null || !result.ok) {
+                presetRefused(result, name);
+                return;
+            }
+            field!.value = name;
+            setPresetStatus(i18nFormat(exists ? UiText.PresetUpdated : UiText.PresetSaved,
+                {name: name}), false);
+            logInfo(Log.Settings.PresetSaved, 'Saved the form as a preset',
+                {preset: name, replaced: exists});
+            presetsChanged();
+        });
+}
+
+/**
+ * Says why the engine did not take a change. `result` null is a batch that was
+ * not saved at all (no engine, or the store could not be written).
+ */
+function presetRefused(result: PresetOpResult | null, name: string): void {
+    var error = result === null ? '' : result.error;
+    if (error === 'full') {
+        setPresetStatus(i18nFormat(UiText.PresetFull, {max: PRESET_MAX}), true);
+    } else if (error === 'name-taken') {
+        setPresetStatus(i18nFormat(UiText.PresetNameTaken, {name: name}), true);
+    } else if (error === 'gone') {
+        setPresetStatus(i18nFormat(UiText.PresetUnknownName, {name: name}), true);
+    } else {
         setPresetStatus(i18nText(UiText.PresetStoreFailed), true);
         logError(Log.Settings.PresetStoreFailed, 'The presets could not be stored',
-            {preset: name});
+            {preset: name, error: error || 'not saved'});
+    }
+    presetsChanged();
+}
+
+/**
+ * Gives the loaded preset the name in the field. A rename keeps the preset's
+ * id, so GAP Companion workflows that use it still find it.
+ */
+function renamePreset(): void {
+    var field = presetNameField();
+    if (field === null) {
         return;
     }
-    field.value = name;
-    setPresetStatus(i18nFormat(exists ? UiText.PresetUpdated : UiText.PresetSaved,
-        {name: name}), false);
-    logInfo(Log.Settings.PresetSaved, 'Saved the form as a preset',
-        {preset: name, replaced: exists});
-    presetsChanged();
+    var name = presetCleanName(field.value);
+    if (name === '') {
+        setPresetStatus(i18nText(UiText.PresetNeedsName), true);
+        return;
+    }
+    presetWithLid(presetRenameSource(presetsLoad()), function () {
+        return presetRenameSource(presetsLoad());
+    }, function (from) {
+        renamePresetTo(field!, from, name);
+    });
+}
+
+/**
+ * Runs `act` on `preset` once it has its engine id: a cache from before sync
+ * has none until the engine has merged it, so that is read first (`again`).
+ */
+function presetWithLid(preset: Preset | undefined, again: () => Preset | undefined,
+                       act: (preset: Preset) => void): void {
+    if (preset === undefined) {
+        presetsChanged();
+        return;
+    }
+    if (preset.lid !== undefined) {
+        act(preset);
+        return;
+    }
+    presetsRefresh(function () {
+        var found = again();
+        if (found !== undefined && found.lid !== undefined) {
+            act(found);
+        } else {
+            presetRefused(null, preset.name);
+        }
+    });
+}
+
+function renamePresetTo(field: HTMLInputElement, from: Preset, name: string): void {
+    var old = from.name;
+    presetsSubmit([{op: 'rename', lid: from.lid, name: name, base: presetBase(from)}], function (reply) {
+        var result = presetResult(reply, 0);
+        if (result === null || !result.ok) {
+            presetRefused(result, result !== null && result.error === 'gone' ? old : name);
+            return;
+        }
+        field.value = name;
+        setPresetStatus(i18nFormat(UiText.PresetRenamed, {from: old, name: name}), false);
+        logInfo(Log.Settings.PresetRenamed, 'Renamed a preset', {from: old, preset: name});
+        presetsChanged();
+    });
 }
 
 /** Removes the preset named in the field. */
@@ -3255,36 +3662,36 @@ function deletePreset(): void {
         return;
     }
     var name = presetCleanName(field.value);
-    var list = presetsLoad();
-    if (presetIndexOf(list, name) < 0) {
+    var preset = presetByName(presetsLoad(), name);
+    if (preset === undefined) {
         setPresetStatus(i18nFormat(UiText.PresetUnknownName, {name: name}), true);
         return;
     }
-    if (!presetsStore(presetsWithout(list, name))) {
-        setPresetStatus(i18nText(UiText.PresetStoreFailed), true);
-        logError(Log.Settings.PresetStoreFailed, 'The presets could not be stored',
-            {preset: name});
-        return;
-    }
-    setPresetStatus(i18nFormat(UiText.PresetDeleted, {name: name}), false);
-    logInfo(Log.Settings.PresetDeleted, 'Deleted a preset', {preset: name});
-    presetsChanged();
+    presetWithLid(preset, function () {
+        return presetByName(presetsLoad(), name);
+    }, function (found) {
+        presetsSubmit([{op: 'delete', lid: found.lid, base: presetBase(found)}], function (reply) {
+            var result = presetResult(reply, 0);
+            if (result === null || !result.ok) {
+                presetRefused(result, name);
+                return;
+            }
+            setPresetStatus(i18nFormat(UiText.PresetDeleted, {name: name}), false);
+            logInfo(Log.Settings.PresetDeleted, 'Deleted a preset', {preset: name});
+            presetsChanged();
+        });
+    });
 }
 
 /**
- * The list has moved: redraw here, and tell the strip.
+ * The list has moved: redraw the dropdown and the panel.
  *
- * The Quick Bar draws its own dropdown from the same store, and it is read once
- * per render rather than held, so the nudge is the whole message -- see
- * `PageMessage.Presets`.
+ * The cache write itself tells the strip (`presetsTake`, src/presets.ts), which
+ * draws its own dropdown from the same cache -- see `PageMessage.Presets`.
  */
 function presetsChanged(): void {
     refreshPresetLabel();
     refreshPresetPanel();
-    var iface = bridge();
-    if (iface !== undefined && iface.broadcast !== undefined) {
-        iface.broadcast(PageMessage.Presets);
-    }
 }
 
 /** What the file export is called, under the engine's storage path. */
@@ -3310,8 +3717,8 @@ function presetsExportText(list: Preset[]): string {
 
 /**
  * The presets in a pasted export: each `Name: code` line whose code decodes.
- * Values are complete -- every shared row, defaults filled in -- so the preset
- * matches the form once applied, as one saved from the form would.
+ * Values are complete -- every shared row, defaults filled in -- as one saved
+ * from the form is.
  */
 function presetsFromText(text: string): Preset[] {
     var found: Preset[] = [];
@@ -3342,36 +3749,64 @@ function presetsFromText(text: string): Preset[] {
 
 /**
  * Saves `found` into the store, replacing presets of the same name, and says
- * what happened. New names past `PRESET_MAX` are left out and reported.
+ * what happened through `done`. New names past `PRESET_MAX` are left out and
+ * reported. `failed` is a batch that was not saved at all. `use`: the (one)
+ * preset was just applied to the form, so it is the one in use.
  */
-function importPresets(found: Preset[]): string {
+function importPresets(found: Preset[], done: (message: string, failed: boolean) => void, use?: boolean): void {
     var list = presetsLoad();
+    var ops: PresetOp[] = [];
     var names: string[] = [];
+    var seen: {[key: string]: boolean} = {};
+    var count = list.length;
     var left = 0;
     for (var i = 0; i < found.length; i++) {
-        if (presetIndexOf(list, found[i].name) < 0 && list.length >= PRESET_MAX) {
+        var existing = presetByName(list, found[i].name);
+        var key = found[i].name.toLowerCase();
+        if (existing === undefined && !seen.hasOwnProperty(key) && count >= PRESET_MAX) {
             left++;
             continue;
         }
-        list = presetsPut(list, found[i].name, found[i].values);
+        if (existing === undefined && !seen.hasOwnProperty(key)) {
+            count++;
+        }
+        seen[key] = true;
+        ops.push({op: 'put', name: found[i].name, values: found[i].values, base: presetBase(existing),
+            use: use === true && found.length === 1});
         names.push(found[i].name);
     }
-    if (names.length > 0 && !presetsStore(list)) {
-        logError(Log.Settings.PresetStoreFailed, 'The presets could not be stored',
-            {presets: names.length});
-        return i18nText(UiText.PresetStoreFailed);
+    if (ops.length === 0) {
+        done(left > 0 ? i18nFormat(UiText.PresetFull, {max: PRESET_MAX}) : '', false);
+        return;
     }
-    if (names.length > 0) {
-        logInfo(Log.Settings.PresetImported, 'Saved presets pasted into the share box',
-            {presets: names.length, left: left});
+    presetsSubmit(ops, function (reply) {
+        if (reply === null) {
+            logError(Log.Settings.PresetStoreFailed, 'The presets could not be stored',
+                {presets: names.length});
+            done(i18nText(UiText.PresetStoreFailed), true);
+            return;
+        }
+        var saved: string[] = [];
+        for (var j = 0; j < names.length; j++) {
+            var result = presetResult(reply, j);
+            if (result !== null && result.ok) {
+                saved.push(names[j]);
+            } else {
+                left++;
+            }
+        }
+        if (saved.length > 0) {
+            logInfo(Log.Settings.PresetImported, 'Saved presets pasted into the share box',
+                {presets: saved.length, left: left});
+        }
         presetsChanged();
-    }
-    var message = names.length > 0 ?
-        i18nFormat(UiText.PresetImported, {names: names.join(', ')}) : '';
-    if (left > 0) {
-        message += (message !== '' ? ' ' : '') + i18nFormat(UiText.PresetFull, {max: PRESET_MAX});
-    }
-    return message;
+        var message = saved.length > 0 ?
+            i18nFormat(UiText.PresetImported, {names: saved.join(', ')}) : '';
+        if (left > 0) {
+            message += (message !== '' ? ' ' : '') + i18nFormat(UiText.PresetFull, {max: PRESET_MAX});
+        }
+        done(message, false);
+    });
 }
 
 /** The panel under the Export presets row, built the first time it is used. */
@@ -3535,6 +3970,7 @@ function bindPresets(): void {
     };
     wire('presetSaveNew', function () { savePreset(false); });
     wire('presetUpdate', function () { savePreset(true); });
+    wire('presetRename', renamePreset);
     wire('presetDelete', deletePreset);
     wire('presetClose', closePresetPanel);
 }
@@ -3561,8 +3997,11 @@ function startSettings(settings: SettingSpec[][]): Partial<Settings> {
 }
 
 function genStartCommand(settings: SettingSpec[][]): string {
-    var command = "start(" + JSON.stringify(startSettings(settings)) + ");";
-    logInfo(Log.Settings.StartCommand, i18nText(UiText.LogStartCommand), {command: command});
+    var values = startSettings(settings);
+    var command = "start(" + JSON.stringify(values) + ");";
+    // The skill on its own too: the command is cut short in the log.
+    logInfo(Log.Settings.StartCommand, i18nText(UiText.LogStartCommand),
+        {skill: values.skillType, command: command});
     return command;
 }
 
@@ -3723,6 +4162,9 @@ function localiseAppearance(): void {
     label('sizeL', UiText.ChromeSizeL);
     text('sizeFeltNote', UiText.ChromeSizeFeltNote);
     text('appearanceClose', UiText.ChromeAppearanceClose);
+    text('autoSkillExport', UiText.AutoSkillExport);
+    text('autoSkillAnyway', UiText.AutoSkillStartAnyway);
+    text('autoSkillCancel', UiText.AutoSkillCancel);
 }
 
 /** Wires the Aa button and the panel's radios. Called once from `bootstrap`. */
@@ -3982,7 +4424,8 @@ function roundFlowChips(values: { [key: string]: SettingValue }): string[] {
     } else if (strategy === BubbleStrategy.SaveOne) {
         chips.push(i18nText(UiText.FlowPopAllButOne));
     }
-    chips.push(i18nFormat(UiText.FlowPlan, {
+    // A Maximum Chain Number of 0 is no limit.
+    chips.push(i18nFormat(num(SettingKey.MaxChain) > 0 ? UiText.FlowPlan : UiText.FlowPlanNoLimit, {
         max: num(SettingKey.MaxChain),
         reach: num(SettingKey.LinkReachPercent)
     }));
@@ -3992,6 +4435,9 @@ function roundFlowChips(values: { [key: string]: SettingValue }): string[] {
     chips.push(i18nFormat(UiText.FlowKeep, {count: num(SettingKey.MaxChainsPerScan)}));
     if (on(SettingKey.SkillAutoTap)) {
         chips.push(i18nText(UiText.FlowTapSkill));
+    }
+    if (num(SettingKey.CoinTarget) > 0) {
+        chips.push(i18nFormat(UiText.FlowCoinTarget, {coins: num(SettingKey.CoinTarget)}));
     }
     if (num(SettingKey.HoldBubblesLastFeverSec) > 0) {
         chips.push(i18nFormat(UiText.FlowHoldBubblesFever,
@@ -4161,7 +4607,8 @@ function buildSwitch(setting: SettingSpec): HTMLElement {
     input.checked = setting.default === true;
     input.addEventListener('change', function () {
         setting.default = input.checked;
-        saveSettings(settings);
+        saveSettings(settings, [setting.key!]);
+        presetEdited(setting);
     });
     return input;
 }
@@ -4215,8 +4662,12 @@ function buildSelect(setting: SettingSpec): HTMLElement {
         openSelectSheet(button, items, current, function (key) {
             show(key);
             setting.default = key;
-            applyDropdownEnables(items, key);
-            saveSettings(settings);
+            var enabled = applyDropdownEnables(items, key);
+            if (setting.key === SettingKey.SkillType) {
+                enabled = enabled.concat(applySkillRecordsStats(key));
+            }
+            saveSettings(settings, ([setting.key!] as string[]).concat(enabled));
+            presetEdited(setting);
         });
     });
     return button;
@@ -4229,8 +4680,12 @@ function buildSelect(setting: SettingSpec): HTMLElement {
  * same `applySettingValue` a share code goes through, so a switch turned on
  * here is indistinguishable from one the user tapped -- it is saved by the
  * caller's `saveSettings` and travels in a share code like any other.
+ *
+ * Answers with every switch the pick needs, already on or not, so the caller's
+ * save sends them all: a form showing one on is no proof the run has it.
  */
-function applyDropdownEnables(items: SettingSpec[], picked: string): void {
+function applyDropdownEnables(items: SettingSpec[], picked: string): string[] {
+    var needed: string[] = [];
     var byKey: { [key: string]: SettingSpec } | null = null;
     for (var i = 0; i < items.length; i++) {
         if (items[i].key !== picked || items[i].enables === undefined) {
@@ -4250,6 +4705,7 @@ function applyDropdownEnables(items: SettingSpec[], picked: string): void {
                     {option: picked, setting: wanted[j]});
                 continue;
             }
+            needed.push(wanted[j]);
             if (row.default === true) {
                 continue;
             }
@@ -4258,6 +4714,20 @@ function applyDropdownEnables(items: SettingSpec[], picked: string): void {
                 {option: picked, setting: wanted[j]});
         }
     }
+    return needed;
+}
+
+/**
+ * Sets Record round stats for the skill just picked (`skillRecordsStats`):
+ * off for an Alpha skill, on for any other. Answers the key for the caller's save.
+ */
+function applySkillRecordsStats(skill: string): string[] {
+    var row = settingsByKey()[SettingKey.TrackRoundStats];
+    if (row === undefined) {
+        return [];
+    }
+    applySettingValue(row, skillRecordsStats(skill));
+    return [SettingKey.TrackRoundStats];
 }
 
 /** Every row of the schema that holds a value, by key. */
@@ -4415,7 +4885,7 @@ function buildStepper(setting: SettingSpec): HTMLElement {
     input.value = shownNumber(setting, setting.default as number);
     input.step = String(step / scale);
     if (setting.min !== undefined) {
-        input.min = String(setting.min / scale);
+        input.min = String(setting.allowZero ? 0 : setting.min / scale);
     }
     if (setting.max !== undefined) {
         input.max = String(setting.max / scale);
@@ -4467,28 +4937,43 @@ function buildStepper(setting: SettingSpec): HTMLElement {
 function setNumberValue(setting: SettingSpec, input: HTMLInputElement, value: number): void {
     var fine = fineStep(setting);
     var next = isFinite(value) ? Math.round(value / fine) * fine : (setting.default as number);
-    if (setting.max !== undefined) {
-        next = Math.min(next, setting.max);
-    }
-    if (setting.min !== undefined) {
-        next = Math.max(next, setting.min);
-    }
+    next = clampToRow(setting, next, setting.default as number);
     input.value = shownNumber(setting, next);
     setting.default = next;
     if (input.parentNode !== null) {
         syncStepLimits(input.parentNode as HTMLElement, setting);
     }
-    saveSettings(settings);
+    saveSettings(settings, [setting.key!]);
+    presetEdited(setting);
+}
+
+/**
+ * A number clamped to its row's range. On an `allowZero` row a value between 0
+ * and `min` snaps away from `current`: to 0 from `min` or above, else to `min`.
+ */
+function clampToRow(setting: SettingSpec, value: number, current: number): number {
+    var next = value;
+    if (setting.max !== undefined) {
+        next = Math.min(next, setting.max);
+    }
+    if (setting.min !== undefined) {
+        if (setting.allowZero && next < setting.min) {
+            return next <= 0 || current >= setting.min ? 0 : setting.min;
+        }
+        next = Math.max(next, setting.min);
+    }
+    return next;
 }
 
 /** Disables a stepper's buttons that point past the row's min or max. */
 function syncStepLimits(stepper: HTMLElement, setting: SettingSpec): void {
     var value = setting.default as number;
+    var floor = setting.allowZero ? 0 : setting.min;
     var steps = stepper.querySelectorAll('.step');
     for (var i = 0; i < steps.length; i++) {
         var button = steps[i] as HTMLButtonElement;
         var by = +button.getAttribute('data-by')!;
-        button.disabled = (by < 0 && setting.min !== undefined && value <= setting.min) ||
+        button.disabled = (by < 0 && floor !== undefined && value <= floor) ||
             (by > 0 && setting.max !== undefined && value >= setting.max);
     }
 }
@@ -4511,7 +4996,8 @@ function buildText(setting: SettingSpec): HTMLElement {
     input.value = setting.default as string;
     input.addEventListener('change', function () {
         setting.default = input.value;
-        saveSettings(settings);
+        saveSettings(settings, [setting.key!]);
+        presetEdited(setting);
     });
     return input;
 }
@@ -4750,19 +5236,212 @@ function rememberedTab(): string {
     return tabs[0].id;
 }
 
+/** Longest a start waits for the form to catch up before going on what it has. */
+var START_SYNC_WAIT_MS = 1500;
+
+/** The start waiting on `syncFormForStart`, if one is. */
+var startSync: { then: () => void; timer: number } | undefined;
+
+/**
+ * Brings the form up to date, then calls `then`.
+ *
+ * Every start and Now button builds its command from the form, and the form can
+ * be behind: the strip, the phone and a preset all change settings with this
+ * page closed. So before building: this page's own changes go to the store,
+ * then the phone's edits, the store and (with a run going) the run are taken
+ * onto the form -- the run last, as it is the authority on what it plays.
+ *
+ * Asynchronous because the engine answers by callback; a press while one sync
+ * is waiting is dropped. No bridge (a desktop browser): the store, then `then`.
+ */
+function syncFormForStart(then: () => void): void {
+    flushSettings();
+    var iface = bridge();
+    if (iface === undefined || typeof iface.runScriptCallback !== 'function') {
+        takeStoredSettings();
+        then();
+        return;
+    }
+    if (startSync !== undefined) {
+        return;
+    }
+    // No answer in time: the store is still there to read, synchronously.
+    startSync = {then: then, timer: setTimeout(function () {
+        if (startSync !== undefined) {
+            takeStoredSettings();
+            finishStartSync();
+        }
+    }, START_SYNC_WAIT_MS)};
+    iface.runScriptCallback(
+        'typeof remoteSettingsTake === "function" ? remoteSettingsTake() : ""', 'onStartSyncRemote');
+}
+
+/** Phone edits for a start (`syncFormForStart`); then asks the run. */
+// noinspection JSUnusedGlobalSymbols
+function onStartSyncRemote(json: string): void {
+    if (startSync === undefined) {
+        return;
+    }
+    onRemoteSettings(json);
+    var iface = bridge();
+    if (iface === undefined) {
+        finishStartSync();
+        return;
+    }
+    iface.runScriptCallback(
+        'typeof quickBarState === "function" ? quickBarState() : ""', 'onStartSyncState');
+}
+
+/** The run's answer for a start: the store, then the run on top, then the start. */
+// noinspection JSUnusedGlobalSymbols
+function onStartSyncState(json: string): void {
+    if (startSync === undefined) {
+        return;
+    }
+    takeStoredSettings();
+    var state: { [key: string]: SettingValue } | null = null;
+    try {
+        state = JSON.parse(json);
+    } catch (e) {
+        state = null;
+    }
+    if (state !== null && state.active === true) {
+        logTaken(Log.Settings.LiveRead, 'Took a change made to the running run onto the form',
+            takeSettingValues(state));
+    }
+    finishStartSync();
+}
+
+/** Runs the waiting start once, whether the sync answered or timed out. */
+function finishStartSync(): void {
+    var waiting = startSync;
+    if (waiting === undefined) {
+        return;
+    }
+    startSync = undefined;
+    clearTimeout(waiting.timer);
+    waiting.then();
+}
+
+/** Closes the panel and starts the run from the form. Call through `syncFormForStart`. */
+function startRun(): void {
+    // close settings by hiding and showing menu
+    JavaScriptInterface.hideMenu();
+    JavaScriptInterface.showMenu();
+    JavaScriptInterface.runScript(genStartCommand(settings));
+}
+
+// --- Auto Set Skill Level: the Tsum List prompt ------------------------------
+//
+// Play asks the engine (`tsumListStatus`, src/tsumList.ts) whether the list can
+// supply skill levels. Fresh starts at once; otherwise the answer opens
+// `autoSkillPanel`, opening the page first when Play came from the floating bar
+// (`showSettings`, GAP 4.8+; an older host just starts, and the run's banner
+// warns). Nothing starts until the user picks Ignore and start. A stale list is
+// only asked about once a day, so a restart loop is not nagged; a missing one is
+// asked every time. An engine that does not answer is treated as fresh.
+
+var AUTO_SKILL_ASK_EVERY_MS = 24 * 60 * 60 * 1000;
+
+/** True when the start waits on the answer (or the user); false to start now. */
+function askAutoSkillLevel(): boolean {
+    var iface = bridge();
+    if (iface === undefined || typeof iface.runScriptCallback !== 'function') {
+        return false;
+    }
+    iface.runScriptCallback('typeof tsumListStatus === "function" ? tsumListStatus() : ""',
+        'onAutoSkillStatus');
+    return true;
+}
+
+// noinspection JSUnusedGlobalSymbols
+function onAutoSkillStatus(answer: string): void {
+    var status: { state?: string; days?: number } | null = null;
+    try {
+        status = JSON.parse(String(answer));
+    } catch (e) {
+        status = null;
+    }
+    var state = status !== null && typeof status.state === 'string' ? status.state : 'fresh';
+    var iface = bridge();
+    var canOpen = iface !== undefined && typeof iface.showSettings === 'function';
+    if (state === 'fresh' || (document.hidden && !canOpen)) {
+        startRun();
+        return;
+    }
+    if (state === 'stale') {
+        var asked = +(pageStoreGet(StorageKey.AutoSkillAsked) || 0);
+        if (Date.now() - asked < AUTO_SKILL_ASK_EVERY_MS) {
+            startRun();
+            return;
+        }
+        pageStoreSet(StorageKey.AutoSkillAsked, String(Date.now()));
+    }
+    var stale = state === 'stale';
+    var title = document.getElementById('autoSkillTitle');
+    var body = document.getElementById('autoSkillBody');
+    var panel = document.getElementById('autoSkillPanel');
+    if (title === null || body === null || panel === null) {
+        startRun();
+        return;
+    }
+    title.textContent = stale
+        ? i18nFormat(UiText.AutoSkillTitleStale, {days: status !== null && status.days ? status.days : 7})
+        : i18nText(UiText.AutoSkillTitleMissing);
+    body.textContent = i18nText(stale ? UiText.AutoSkillBodyStale : UiText.AutoSkillBodyMissing);
+    closePresetPanel();
+    closeAppearancePanel();
+    panel.hidden = false;
+    if (document.hidden && iface !== undefined && iface.showSettings !== undefined) {
+        iface.showSettings();
+    }
+    window.scrollTo(0, 0);
+    logInfo(Log.Settings.AutoSkillPrompted, 'Asked about the Tsum List before starting', {state: state});
+}
+
+function closeAutoSkillPanel(): void {
+    var panel = document.getElementById('autoSkillPanel');
+    if (panel !== null) {
+        panel.hidden = true;
+    }
+}
+
+/** Wires the prompt's three buttons. Called once from `bootstrap`. */
+function bindAutoSkillPanel(): void {
+    var on = function (id: string, handler: () => void) {
+        var button = document.getElementById(id);
+        if (button !== null) {
+            button.addEventListener('click', handler);
+        }
+    };
+    // Export first, and the run it starts is for the export alone; the player
+    // presses Play again once it is done, with a list to read.
+    on('autoSkillExport', function () {
+        closeAutoSkillPanel();
+        askExportTsumListNow();
+    });
+    on('autoSkillAnyway', function () {
+        closeAutoSkillPanel();
+        // The prompt may have been up for minutes; catch up first.
+        syncFormForStart(startRun);
+    });
+    on('autoSkillCancel', closeAutoSkillPanel);
+}
+
 // entry function called by the host's settings WebView
 // noinspection JSUnusedGlobalSymbols
 function onEvent(eventType: string): void {
     if (eventType === 'OnPlayClick') {
-        // The panel is closing, so a write the debounce is still holding goes
-        // down first. The command below reads the controls, not the store, so
-        // this is about what the page comes back to rather than what starts.
-        flushSettings();
-        // close settings by hiding and showing menu
-        JavaScriptInterface.hideMenu();
-        JavaScriptInterface.showMenu();
-        var startCommand = genStartCommand(settings);
-        JavaScriptInterface.runScript(startCommand);
+        // The command reads the controls, so they catch up with the store, the
+        // phone and the run first (`syncFormForStart`); it flushes too.
+        syncFormForStart(function () {
+            // Auto Set Skill Level needs a current Tsum List; ask the engine
+            // first. With the page closed, the answer opens it (`onAutoSkillStatus`).
+            if (startSettings(settings).autoSkillLevel === true && askAutoSkillLevel()) {
+                return;
+            }
+            startRun();
+        });
     } else if (eventType === 'OnPauseClick') {
         JavaScriptInterface.runScript('stop();');
     } else if (eventType === 'OnSettingClick') {
@@ -4908,6 +5587,7 @@ function localisePresets(): void {
     titled('copyCodeText', UiText.ChromeCopyCode);
     titled('presetSaveNew', UiText.PresetSaveNew);
     titled('presetUpdate', UiText.PresetUpdate);
+    titled('presetRename', UiText.PresetRename);
     titled('presetDelete', UiText.PresetDelete);
     titled('presetClose', UiText.ButtonClose);
     var field = presetNameField();
@@ -4954,6 +5634,7 @@ function bootstrap(): void {
         });
     }
     bindAppearance();
+    bindAutoSkillPanel();
     // Re-run now that the buttons exist, so they get their labels and the panel its state.
     setTheme(currentTheme(), false);
     setStyle(pageStyle(), false);
@@ -4962,9 +5643,10 @@ function bootstrap(): void {
     // Wired once: the app bar and the panel under it are not re-rendered, and
     // their labels are `localiseChrome`'s, which every render calls.
     bindPresets();
-    // The engine's copy for GAP Companion's Import from device, current even
-    // before the first save on this device.
-    presetsSendMirror(presetsLoad());
+    // The list is the engine's (src/presets.ts); redraw when the cache moves.
+    // Read now, and again on every `pullLiveSettings`.
+    presetsOnChange = presetsChanged;
+    presetsRefresh();
     bindTabOverflow();
 
     checkShareSlots();
@@ -4979,6 +5661,13 @@ function bootstrap(): void {
     // was away is only on the running world until this asks for it.
     document.addEventListener('visibilitychange', function () {
         if (document.hidden) {
+            // A hidden page holds no focus: a focused field is skipped by every
+            // read (`isBeingTyped`). Blurring first commits a typed value
+            // (`change`), which the flush then writes.
+            var focused = document.activeElement as HTMLElement | null;
+            if (focused !== null && focused !== document.body && typeof focused.blur === 'function') {
+                focused.blur();
+            }
             flushSettings();
         } else {
             pullLiveSettings();

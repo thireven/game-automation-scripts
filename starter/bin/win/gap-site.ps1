@@ -131,6 +131,8 @@ function Start-Site {
     $bin = $global:SiteBin
   }
   $open = @('--open')
+  # Started at sign-in (Set-Autostart): run quietly, no browser tab.
+  if ($env:GAP_STARTER_NO_BROWSER) { $open = @() }
   if ($env:GAP_STARTER_RELOADED) {
     $open = @()  # the page is already open, and reloads itself
   } else {
@@ -158,4 +160,27 @@ function Start-Site {
     Write-Log ""
     Write-Log "Restarting the starter with the new tsum-stats ..."
   }
+}
+
+# Start at sign-in: a .cmd in the user's Startup folder runs Start-Windows.cmd
+# minimized. tsum-stats' "Start with Windows" card writes the very same file.
+function Set-Autostart {
+  param([bool]$On)
+  $file = Join-Path ([Environment]::GetFolderPath('Startup')) 'Tsum Tsum Starter.cmd'
+  if (-not $On) {
+    Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue
+    Write-Log "The starter no longer starts at sign-in."
+    return
+  }
+  # chcp 65001 lets cmd read a non-ASCII folder name from this UTF-8 file.
+  $text = (@(
+    '@echo off'
+    'rem Starts the Tsum Tsum starter at sign-in. Turn it off on the starter page, or delete this file.'
+    'chcp 65001 >nul'
+    'set "GAP_STARTER_NO_BROWSER=1"'
+    "start `"Tsum Tsum Starter`" /min `"$(Join-Path $Bundle 'Start-Windows.cmd')`""
+    ''
+  ) -join "`r`n")
+  [IO.File]::WriteAllText($file, $text)  # UTF-8, no BOM
+  Write-Log "The starter will start when you sign in to Windows: $file"
 }

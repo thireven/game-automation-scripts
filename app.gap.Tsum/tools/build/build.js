@@ -91,7 +91,7 @@ const PAGE_SCRIPTS = [
   { file: 'build/runPlan.js' },
   { file: 'build/settingDefaults.js' },
   { file: 'build/qrCode.js', verify: 'names:qrMatrix' },
-  { file: 'build/presets.js', verify: 'names:presetsLoad,presetMatchName' },
+  { file: 'build/presets.js', verify: 'names:presetsLoad,presetActive' },
   { file: 'build/pageStyle.js', verify: 'names:pageStyle,applyPageStyle' },
 ].map((job) => ({ in: job.file, out: job.file, ecma: 5, verify: job.verify }));
 
@@ -185,13 +185,15 @@ async function inlinePage(log, source, dest) {
  * in build/: the offline harnesses (tools/runtime, tools/pageDocs) read
  * build/index.js and want it readable when something there fails.
  *
- * The version is stamped in on the way past. build/index.js keeps the
- * placeholder -- that is the copy the harnesses read, and nothing there reads
- * it for meaning.
+ * The version and channel are stamped in on the way past. build/index.js keeps
+ * the placeholders -- that is the copy the harnesses read, and nothing there
+ * reads them for meaning.
  */
 async function distBundle(log) {
   const source = fs.readFileSync(local('build', 'index.js'), 'utf8');
-  fs.writeFileSync(local('build', 'index.stamped.js'), source.replaceAll('$VERSION', version));
+  fs.writeFileSync(local('build', 'index.stamped.js'), source
+    .replaceAll('$VERSION', version)
+    .replaceAll('$RELEASE_STATUS', String(channel.Status)));
   await node(log, 'tools/minify/minify.js', 'build/index.stamped.js', 'dist/index.js',
     '--ecma', '2023', '--verify', 'bundle');
   fs.rmSync(local('build', 'index.stamped.js'));
@@ -251,10 +253,23 @@ function devScriptKey() {
   return fs.existsSync(pem) ? pem : undefined;
 }
 
+/**
+ * build/index.d.ts, the types an add-on compiles against (src/addons.ts). tsc
+ * writes the bundle's own declarations; the ambient files it was compiled with
+ * (src/*.d.ts in tsconfig.json's `files`) are prepended so it stands alone.
+ */
+function addonTypes(log) {
+  const out = local('build', 'index.d.ts');
+  const ambient = ['src/shared.d.ts', 'src/globals.d.ts']
+    .map((f) => `// --- ${f} ---\n` + fs.readFileSync(local(f), 'utf8'));
+  fs.writeFileSync(out, ambient.join('\n') + '\n// --- the bundle ---\n' + fs.readFileSync(out, 'utf8'));
+  log('[build] build/index.d.ts: add-on types\n');
+}
+
 // Declaration order is print order. What actually runs when is decided by
 // `needs` alone.
 const steps = [
-  { id: 'tsc:game', run: ({ log }) => node(log, tsc) },
+  { id: 'tsc:game', run: async ({ log }) => { await node(log, tsc); addonTypes(log); } },
 
   // Regenerated from the bundle that was just built: the dispatch order is
   // computed by PageRouter.plan rather than written down, so the only honest way
@@ -329,6 +344,9 @@ const steps = [
     id: 'dist:companion', needs: ['minify:pages'],
     run: ({ log }) => node(log, 'tools/companion/settings.js', '--channel-status', String(channel.Status)),
   },
+  // The share-code table and golden codes for the Tsum Tsum Stats preset gallery.
+  // In build/, not dist/: devices never read it, so it stays out of the archive.
+  { id: 'build:codes', needs: ['minify:pages'], run: ({ log }) => node(log, 'tools/companion/shareCodes.js') },
   // The tsum portrait libraries: not compiled, but shipped, so they go into
   // dist/ under the same rule as the scripts. Each is read off getScriptPath()
   // on first use rather than out of the bundle. tsumNames.dat and
@@ -375,7 +393,7 @@ const steps = [
   // Last into dist/: it hashes every file there, so the archive and the push carry it.
   {
     id: 'sign',
-    needs: ['dist:index', 'dist:quickbar', 'dist:bundle', 'dist:library', 'dist:notices', 'dist:env', 'dist:backup', 'dist:companion'],
+    needs: ['dist:index', 'dist:quickbar', 'dist:bundle', 'dist:library', 'dist:notices', 'dist:env', 'dist:backup', 'dist:companion', 'build:codes'],
     run: ({ log }) => signDist(log),
   },
   { id: 'archive', needs: ['sign'], run: ({ log }) => writeArchive(log) },

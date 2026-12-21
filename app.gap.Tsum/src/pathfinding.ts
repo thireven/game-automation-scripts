@@ -34,6 +34,51 @@ function buildTsumNeighbors(tsums: Point[], maxDistSq: number): number[][] {
   return neighbors;
 }
 
+/** Whether the segment `a`-`b` passes within `rSq` (squared) of `p`. */
+function segmentNearPoint(a: Point, b: Point, p: Point, rSq: number): boolean {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len = dx * dx + dy * dy;
+  let t = len > 0 ? ((p.x - a.x) * dx + (p.y - a.y) * dy) / len : 0;
+  t = t < 0 ? 0 : (t > 1 ? 1 : t);
+  const ex = a.x + t * dx - p.x;
+  const ey = a.y + t * dy - p.y;
+  return ex * ex + ey * ey < rSq;
+}
+
+/**
+ * Hops a drag can draw over `board` without touching anything else: pairs
+ * within `reach` tsum widths, less any hop whose line passes within `cross`
+ * tsum widths of a third tsum's centre or inside a bubble. The game links
+ * whatever the line crosses, so a hop that clips a third tsum links it out of
+ * order. Gaston's route rule, shared with Rapunzel+'s colour-blind chain.
+ */
+function buildClearHops(board: BoardPoint[], bubbles: GameBubble[], reach: number, cross: number): number[][] {
+  const half = Config.tsumWidth / 2;
+  const reachPx = Config.tsumWidth * reach;
+  const crossPx = Config.tsumWidth * cross;
+  const crossSq = crossPx * crossPx;
+  const centres: Point[] = [];
+  for (let i = 0; i < board.length; i++) { centres.push({ x: board[i].x + half, y: board[i].y + half }); }
+  const neighbors = buildTsumNeighbors(centres, reachPx * reachPx);
+  for (let i = 0; i < neighbors.length; i++) {
+    const kept: number[] = [];
+    for (let k = 0; k < neighbors[i].length; k++) {
+      const j = neighbors[i][k];
+      let clean = true;
+      for (let o = 0; o < centres.length && clean; o++) {
+        if (o !== i && o !== j && segmentNearPoint(centres[i], centres[j], centres[o], crossSq)) { clean = false; }
+      }
+      for (let b = 0; b < bubbles.length && clean; b++) {
+        if (segmentNearPoint(centres[i], centres[j], bubbles[b], bubbles[b].r * bubbles[b].r)) { clean = false; }
+      }
+      if (clean) { kept.push(j); }
+    }
+    neighbors[i] = kept;
+  }
+  return neighbors;
+}
+
 /** The connected components of the adjacency list, each a list of node indices. */
 function findTsumComponents(neighbors: number[][]): number[][] {
   const n = neighbors.length;
@@ -101,9 +146,12 @@ const SearchStepBudget = 3000;
 // `lowFirst`, when given, is the group's own points, and it orders the starts
 // by board position as well as degree — see `calculatePaths`' parameter of the
 // same name. `startIdx` is the tsum the winning chain grew from, its `path[0]`.
+//
+// `prefer`, when given, marks nodes to step onto first (1) ahead of degree:
+// Rapunzel+ routes through her own tsums, which charge her next gauge.
 function findLongestTsumPath(
     neighbors: number[][], comp: number[], budget: number, maxLen?: number,
-    lowFirst?: Point[]): { path: number[], startIdx: number } {
+    lowFirst?: Point[], prefer?: Uint8Array): { path: number[], startIdx: number } {
   // Bound to a const because `dfs` closes over it; a narrowing on the parameter
   // itself would not survive into the closure.
   const cap: number = (maxLen === undefined || !(maxLen > 0)) ? Infinity : maxLen;
@@ -121,7 +169,10 @@ function findLongestTsumPath(
   const sortedNbrs: number[][] = new Array(n);
   for (let i = 0; i < n; i++) {
     const arr = neighbors[i].slice();
-    arr.sort(function(a, b) { return neighbors[a].length - neighbors[b].length; });
+    arr.sort(function(a, b) {
+      if (prefer && prefer[a] !== prefer[b]) { return prefer[b] - prefer[a]; }
+      return neighbors[a].length - neighbors[b].length;
+    });
     sortedNbrs[i] = arr;
   }
 
@@ -249,22 +300,21 @@ function findLongestTsumPath(
 // The `logs` parameter this used to take is gone: its only job was to hand the
 // two debug lines below a translated string, and debug lines are keyed by event
 // now rather than translated.
-// `maxChain` overrides the "Maximum Chain Number" setting for this call only.
-// Coronation Day Elsa is the one caller that passes it: her freeze line is drawn
-// between a chain's ends, so while her window is open a long chain is worth much
-// more than the setting's usual answer. Passing it beats writing `Config.maxChain`
-// for the duration -- a choreography that threw would leave the whole run capped
-// at whatever it had set.
+// `maxChain` overrides the "Maximum Chain Number" setting for this call only;
+// the play loop passes the skill's (`skillMaxChain`, from its `chainLimits`).
+// Passing it beats writing `Config.maxChain` for the duration -- a choreography
+// that threw would leave the whole run capped at whatever it had set.
 // `lowFirst` grows each chain from the lowest tsum the search can start on
 // rather than from any equally good one, and tags what comes back with the
-// `startY` it grew from. Elsa's freeze window used to be the one caller; it
-// now sweeps the board a row at a time and hands this a row's tsums instead,
-// so nothing passes it today. Kept because it costs nothing and the
-// development toolkit's coverage harness still drives it.
+// `startY` it grew from. Nothing passes it today (Coronation Day Elsa's old
+// window was the caller). Kept because it costs nothing and the development
+// toolkit's coverage harness still drives it.
+// `linkReach` overrides the "Link reach" setting, in tsum widths, the same way:
+// the play loop passes the skill's (`skillLinkReach`).
 function calculatePaths(
     board: BoardPoint[],
     myTsumIdx: number, prioritizeMyTsum: boolean, maxChain?: number,
-    lowFirst?: boolean): TsumPath[] {
+    lowFirst?: boolean, linkReach?: number): TsumPath[] {
   const startTime = Date.now();
   const groups: { [tsumIdx: string]: BoardPoint[] } = {};
   for (const t in board) {
@@ -279,7 +329,7 @@ function calculatePaths(
   // is the constraint that decides how long a chain can get -- not "Maximum
   // Chain Number", which can only cap what this has already made reachable.
   // Both ends of its range cost something; see `TsumConfig.linkReach`.
-  const threshold = tsumSpan() * Config.linkReach;
+  const threshold = tsumSpan() * (linkReach || Config.linkReach);
   const maxDistSq = threshold * threshold;
   const paths: TsumPath[] = [];
   // A cap makes the search stop as soon as a chain that long is found, so short
@@ -590,8 +640,8 @@ function bubbleLooks(img: NativeImage, circles: GameBubble[]): GameBubble[] {
 // A tsum's circle in the 200px play square `findTsums` works in. Hoisted out of
 // it because `findTsumCount` runs the same pass for the count alone, and two
 // copies of these would drift the first time one was retuned.
-// The box blur behind `TsumPoint.local`: wide enough to flatten a face's
-// features at the centre cross, narrow enough (a fifth of a tsum) to keep the
+// The light box blur `findLargeTsums` reads its colour grid off: wide enough
+// to flatten a face's features, narrow enough (a fifth of a tsum) to keep the
 // neighbours out. The 22px smear the clustering samples is the other extreme.
 const LocalSampleBlur = 5;
 // The heavy blur the clustering samples: a whole tsum, so faces flatten to one
@@ -642,6 +692,10 @@ var LargeTsum = {
   sameSpot: 8,
   // Scans in a row a hit has to repeat before it is used.
   confirmScans: 3,
+  // With nothing found on the last read, read only every this many scans. A
+  // large tsum stays put until linked, so its confirmation starting a few scans
+  // late costs nothing, and most reads find nothing: it is ~5ms a scan.
+  idleEvery: 4,
 };
 
 // Ring offsets from a centre, in grid steps of `LargeTsum.step` (4px), so
@@ -685,45 +739,62 @@ function findLargeTsums(img: NativeImage, circles: HoughCircle[]): LargeCircle[]
   }
   const tolSq = L.tolerance * L.tolerance;
 
-  // The share of `ring` samples within tolerance of `ref` (all of them when
-  // `outside` is false; those past it when true), or -1 when too many fall
-  // off the frame to say.
-  function share(gx: number, gy: number, ring: number[][], ref: Color, differ: boolean): number {
-    let n = 0, hit = 0;
-    for (let k = 0; k < ring.length; k++) {
-      const x = gx + ring[k][0], y = gy + ring[k][1];
-      if (x < 0 || y < 0 || x >= cols || y >= rows) { continue; }
-      const c = grid[y * cols + x];
-      const db = c.b - ref.b, dg = c.g - ref.g, dr = c.r - ref.r;
-      const far = db * db + dg * dg + dr * dr > tolSq;
-      n++;
-      if (far === differ) { hit++; }
-    }
-    return n < ring.length * 0.8 ? -1 : hit / n;
-  }
-
-  function median(v: number[]): number {
-    v.sort(function(a, b) { return a - b; });
-    return v[v.length >> 1];
-  }
+  // The grid as one typed array per channel, and the rings as offset arrays:
+  // in QuickJS that is several times cheaper than reading {r, g, b} objects,
+  // and a typed array sorts numerically without a comparator callback. The
+  // tests, their order and the result are what the object version gave.
+  const cells = rows * cols;
+  const gb = new Int16Array(cells), gg = new Int16Array(cells), gr = new Int16Array(cells);
+  for (let i = 0; i < cells; i++) { const c = grid[i]; gb[i] = c.b; gg[i] = c.g; gr[i] = c.r; }
+  const nIn = LargeRingInner.length, nOut = LargeRingOuter.length;
+  const inX = new Int8Array(nIn), inY = new Int8Array(nIn);
+  const outX = new Int8Array(nOut), outY = new Int8Array(nOut);
+  for (let k = 0; k < nIn; k++) { inX[k] = LargeRingInner[k][0]; inY[k] = LargeRingInner[k][1]; }
+  for (let k = 0; k < nOut; k++) { outX[k] = LargeRingOuter[k][0]; outY[k] = LargeRingOuter[k][1]; }
+  // One centre's in-bounds inner samples: their cells, and copies to sort.
+  const idx = new Int32Array(nIn);
+  const vb = new Int16Array(nIn), vg = new Int16Array(nIn), vr = new Int16Array(nIn);
 
   const hits: { score: number, gx: number, gy: number }[] = [];
   for (let gy = 5; gy < rows; gy += 2) {
     for (let gx = 5; gx < cols; gx += 2) {
-      // The reference colour: the median of the inner ring, per channel.
-      const bs: number[] = [], gs: number[] = [], rs: number[] = [];
-      for (let k = 0; k < LargeRingInner.length; k++) {
-        const x = gx + LargeRingInner[k][0], y = gy + LargeRingInner[k][1];
+      let n = 0;
+      for (let k = 0; k < nIn; k++) {
+        const x = gx + inX[k], y = gy + inY[k];
         if (x < 0 || y < 0 || x >= cols || y >= rows) { continue; }
-        const c = grid[y * cols + x];
-        bs.push(c.b); gs.push(c.g); rs.push(c.r);
+        const i = y * cols + x;
+        idx[n] = i; vb[n] = gb[i]; vg[n] = gg[i]; vr[n] = gr[i];
+        n++;
       }
-      if (bs.length < LargeRingInner.length * 0.8) { continue; }
-      const ref = {b: median(bs), g: median(gs), r: median(rs)};
-      if (Math.max(ref.b, ref.g, ref.r) < L.minValue) { continue; }
-      const flat = share(gx, gy, LargeRingInner, ref, false);
+      if (n < nIn * 0.8) { continue; }
+      // The reference colour: the median of the inner ring, per channel. Most
+      // centres have the whole ring on the frame, and sort it without a view.
+      const whole = n === nIn;
+      const rb = (whole ? vb : vb.subarray(0, n)).sort()[n >> 1];
+      const rg = (whole ? vg : vg.subarray(0, n)).sort()[n >> 1];
+      const rr = (whole ? vr : vr.subarray(0, n)).sort()[n >> 1];
+      if (Math.max(rb, rg, rr) < L.minValue) { continue; }
+      // Flat: the share of the inner samples within `tolerance` of it.
+      let near = 0;
+      for (let k = 0; k < n; k++) {
+        const i = idx[k];
+        const db = gb[i] - rb, dg = gg[i] - rg, dr = gr[i] - rr;
+        if (db * db + dg * dg + dr * dr <= tolSq) { near++; }
+      }
+      const flat = near / n;
       if (flat < L.minFlat) { continue; }
-      if (share(gx, gy, LargeRingOuter, ref, true) < L.minEdge) { continue; }
+      // Edge: the share of the outer ring past it, when enough of it is on
+      // the frame to say.
+      let on = 0, far = 0;
+      for (let k = 0; k < nOut; k++) {
+        const x = gx + outX[k], y = gy + outY[k];
+        if (x < 0 || y < 0 || x >= cols || y >= rows) { continue; }
+        const i = y * cols + x;
+        const db = gb[i] - rb, dg = gg[i] - rg, dr = gr[i] - rr;
+        on++;
+        if (db * db + dg * dg + dr * dr > tolSq) { far++; }
+      }
+      if (on < nOut * 0.8 || far / on < L.minEdge) { continue; }
       hits.push({score: flat, gx: gx, gy: gy});
     }
   }
@@ -892,7 +963,6 @@ function findTsums(img: NativeImage, grayImg: NativeImage,
   // retries, so a leak on this hot path would silently recur on every scan.
   // `grayImg` is deliberately not on that list -- the caller allocated it.
   const hsvImg = clone(img);
-  let localImg: NativeImage | null = null;
   try {
     const points: HoughCircle[] = circles.concat(large);
 
@@ -930,14 +1000,6 @@ function findTsums(img: NativeImage, grayImg: NativeImage,
       pts.push({x: p.x, y: p.y + 1 < Config.screenResize ? p.y + 1 : p.y});
     }
     const samples = pts.length > 0 ? getImageColors(hsvImg, pts) : [];
-    // The same cross off a light blur: the tsum's own centre colour, with
-    // its neighbours kept out of it. The heavy blur above spans a whole tsum
-    // and reads a tsum ringed by pale ice as pale itself; this read does not,
-    // which is what tells an overlay on one tsum from the tsum next to it.
-    localImg = clone(img);
-    smooth(localImg, 1, scaledPx(LocalSampleBlur));
-    convertColor(localImg, 40);
-    const locals = pts.length > 0 ? getImageColors(localImg, pts) : [];
     // The texture read, off the gray the Hough pass already has.
     const textures = readTextures(grayImg, points);
 
@@ -947,12 +1009,9 @@ function findTsums(img: NativeImage, grayImg: NativeImage,
       const p = points[k];
       const base = k * CrossPoints;
       let sumb = 0, sumg = 0, sumr = 0;
-      let lb = 0, lg = 0, lr = 0;
       for (let s = 0; s < CrossPoints; s++) {
         const c = samples[base + s];
         sumb += c.b; sumg += c.g; sumr += c.r;
-        const l = locals[base + s];
-        lb += l.b; lg += l.g; lr += l.r;
       }
       const c = chromaFeature({
         b: sumb / CrossPoints,
@@ -966,7 +1025,6 @@ function findTsums(img: NativeImage, grayImg: NativeImage,
         x: p.x, y: p.y, z: p.radius,
         b: c.b, g: c.g, r: c.r,
         contrast: textures[k].contrast, peak: textures[k].peak,
-        local: {b: lb / CrossPoints, g: lg / CrossPoints, r: lr / CrossPoints},
         grow: (p as LargeCircle).grow,
       });
     }
@@ -977,7 +1035,6 @@ function findTsums(img: NativeImage, grayImg: NativeImage,
 
     return results;
   } finally {
-    if (localImg != null) { releaseImage(localImg); }
     releaseImage(hsvImg);
   }
 }
@@ -1153,8 +1210,8 @@ function chromaFeature(hsv: Color): Color {
 /**
  * A cluster centre back as hue/saturation/value.
  *
- * Everything downstream of the scan reads `ts.boardClusters` as HSV -- Elsa's
- * frozen box and Formal Beast's two hue families both do -- so the model
+ * Everything downstream of the scan reads `ts.boardClusters` as HSV -- Formal
+ * Beast's two hue families do -- so the model
  * changed how tsums are grouped and not what a group is then called.
  */
 function chromaToHsv(c: Color): Color {
@@ -1245,43 +1302,84 @@ function classifyTsums(points: TsumPoint[]): TsumCluster[] {
   return clusters;
 }
 
-function detectOffsetYInGame() {
+/** Columns the letterbox is measured in, as fractions of the screen width. */
+const LetterboxColumns = [0.1, 0.25, 0.4, 0.6, 0.75, 0.9];
+/** How far, in screen px, two edge readings may differ and still agree. */
+const LetterboxTolerancePx = 6;
+/**
+ * Columns that must agree before a frame gives an answer: four with GAP's
+ * windows in the frame, three with them hidden (`hideOverlay`).
+ */
+const LetterboxMinColumns = 4;
+const LetterboxMinColumnsHidden = 3;
+
+/**
+ * Where the game's top edge is on a screen taller than the game, or -1.
+ *
+ * The game draws at `gameHeight` inside black bars, not always centred: a
+ * Samsung or a Pixel keeps it out of the camera cutout's band and centres it in
+ * what is left (Pixel 11 Pro: 330 px above, 160 below), and older Android puts
+ * it flush with one edge (one bar, the other run 0). Each column reads both
+ * bars and counts only when they put the game in the same place, which makes
+ * anything drawn in a bar (GAP's own windows) or a dark screen (a splash, a
+ * video's own letterbox) break that column rather than move the answer.
+ *
+ * Not proof on its own: on a dark boot frame GAP's bar chips (top ~177) and the
+ * blacked-out bottom of the game (181) agreed in three columns, which is why
+ * an overlay-in-frame look needs four, a booting game is not looked at, and
+ * the result waits for an anchor page (`trustGameArea`).
+ */
+function measureGameTop(gameHeight: number, minColumns: number): number {
   const img = getScreenshot();
   try {
     const size = getImageSize(img);
-    const centerY = Math.floor(size.height / 2);
+    const slack = size.height - gameHeight;
+    const black = {r: 0, g: 0, b: 0};
+    const isBlack = (x: number, y: number) => isSameColor(black, getImageColor(img, x, y), 6);
+    const tops: number[] = [];
+    const readings: string[] = [];
+    for (const f of LetterboxColumns) {
+      const x = Math.floor(size.width * f);
+      let top = 0;
+      while (top <= slack && isBlack(x, top)) {
+        top++;
+      }
+      let bottom = 0;
+      while (bottom <= slack && isBlack(x, size.height - 1 - bottom)) {
+        bottom++;
+      }
+      const fromBottom = size.height - bottom - gameHeight;
+      readings.push(top + '/' + fromBottom);
+      // A run well past `slack` never met the game. A run of 0 is either the
+      // game flush with that edge or something drawn over the bar, and only the
+      // other bar's agreement tells which.
+      if (top <= slack + LetterboxTolerancePx && bottom <= slack + LetterboxTolerancePx
+          && Math.abs(top - fromBottom) <= LetterboxTolerancePx) {
+        // Dark rows at the game's own edge lengthen a run, so the two differ by
+        // a few px; the lower is the bottom bar's, usually the exact one.
+        tops.push(Math.min(slack, Math.max(0, Math.min(top, fromBottom))));
+      }
+    }
 
-    // find top black
-    let topBlackY = 0;
-    let y: number;
-    let color: Color;
-    for (y = centerY; y >= 0; y--) {
-      color = getImageColor(img, size.width*0.9, y);
-      if (isSameColor({r: 0, g: 0, b: 0}, color, 6)) {
-        // black color found
-        topBlackY = y;
-        break;
+    let bestVotes: number[] = [];
+    for (const t of tops) {
+      const votes = tops.filter(o => Math.abs(o - t) <= LetterboxTolerancePx);
+      if (votes.length > bestVotes.length) {
+        bestVotes = votes;
       }
     }
-    let bottomBlackY = size.height;
-    for (y = centerY; y < size.height; y++) {
-      color = getImageColor(img, size.width*0.9, y);
-      if (isSameColor({r: 0, g: 0, b: 0}, color, 6)) {
-        // black color found
-        bottomBlackY = y;
-        break;
-      }
-    }
-    // One record rather than the four separate numbers this used to print:
-    // they are one measurement, and reading them apart never made sense.
-    logInfo(Log.Screen.DetectOffset, 'Detected the game area inside the device screen', {
+    bestVotes.sort((a, b) => a - b);
+    const top = bestVotes.length >= minColumns
+      ? bestVotes[Math.floor(bestVotes.length / 2)] : -1;
+    logDebug(Log.Screen.DetectOffset, 'Measured the game area inside the device screen', {
       deviceWidth: size.width,
       deviceHeight: size.height,
-      topBlackY: topBlackY,
-      bottomBlackY: bottomBlackY,
-      screenHeight: bottomBlackY - topBlackY + 1,
+      gameHeight: gameHeight,
+      readings: readings.join(','),
+      votes: bestVotes.length,
+      top: top,
     });
-    return -topBlackY;
+    return top;
   } finally {
     releaseImage(img);
   }

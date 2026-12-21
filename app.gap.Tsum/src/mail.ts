@@ -19,6 +19,9 @@
 /** Budget for one panel of the receive-all choreography to arrive or leave. */
 const ReceiveAllSettleMs = 3000;
 
+/** True while receive one by one runs receive all inside its own turn: one turn, one `onChoreDone`. */
+let gReceiveAllNested = false;
+
 Tsum.prototype.taskReceiveAllItems = function() {
   if (roundInProgress()) {
     return;
@@ -44,6 +47,9 @@ Tsum.prototype.taskReceiveAllItems = function() {
   this.tap(Button.outClose);
   gPages.navigate(PageName.FriendPage);
   logInfo(Log.Gifts.AllReceived);
+  if (this.isRunning && !gReceiveAllNested) {
+    gapAddonsChoreDone(this, TaskName.ReceiveAllItems);
+  }
 }
 
 Tsum.prototype.fetchAllMails = function() {
@@ -68,7 +74,9 @@ Tsum.prototype.fetchAllMails = function() {
       this.tap(jpOkButton);
     } else {
       logError(Log.Gifts.NoOkButton, 'No OK button found on the receive-all screen');
-      this.exitUnknownPage();
+      if (!this.directUnknownPage()) {
+        this.exitUnknownPage();
+      }
     }
   } finally {
     releaseImage(img);
@@ -181,6 +189,44 @@ const ReceiveOneOpenSettleMs = 1500;
 const ReceiveOneDoneSettleMs = 2000;
 /** Times one run relaunches a game that died mid-mail before giving up. */
 const ReceiveOneMaxRelaunches = 3;
+/** Budget for the mailbox to arrive after its button, before the loop looks anyway. */
+const ReceiveOneMailOpenMs = 2000;
+/**
+ * Gifts taken before the mailbox is closed and reopened. The game crashes after
+ * the 87th gift in one opening (seen on INTL and JP, every GAP version).
+ */
+const ReceiveOneReopenEvery = 80;
+
+/**
+ * Tap the mailbox open from the friend page and wait for it to be up and still.
+ * Upstream slept a flat second either side; the friend page's own arrival has
+ * already settled, and the mailbox fingerprint is the arrival here. It matches
+ * mid-slide, so a settle follows -- a look at a half-open mailbox would take
+ * the loop's blind close tap.
+ */
+function receiveOneOpenMail(ts: Tsum): void {
+  ts.tap(Button.outReceive);
+  const deadline = Date.now() + ReceiveOneMailOpenMs;
+  while (ts.isRunning && Date.now() < deadline) {
+    if (gPages.matches(PageName.MailBox)) {
+      ts.settleScreen(ReceiveOneOpenSettleMs, 0);
+      return;
+    }
+    ts.sleep(100);
+  }
+}
+
+/**
+ * A tsum box from the mail ends on the store's reveal card ("GET!", the tsum,
+ * Close). Its fingerprint minus the foot probe, which the Quick Bar covers.
+ * Not `ClosePage`: that one-pixel catch-all passes on the mailbox itself.
+ */
+const MailTsumCardProbes = Page.BoxPurchasedPage.colors.filter(c => c.y < 1800);
+
+function isMailTsumCard(ts: Tsum, img: NativeImage): boolean {
+  const read = ts.getColors(img, MailTsumCardProbes);
+  return MailTsumCardProbes.every((c, i) => isSameColor(c, read[i], 35));
+}
 
 Tsum.prototype.taskReceiveOneItem = function() {
   if (roundInProgress()) {
@@ -188,10 +234,8 @@ Tsum.prototype.taskReceiveOneItem = function() {
   }
   logInfo(Log.Page.Friends);
   gPages.navigate(PageName.FriendPage);
-  this.sleep(1000)
-  this.tap(Button.outReceive);
   logInfo(Log.Gifts.ReceiveOneByOne);
-  this.sleep(1000);
+  receiveOneOpenMail(this);
 
   let receivedCount = 0;
   let receiveCheckLimit = 1;
@@ -207,11 +251,12 @@ Tsum.prototype.taskReceiveOneItem = function() {
   // is refilled by every gift that does get taken.
   let mailScrolls = 0;
   let relaunches = 0;
+  // Gifts taken since the mailbox last opened (`ReceiveOneReopenEvery`).
+  let takenSinceOpen = 0;
   // From the friend page back into the mail, with the loop's state reset.
   const reopenMail = () => {
-    this.sleep(1000);
-    this.tap(Button.outReceive);
-    this.sleep(1000);
+    receiveOneOpenMail(this);
+    takenSinceOpen = 0;
     pickedUp = false;
     mailScrolls = 0;
     timeoutCounter = 0;
@@ -246,7 +291,8 @@ Tsum.prototype.taskReceiveOneItem = function() {
     // Declared outside the try so the if-chain below can read them after the
     // screenshot is released.
     let isItem: boolean, isNonItem: boolean,
-        isOk: boolean, isOk2: boolean, isTimeout: boolean, isHeartWithoutCoins: boolean;
+        isOk: boolean, isOk2: boolean, isTimeout: boolean, isHeartWithoutCoins: boolean,
+        isTsumCard = false;
     // How far from the first mail row this turn works, in screen pixels. Only
     // a skipped row (the ad, a medal, a ruby) ever moves it, and `MailNoRow` / `MailAllSkipped` are
     // the two answers that are not an offset at all.
@@ -284,8 +330,12 @@ Tsum.prototype.taskReceiveOneItem = function() {
           isNonItem = false;
         }
       }
+      // Only read when nothing else did: it is the rare screen.
+      if (!isItem && !isOk && !isOk2 && !isTimeout) {
+        isTsumCard = isMailTsumCard(this, img);
+      }
       logDebug(Log.Gifts.ReceiveOneProbe, {
-        isItem: isItem, isNonItem: isNonItem, isOk: isOk,
+        isItem: isItem, isNonItem: isNonItem, isOk: isOk, isTsumCard: isTsumCard,
         isTimeout: isTimeout, rowOffset: rowOffset, timeoutCounter: timeoutCounter,
       });
     } finally {
@@ -312,7 +362,12 @@ Tsum.prototype.taskReceiveOneItem = function() {
         if (receivedCount <= 5 + receivedHeartWithoutCoins) {
           this.sleep(2000);
           logDebug(Log.Gifts.ReceiveOneReceiveAll, { receivedCount: receivedCount });
-          this.taskReceiveAllItems();
+          gReceiveAllNested = true;
+          try {
+            this.taskReceiveAllItems();
+          } finally {
+            gReceiveAllNested = false;
+          }
           this.tap(Button.outReceive);
           this.sleep(1500);
         }
@@ -324,6 +379,7 @@ Tsum.prototype.taskReceiveOneItem = function() {
         gPages.navigate(PageName.FriendPage);
         this.sleep(500);
         receivedCount = 0;
+        takenSinceOpen = 0;
         pickedUp = true;
         timeoutCounter = 0;
         logInfo(Log.Gifts.CheckUnreceived, { reason: 'heartsWithoutCoins' });
@@ -359,12 +415,27 @@ Tsum.prototype.taskReceiveOneItem = function() {
         // The scroll budget is per run of medals, not per pass: a mailbox that
         // alternates medals and hearts is making progress every time one lands.
         mailScrolls = 0;
+        takenSinceOpen++;
         this.saveRecord();
       }
       pickedUp = false;
       timeoutCounter = 0;
       if (this.claimAllWithoutCoins &&  isHeartWithoutCoins)
         receivedHeartWithoutCoins++;
+      if (takenSinceOpen >= ReceiveOneReopenEvery) {
+        logInfo(Log.Gifts.ReceiveOneReopen, 'Reopening the mailbox before the game crashes',
+          { taken: takenSinceOpen });
+        this.tap(Button.outClose);
+        gPages.navigate(PageName.FriendPage);
+        reopenMail();
+        continue;
+      }
+    } else if (isTsumCard) {
+      // The gift dialog's Close spot below lands mid-card and does nothing.
+      logDebug(Log.Gifts.ReceiveOneTsumCard);
+      this.tap(Page.BoxPurchasedPage.back);
+      this.settleScreen(ReceiveOneDoneSettleMs);
+      timeoutCounter = 0;
     } else {
       logDebug(Log.Gifts.ReceiveOneFetchedAllSoFar);
       this.tap(Button.outReceiveClose); // usual close button
@@ -390,6 +461,7 @@ Tsum.prototype.taskReceiveOneItem = function() {
       } else {
         receiveCheckLimit++;
         receivedCount = 0;
+        takenSinceOpen = 0;
         pickedUp = true;
         timeoutCounter = 0;
         logInfo(Log.Gifts.CheckUnreceived, { reason: 'nextCheckCycle', checks: receiveCheckLimit });
@@ -408,13 +480,21 @@ Tsum.prototype.taskReceiveOneItem = function() {
     // we seem to be trapped, try to exit the trap
     logWarn(Log.Gifts.ReceiveOneStuck, 'Stuck on the gift screen; trying to exit',
       { timeoutCounter: timeoutCounter, maxTimeoutCount: maxTimeoutCount });
-    this.exitUnknownPage();
+    if (!this.directUnknownPage()) {
+      this.exitUnknownPage();
+    }
     this.sleep(1000);
     if (gPages.detect() === PageName.Unknown) {
       // last attempt
       logWarn(Log.Gifts.ReceiveOneStuckRetry, 'Still stuck; last attempt to exit');
-      this.exitUnknownPage();
+      if (!this.directUnknownPage()) {
+        this.exitUnknownPage();
+      }
       this.sleep(1000);
     }
+  }
+  // Done unless the run stopped or a Now sweep took the screen.
+  if (this.isRunning && !this.yieldAsked) {
+    gapAddonsChoreDone(this, TaskName.ReceiveOneItem);
   }
 }

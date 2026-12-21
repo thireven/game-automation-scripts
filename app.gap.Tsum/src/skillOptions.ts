@@ -91,9 +91,16 @@ interface SkillOption {
  */
 var SkillsDeclared: SkillOption[] = [
     // --- Burst: fires, clears, hands the board back --------------------------
+    // A pair: Pair Tsum's activation, plus the Cheshire faces tapped.
+    {key: SkillType.AliceCheshire, share: 'A', title: UiText.SkillAliceCheshire,
+     status: ReleaseStatus.Production, group: UiText.SkillGroupBurst},
     {key: SkillType.Burst, share: 'b', title: UiText.SkillBurst,
      status: ReleaseStatus.Production, group: UiText.SkillGroupBurst},
     {key: SkillType.CabbageMickey, share: 'g', title: UiText.SkillCabbageMickey,
+     status: ReleaseStatus.Production, group: UiText.SkillGroupBurst},
+    {key: SkillType.ColorfulMickeySet, share: 'M', title: UiText.SkillColorfulMickeySet,
+     status: ReleaseStatus.Production, group: UiText.SkillGroupBurst},
+    {key: SkillType.CoronationElsa, share: 'e', title: UiText.SkillCoronationElsa,
      status: ReleaseStatus.Production, group: UiText.SkillGroupBurst},
     {key: SkillType.CptLightyear, share: 'l', title: UiText.SkillCptLightyear,
      status: ReleaseStatus.Production, group: UiText.SkillGroupBurst},
@@ -107,6 +114,8 @@ var SkillsDeclared: SkillOption[] = [
      status: ReleaseStatus.Production, group: UiText.SkillGroupBurst},
     {key: SkillType.LightningMcQueenPlus, share: 'q', title: UiText.SkillLightningMcQueenPlus,
      status: ReleaseStatus.Production, group: UiText.SkillGroupBurst},
+    {key: SkillType.MagicWandChange, share: 'W', title: UiText.SkillMagicWandChange,
+     status: ReleaseStatus.Production, group: UiText.SkillGroupBurst},
     {key: SkillType.NightmareSet, share: 'N', title: UiText.SkillNightmareSet,
      status: ReleaseStatus.Production, group: UiText.SkillGroupBurst},
     {key: SkillType.VillainsSet, share: 'v', title: UiText.SkillVillainsSet,
@@ -118,30 +127,22 @@ var SkillsDeclared: SkillOption[] = [
      status: ReleaseStatus.Production, group: UiText.SkillGroupBurst},
 
     // --- Bubble: the skill makes bubbles, the choreography sweeps them --------
+    // Share letters h, m, o, r, y are retired (Horn Hat Mickey, Marie, Moana,
+    // Rabbit, Miss Bunny); do not reuse them, old share codes still carry them.
     {key: SkillType.BurstBubbles, share: 'B', title: UiText.SkillBurstBubbles,
      status: ReleaseStatus.Production, group: UiText.SkillGroupBubble},
     // Aimed by drawing over the board, but it ends on a sweep like the rest.
     {key: SkillType.Cinderella, share: 'c', title: UiText.SkillCinderella,
      status: ReleaseStatus.Production, group: UiText.SkillGroupBubble},
-    {key: SkillType.HornHatMickey, share: 'h', title: UiText.SkillHornHatMickey,
-     status: ReleaseStatus.Production, group: UiText.SkillGroupBubble},
-    {key: SkillType.Marie, share: 'm', title: UiText.SkillMarie,
-     status: ReleaseStatus.Production, group: UiText.SkillGroupBubble},
-    {key: SkillType.MissBunny, share: 'y', title: UiText.SkillMissBunny,
-     status: ReleaseStatus.Production, group: UiText.SkillGroupBubble},
-    {key: SkillType.Moana, share: 'o', title: UiText.SkillMoana,
-     status: ReleaseStatus.Production, group: UiText.SkillGroupBubble},
-    {key: SkillType.Rabbit, share: 'r', title: UiText.SkillRabbit,
-     status: ReleaseStatus.Production, group: UiText.SkillGroupBubble},
     {key: SkillType.SnowWhite, share: 's', title: UiText.SkillSnowWhite,
      status: ReleaseStatus.Production, group: UiText.SkillGroupBubble},
 
     // --- Unique: the play loop plays differently while these are up ----------
-    {key: SkillType.CoronationElsa, share: 'e', title: UiText.SkillCoronationElsa,
-     status: ReleaseStatus.Production, group: UiText.SkillGroupUnique},
     {key: SkillType.FormalBeast, share: 'f', title: UiText.SkillFormalBeast,
      status: ReleaseStatus.Production, group: UiText.SkillGroupUnique},
     {key: SkillType.Gaston, share: 'G', title: UiText.SkillGaston,
+     status: ReleaseStatus.Production, group: UiText.SkillGroupUnique},
+    {key: SkillType.KH2Cloud, share: 'C', title: UiText.SkillKH2Cloud,
      status: ReleaseStatus.Production, group: UiText.SkillGroupUnique},
     // The one entry with `enables`: her second skill only exists once the card
     // has been tapped, and tapping it is that switch's job, not hers.
@@ -151,6 +152,9 @@ var SkillsDeclared: SkillOption[] = [
     {key: SkillType.RapunzelPlus, share: 'R', title: UiText.SkillRapunzelPlus,
      status: ReleaseStatus.Production, group: UiText.SkillGroupUnique},
     {key: SkillType.TiaraMinniePlus, share: 't', title: UiText.SkillTiaraMinniePlus,
+     status: ReleaseStatus.Production, group: UiText.SkillGroupUnique},
+     // Aimed drags, but each one ends in a plain blast.
+    {key: SkillType.SorcererMickeyPlus, share: 'S', title: UiText.SkillSorcererMickeyPlus,
      status: ReleaseStatus.Production, group: UiText.SkillGroupUnique},
 
     // Under no heading: not a kind of skill, but the absence of one.
@@ -169,3 +173,18 @@ var SkillsDeclared: SkillOption[] = [
 var SkillOptions: SkillOption[] = SkillsDeclared.filter(function (skill) {
     return offeredHere(skill.status);
 });
+
+/**
+ * What Record round stats is set to when this skill is picked, on either page.
+ *
+ * Off for an Alpha skill, since its rounds are still tuning runs and would skew
+ * the stats; on for every other pick, so leaving an Alpha skill turns it back on.
+ */
+function skillRecordsStats(key: string): boolean {
+    for (var i = 0; i < SkillsDeclared.length; i++) {
+        if (SkillsDeclared[i].key === key) {
+            return SkillsDeclared[i].status !== ReleaseStatus.Alpha;
+        }
+    }
+    return true;
+}

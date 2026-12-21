@@ -14,22 +14,25 @@ format are the host's document --
 Names are declared once, in `src/scriptEvents.ts`, and reached through
 `ts.emit()`, which is silent on a host too old to have `emitEvent`.
 
-`12` event(s) from `12` call site(s).
+`15` event(s) from `16` call site(s).
 
 | event | emitted from | payload |
 |---|---|---|
 | `task.start` | `src/taskController.ts:93` | `task` |
-| `round.over` | `src/play.ts:412` | `id`, `round`, `seconds` |
-| `round.start` | `src/play.ts:592` | `id`, `round`, `myTsum`, `myTsumName`, `skill`, `build`, `settings` |
-| `round.end` | `src/play.ts:964` | `id`, `round`, `myTsum`, `myTsumName`, `skill`, `build`, `seconds`, `score`, `baseCoins`, `finalCoins`, `medals`, `settings` |
-| `workflow.end` | `src/gapWorkflow.ts:589` | `id`, `rev`, `status`, `reason`, `loop`, `index` |
-| `workflow.start` | `src/gapWorkflow.ts:644` | `id`, `rev`, `name`, `total` |
-| `workflow.node` | `src/gapWorkflow.ts:686` | `id`, `loop`, `index`, `nodeId`, `node` |
-| `workflow.loop` | `src/gapWorkflow.ts:700` | `id`, `loop` |
-| `workflow.nodeFailed` | `src/gapWorkflow.ts:745` | `id`, `loop`, `index`, `nodeId`, `node`, `error`, `tries` |
-| `run.started` | `src/index.ts:86` | `version`, `skill`, `locale` |
-| `run.stopped` | `src/index.ts:805` | `rounds` |
-| `gap.notify` | `src/companion.ts:60` | _none_ |
+| `round.over` | `src/play.ts:615` | `id`, `round`, `seconds` |
+| `round.start` | `src/play.ts:810` | `id`, `round`, `myTsum`, `myTsumName`, `myTsumNameEn`, `skill`, `build`, `settings` |
+| `round.end` | `src/play.ts:1282` | `id`, `round`, `myTsum`, `myTsumName`, `myTsumNameEn`, `skill`, `build`, `seconds`, `score`, `baseCoins`, `finalCoins`, `medals`, `settings` |
+| `workflow.end` | `src/gapWorkflow.ts:772` | `id`, `rev`, `status`, `reason`, `loop`, `index` |
+| `workflow.start` | `src/gapWorkflow.ts:836` | `id`, `rev`, `name`, `total`, `resumed` |
+| `workflow.node` | `src/gapWorkflow.ts:880` | `id`, `loop`, `index`, `nodeId`, `node` |
+| `workflow.loop` | `src/gapWorkflow.ts:896` | `id`, `loop` |
+| `workflow.nodeFailed` | `src/gapWorkflow.ts:945`<br>`src/gapWorkflow.ts:1047` | `id`, `loop`, `index`, `nodeId`, `node`, `error`, `tries` |
+| `workflow.restart` | `src/gapWorkflow.ts:1036` | `id`, `nodeId`, `index`, `loop`, `outcome`, `error`, `why`, `fps`, `captureMs` |
+| `gap.presets` | `src/gapPresets.ts:852` | `script` |
+| `run.started` | `src/index.ts:110` | `version`, `channel`, `skill`, `locale` |
+| `run.stopped` | `src/index.ts:1016` | `rounds` |
+| `gap.notify` | `src/companion.ts:69` | _none_ |
+| `gap.direct` | `src/companion.ts:202` | _none_ |
 
 ## The events
 
@@ -57,7 +60,7 @@ Emitted from:
 
 Emitted from:
 
-- `src/play.ts:412` — `this.emit(Emit.Round.Over, …)`
+- `src/play.ts:615` — `this.emit(Emit.Round.Over, …)`
 
 ### `round.start`
 
@@ -69,13 +72,14 @@ Emitted from:
 | `round` | `number` |
 | `myTsum` | `string` |
 | `myTsumName` | `string` |
+| `myTsumNameEn` | `string \| null` |
 | `skill` | `string` |
 | `build` | `GameBuild` |
 | `settings` | `Partial<Settings> \| undefined` |
 
 Emitted from:
 
-- `src/play.ts:592` — `this.emit(Emit.Round.Start, …)`
+- `src/play.ts:810` — `this.emit(Emit.Round.Start, …)`
 
 ### `round.end`
 
@@ -87,6 +91,7 @@ Emitted from:
 | `round` | `number` |
 | `myTsum` | `string` |
 | `myTsumName` | `string` |
+| `myTsumNameEn` | `string \| null` |
 | `skill` | `string` |
 | `build` | `GameBuild` |
 | `seconds` | `number` |
@@ -98,7 +103,7 @@ Emitted from:
 
 Emitted from:
 
-- `src/play.ts:964` — `this.emit(Emit.Round.End, …)`
+- `src/play.ts:1282` — `this.emit(Emit.Round.End, …)`
 
 ### `workflow.end`
 
@@ -115,11 +120,11 @@ Emitted from:
 
 Emitted from:
 
-- `src/gapWorkflow.ts:589` — `gapWorkflowHooksOf().emit('workflow.end', …)`
+- `src/gapWorkflow.ts:772` — `gapWorkflowHooksOf().emit('workflow.end', …)`
 
 ### `workflow.start`
 
-`Emit.Workflow.Start` — A workflow passed its check and its first node is next.
+`Emit.Workflow.Start` — A workflow passed its check and its first node is next. `resumed` (`{loop, index}`) when it carries on after a device restart.
 
 | field | type |
 |---|---|
@@ -127,10 +132,11 @@ Emitted from:
 | `rev` | `number` |
 | `name` | `string` |
 | `total` | `number` |
+| `resumed` | `{ loop: number; index: number; } \| undefined` |
 
 Emitted from:
 
-- `src/gapWorkflow.ts:644` — `gapWorkflowHooksOf().emit('workflow.start', …)`
+- `src/gapWorkflow.ts:836` — `gapWorkflowHooksOf().emit('workflow.start', …)`
 
 ### `workflow.node`
 
@@ -146,7 +152,7 @@ Emitted from:
 
 Emitted from:
 
-- `src/gapWorkflow.ts:686` — `gapWorkflowHooksOf().emit('workflow.node', …)`
+- `src/gapWorkflow.ts:880` — `gapWorkflowHooksOf().emit('workflow.node', …)`
 
 ### `workflow.loop`
 
@@ -159,7 +165,7 @@ Emitted from:
 
 Emitted from:
 
-- `src/gapWorkflow.ts:700` — `gapWorkflowHooksOf().emit('workflow.loop', …)`
+- `src/gapWorkflow.ts:896` — `gapWorkflowHooksOf().emit('workflow.loop', …)`
 
 ### `workflow.nodeFailed`
 
@@ -177,7 +183,40 @@ Emitted from:
 
 Emitted from:
 
-- `src/gapWorkflow.ts:745` — `gapWorkflowHooksOf().emit('workflow.nodeFailed', …)`
+- `src/gapWorkflow.ts:945` — `gapWorkflowHooksOf().emit('workflow.nodeFailed', …)`
+- `src/gapWorkflow.ts:1047` — `gapWorkflowHooksOf().emit('workflow.nodeFailed', …)`
+
+### `workflow.restart`
+
+`Emit.Workflow.Restart` — A `restartDevice` / `restartIfSlow` step: `outcome` is restarting, skipped (`error` says why) or not-slow; `why`, `fps`, `captureMs` from the speed check.
+
+| field | type |
+|---|---|
+| `id` | `string` |
+| `nodeId` | `string` |
+| `index` | `number` |
+| `loop` | `number` |
+| `outcome` | `string` |
+| `error` | `string \| undefined` |
+| `why` | `string \| undefined` |
+| `fps` | `number \| undefined` |
+| `captureMs` | `number \| undefined` |
+
+Emitted from:
+
+- `src/gapWorkflow.ts:1036` — `gapWorkflowHooksOf().emit('workflow.restart', …)`
+
+### `gap.presets`
+
+`Emit.Companion.Presets` — A page saved, renamed or deleted a preset on this device: the server runs a preset sync round. `script` is the script id (the event's own `script` is the folder).
+
+| field | type |
+|---|---|
+| `script` | `string` |
+
+Emitted from:
+
+- `src/gapPresets.ts:852` — `conf.emit('gap.presets', …)`
 
 ### `run.started`
 
@@ -186,12 +225,13 @@ Emitted from:
 | field | type |
 |---|---|
 | `version` | `string` |
+| `channel` | `string` |
 | `skill` | `string` |
 | `locale` | `Locale \| undefined` |
 
 Emitted from:
 
-- `src/index.ts:86` — `emitScriptEvent(Emit.Run.Started, …)`
+- `src/index.ts:110` — `emitScriptEvent(Emit.Run.Started, …)`
 
 ### `run.stopped`
 
@@ -203,7 +243,7 @@ Emitted from:
 
 Emitted from:
 
-- `src/index.ts:805` — `emitScriptEvent(Emit.Run.Stopped, …)`
+- `src/index.ts:1016` — `emitScriptEvent(Emit.Run.Stopped, …)`
 
 ### `gap.notify`
 
@@ -213,4 +253,14 @@ Payload built elsewhere: `note`, of type `GapNote`.
 
 Emitted from:
 
-- `src/companion.ts:60` — `emitScriptEvent(Emit.Companion.Notify, …)`
+- `src/companion.ts:69` — `emitScriptEvent(Emit.Companion.Notify, …)`
+
+### `gap.direct`
+
+`Emit.Companion.Direct` — A user direction request's state (`waiting`, `working`, `closed`), sent by the director add-on. The server takes the screenshot and asks the phones.
+
+Payload built elsewhere: `event`, of type `GapDirectEvent`.
+
+Emitted from:
+
+- `src/companion.ts:202` — `emitScriptEvent(Emit.Companion.Direct, …)`

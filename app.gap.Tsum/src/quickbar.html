@@ -46,7 +46,8 @@
           `.qb-toggle`, or `.qb-select` (with `.qb-select-value`);
         * a `.qb-select` cell's key must have a list in `qbOptionsFor`
           (quickbarPage.ts), which is what decides the sheet it opens;
-        * a stepper cell carries `data-min` / `data-max`;
+        * a stepper cell carries `data-min` / `data-max`, and `data-zero`
+          when 0 is a value below `data-min` (`SettingSpec.allowZero`);
         * a cell for a setting that is not finished carries `data-status`
           -- `alpha` or `beta`, and absent means Production -- which must say
           what that row says in the settings schema (`SettingSpec.status`,
@@ -58,7 +59,11 @@
         * `.qb-unlock-now` and `.qb-copy-share` are actions on page two, not
           settings, and have no `data-key` either;
         * `.qb-wrap-up` (Stop after this round) is a `.qb-toggle` with no
-          `data-key`: a run-time flag the engine reports, never stored;
+          `data-key`: a run-time flag the engine reports, never stored, and
+          pressable mid-run as well as paused;
+        * `.qb-time-out` is an action with no `data-key`, live only in a run,
+          paused or not;
+        * `.qb-screenshot` is an action with no `data-key`, always live;
         * `.qb-page-toggle` flips `<body data-page>` between `1` and `2`, which
           is what the CSS shows a `.qb-page[data-page]` from. It sits in
           `.qb-side`, which with `.qb-readout-toggle` is the one patch
@@ -70,6 +75,17 @@
           and on the times table `#avgRoundTime`, `#playedTime` and `#runTime`;
         * `.qb-readout-toggle` flips `<body data-readout>` between `coins` and
           `times`; it sits outside `.qb-controls`, so it is never disabled;
+        * `.qb-notice` is a brief notice from the script drawn over the whole
+          strip (`quickBarNotice` in src/quickbar.ts), with `.qb-notice-kicker`,
+          `.qb-notice-title` and `.qb-notice-sub`; hidden until one arrives,
+          several shown in turn; under an open sheet;
+        * `.qb-ask` asks which tsum an unrecognised pre-round icon is
+          (`myTsumAsk`): `.qb-ask-picks` gets one `#tpl-ask-pick` per name,
+          `.qb-ask-more` shows more (the last page is None of these),
+          `.qb-ask-close` puts it away until the next round, and after an
+          answer `data-mode="answered"` shows it with `.qb-ask-undo`. Outside
+          `.qb-controls`, and named to the host as the hotspot while up, so it
+          takes taps mid-run; under a notice;
         * `<body>` carries `data-state`, which is what the CSS reads;
         * every control is a `<button>` inside `.qb-controls` -- that is what
           quickbarPage.ts disables while the script is running, the page
@@ -224,7 +240,7 @@
             </div>
           </div>
 
-          <div class="qb-cell" data-key="maxChain" data-min="3" data-max="15">
+          <div class="qb-cell" data-key="maxChain" data-min="3" data-max="15" data-zero>
             <div class="qb-stepper">
               <button class="qb-step" type="button" data-step="-1">&minus;</button>
               <span class="qb-readout">
@@ -265,7 +281,9 @@
           they carry no `data-key`; quickbarPage.ts finds them by class.
           The Lvl chip (an open padlock) queues the level-cap sweep (`unlockLevelsNow`) and needs a
           run; Copy code asks the settings page, which owns the share-code
-          format, to put the code on the clipboard.
+          format, to put the code on the clipboard. The camera saves one frame
+          of the game with GAP's windows hidden (`quickBarScreenshot`), in any
+          run state, and sits inside the mid-run hotspot (`qbNameHotspot`).
         -->
         <div class="qb-page qb-rows" data-page="2">
           <div class="qb-cluster">
@@ -287,17 +305,27 @@
             <div class="qb-cell">
               <button class="qb-action qb-copy-share" type="button" data-i18n="qb.copyShare">Copy code</button>
             </div>
+            <div class="qb-cell">
+              <button class="qb-action qb-screenshot" type="button">
+                <svg class="qb-action-glyph" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 8h3l2-3h6l2 3h3v11H4z"/>
+                  <circle cx="12" cy="13" r="3.5"/>
+                </svg>
+                <span class="qb-sr" data-i18n="qb.screenshot">Screenshot</span>
+              </button>
+            </div>
           </div>
 
           <!--
             Stop after games: how many rounds (0 = off), then what happens.
             The action chip draws its option's short name, as Bubble does.
-            `.qb-wrap-up` before them is Stop after this round, for this run only.
+            After them, `.qb-time-out` stops playing the round in progress and
+            lets it run out, its duration stopped there (`coastThisRound`), and
+            `.qb-wrap-up` is Stop after this round, for this run only. Both are
+            last so they sit beside the side column, inside the rect that stays
+            pressable mid-run (`qbNameHotspot`).
           -->
           <div class="qb-cluster">
-            <div class="qb-cell">
-              <button class="qb-toggle qb-wrap-up" type="button" role="switch" aria-checked="false" data-i18n="qb.stopAfterRound">Last round</button>
-            </div>
             <div class="qb-cell" data-key="stopAfterGames" data-min="0" data-max="999">
               <div class="qb-stepper">
                 <button class="qb-step" type="button" data-step="-1">&minus;</button>
@@ -319,6 +347,12 @@
                   <path d="M6 9l6 6 6-6"/>
                 </svg>
               </button>
+            </div>
+            <div class="qb-cell">
+              <button class="qb-action qb-time-out" type="button" data-i18n="qb.timeOut">Time out</button>
+            </div>
+            <div class="qb-cell">
+              <button class="qb-toggle qb-wrap-up" type="button" role="switch" aria-checked="false" data-i18n="qb.stopAfterRound">Last round</button>
             </div>
           </div>
         </div>
@@ -434,6 +468,36 @@
       </div>
       </div>
     </div>
+
+    <!--
+      A brief notice from the script, over the whole strip while it shows (a
+      tap takes it down). `role="status"` so a screen reader says it once.
+    -->
+    <div class="qb-notice" role="status" aria-live="polite" hidden>
+      <span class="qb-notice-mark" aria-hidden="true">&#10022;</span>
+      <span class="qb-notice-text">
+        <span class="qb-notice-kicker"></span>
+        <span class="qb-notice-line"><span class="qb-notice-title"></span> <span class="qb-notice-sub"></span></span>
+      </span>
+      <span class="qb-notice-timer" aria-hidden="true"></span>
+    </div>
+
+    <!-- Which tsum is this? Over the whole strip while the pre-round icon is
+         one the library could not name; a pick names this round and the rest
+         of the run's rounds with that icon. -->
+    <div class="qb-ask" role="group" hidden>
+      <span class="qb-ask-label" data-i18n="qb.askTsum">Which tsum?</span>
+      <span class="qb-ask-picks"></span>
+      <button class="qb-ask-more" type="button" data-i18n="qb.askMore">More</button>
+      <button class="qb-ask-close" type="button">
+        <span aria-hidden="true">&#10005;</span>
+        <span class="qb-sr" data-i18n="qb.askClose">Not now</span>
+      </button>
+      <button class="qb-ask-undo" type="button" data-i18n="qb.askUndo">Undo</button>
+    </div>
+    <template id="tpl-ask-pick">
+      <button class="qb-ask-pick" type="button"></button>
+    </template>
 
     <!--
       The skill list is a button and a sheet, not a <select>: this WebView is in

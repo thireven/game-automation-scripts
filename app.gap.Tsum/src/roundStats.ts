@@ -64,7 +64,7 @@ const StatsGlyphH = 14;
  * which is what makes one batched `getImageColors` possible here. Reading them
  * one pixel at a time cost 140 engine crossings per glyph, so around a thousand
  * for a seven-digit score, and every field is read at least twice
- * (`readSettledStatsNumber`).
+ * (`readSettledStatsNumbers`).
  */
 const StatsGlyphPoints: Point[] = (function() {
   const pts: Point[] = [];
@@ -78,12 +78,13 @@ const StatsGlyphPoints: Point[] = (function() {
 
 // Digit shapes, normalised to StatsGlyphW x StatsGlyphH. What `pages:stats
 // --digits` prints: the per-pixel majority of every glyph the corpus labels --
-// 388 of them, across the three sizes the game draws a number at (the orange
-// score ~50px, the tally rows ~20px, the dimmed level-up counter ~17px), on a
-// 540 emulator and a 1080 phone -- then the two pixels a quarter of its samples
-// disagreed on that a '3' gains a lead by. Over that set the worst genuine
-// digit scores 0.807 with a 0.036 lead over the runner-up. Recut the same way
-// from fresh frames if the game ever changes its typeface.
+// 616 of them, across the three sizes the game draws a number at (the orange
+// score ~50px, the tally rows ~20px, the dimmed level-up counter ~17px), on
+// 540 emulators (RGB565 MuMu-style ones included), a 1080 phone and the
+// collection panel -- then the few pixels its samples split on, flipped
+// wherever that lifts a glyph over the floors. Every one of them clears both
+// (worst score 0.779, worst lead 0.036). Recut the same way from fresh frames
+// if the game ever changes its typeface.
 //
 // Cut from tally-size glyphs as much as score-size ones, because that is where
 // a template goes wrong: a stroke is two pixels of this grid there rather than
@@ -106,15 +107,33 @@ const StatsGlyphPoints: Point[] = (function() {
 // its lower loop that a '0' cut short shared with it.
 const StatsDigits: {[digit: string]: string[]} = {
   '0': ['...####...',
-        '..##..##..',
+        '..######..',
+        '.##....##.',
+        '.##....###',
+        '###....###',
+        '###....###',
+        '###....###',
+        '###....###',
+        '###....###',
+        '###....###',
         '.##....##.',
         '.##....##.',
-        '###....###',
-        '###....###',
-        '###....###',
-        '###....###',
-        '###....###',
-        '###....###',
+        '.####.##..',
+        '...####...'],
+  // Second '0': the dimmed counter on RGB565 emulators draws it with
+  // two-pixel strokes leaning right (every 10,xxx, Daisy's 1,038), which led
+  // '6' by 0.021 under the shape above. Cut from the 22 samples closest to it;
+  // the one-sample cut 6.0b9 shipped sat on the same counter's thin '9'.
+  '0b': ['...####...',
+        '.###..###.',
+        '.##....##.',
+        '.##....##.',
+        '##......##',
+        '##......##',
+        '##......##',
+        '##......##',
+        '##......##',
+        '##.....###',
         '.##....##.',
         '.##....##.',
         '..##..##..',
@@ -132,7 +151,7 @@ const StatsDigits: {[digit: string]: string[]} = {
         '.....#####',
         '.....#####',
         '.....#####',
-        '......###.'],
+        '......####'],
   '2': ['...#####..',
         '.###..###.',
         '.##....###',
@@ -161,13 +180,13 @@ const StatsDigits: {[digit: string]: string[]} = {
         '##.....##.',
         '.###..###.',
         '..#####...'],
-  '4': ['......#...',
+  '4': ['......##..',
         '.....###..',
         '....####..',
         '....####..',
         '...##.##..',
         '...#..##..',
-        '..##..##..',
+        '..#...##..',
         '.##...##..',
         '.#....##..',
         '##....##..',
@@ -179,7 +198,7 @@ const StatsDigits: {[digit: string]: string[]} = {
         '.########.',
         '.##.......',
         '.##.......',
-        '###..##...',
+        '###.###...',
         '#########.',
         '###...###.',
         '.#.....###',
@@ -188,9 +207,9 @@ const StatsDigits: {[digit: string]: string[]} = {
         '##.....###',
         '##.....##.',
         '.###..###.',
-        '..#####...'],
+        '...####...'],
   '6': ['...#####..',
-        '.###...##.',
+        '..##...##.',
         '.##.....#.',
         '.##.......',
         '###.......',
@@ -205,19 +224,20 @@ const StatsDigits: {[digit: string]: string[]} = {
         '...####...'],
   // Second '6': the dimmed level-up counter at 17px draws a filled lower loop,
   // which scored 0.02 above '8' under the shape above and failed the margin.
-  '6b': ['...#####..',
+  // Cut from the 22 samples closest to it.
+  '6b': ['.....#....',
         '..#######.',
         '.###...##.',
-        '.###...##.',
-        '.##.......',
+        '###.....#.',
+        '###.......',
         '########..',
         '####..###.',
-        '####..###.',
+        '###....###',
+        '###....###',
         '###....###',
         '###....###',
         '.##....###',
-        '.###..####',
-        '..#######.',
+        '.########.',
         '...####...'],
   '7': ['##########',
         '##########',
@@ -230,7 +250,7 @@ const StatsDigits: {[digit: string]: string[]} = {
         '....###...',
         '...###....',
         '...###....',
-        '...##.....',
+        '..###.....',
         '..###.....',
         '..##......'],
   '8': ['...####...',
@@ -254,13 +274,13 @@ const StatsDigits: {[digit: string]: string[]} = {
         '###....###',
         '###....###',
         '###....###',
-        '.##....###',
-        '..########',
+        '.###..####',
+        '..####.###',
         '.......###',
-        '.......##.',
-        '.#.....##.',
-        '.##...###.',
-        '..#####...']
+        '.......###',
+        '.##....##.',
+        '.###.###..',
+        '...####...']
 };
 
 // Width over height of each digit as the game draws it. Squashing every glyph
@@ -319,6 +339,7 @@ const StatsRegions: {
   finalMedals: StatsRegion;
   finalCoinsMedals: StatsRegion;
   baseCounters: StatsRegion;
+  liveCounters: StatsRegion;
 } = {
   // ScorePage: the big orange total. One rectangle for both tally layouts --
   // the medals row is below it and the block grows downwards from here.
@@ -359,7 +380,8 @@ const StatsRegions: {
   //
   // The undimmed counter does not read through this at all -- too much of the
   // live HUD clears a floor that low -- and that is the safe direction: an
-  // unreadable field is left empty, where a wrong one would be recorded.
+  // unreadable field is left empty, where a wrong one would be recorded. (The
+  // `themedLo` retry below can read it, and reads it right.)
   //
   // The whole row rather than the coin figure alone, because a game carrying
   // medals draws a second counter to the left of it and pushes the coins ~130px
@@ -372,10 +394,47 @@ const StatsRegions: {
   // five would start under the icon and be cut by the edge. A clipped glyph
   // fails, and it fails the *row*, so a five-digit medal count would cost
   // `base_coins` as well. Medal awards seen so far are in the hundreds.
+  //
+  // `themedLo` is for the Change tsums, which draw the HUD in their own colours
+  // (Magic Wand Daisy's: a pastel pink band round a purple pill). Dimmed, that
+  // band reads ~(73,58,73) and clears 40, so it masks as one blob round the
+  // pill and hides the digits. The digits are still neutral grey (~75), and
+  // a pastel has one channel below that, so a higher floor keeps the digits
+  // and drops the band. Only tried when 40 reads nothing.
+  //
+  // 67 because MuMu captures RGB565: there the digits read (74,77,74) and
+  // Daisy's band (74,65,74), so the floor has to clear 65 and stay under 74;
+  // 66-69 read her MuMu frames, best from 67. Minnie's band, (73,63,63)
+  // lossless, is the palest so far. Frames cut from screen recordings blur
+  // the digits and read only up to 65-66, so they do not set this.
+  //
+  // Some themes draw art the digits' own grey (Hero Style Stitch's flowers)
+  // that runs off this crop and fails both floors as a clipped glyph; the
+  // last retries read past it (`statsReadFields`' `pastArt`).
+  //
+  // `bandLo` is for a band no floor can split from the digits. Magic Wand
+  // Clarice's mint band is low in red, and RGB565 steps red by ~8: the band
+  // reads (57|66,73,74) and the digits' edges (66,69,66), so 67 also cuts the
+  // digits ('9' falls in two). Under the band's darkest, 57, the whole band
+  // masks as one blob that runs off the crop and past-art drops it, while the
+  // pill's dark inside keeps the digits apart; its rim (40-49) joins them at
+  // 49 and below. 50-56 read all 8 of her frames alike; 54 is mid-window.
   baseCounters: {
     name: 'base counters',
     x: 368, y: 286, w: 432, h: 78,
-    lo: [40, 40, 40], hi: [255, 255, 255]
+    lo: [40, 40, 40], hi: [255, 255, 255],
+    themedLo: [67, 67, 67],
+    bandLo: [54, 54, 54]
+  },
+  // GamePlaying: the same counter row undimmed, read mid-round by the Coin
+  // Target setting (src/coinTarget.ts). Pure white digits on the dark pill, so
+  // the tally's white floor; read right on every in-round 540 corpus frame,
+  // fever and themed HUDs included. The 360x640 MuMu frames read nothing,
+  // which the setting treats as unreadable.
+  liveCounters: {
+    name: 'live counters',
+    x: 368, y: 286, w: 432, h: 78,
+    lo: [220, 220, 220], hi: [255, 255, 255]
   }
 };
 
@@ -392,6 +451,11 @@ const StatsSeparatorHeight = 0.62;
 // inside a number -- the one straddling a thousands separator, which is dropped
 // before this is measured -- is 0.5, and on the big orange score it is 0.42.
 const StatsFieldGapHeights = 1.2;
+
+// Read past HUD art (`statsReadFields`' `pastArt`), the number needs this many
+// glyph heights of unlit columns either side. Digits sit 0.1-0.3 apart, so art
+// that swallowed one is closer; Stitch's flowers are 1+ clear of his counter.
+const StatsArtClearHeights = 0.5;
 
 // The narrowest and widest a digit is, in glyph heights: '1' measures 0.39-0.47
 // and '4' up to 0.84 on every frame in the corpus. A contour wider than the
@@ -432,6 +496,9 @@ const StatsSettleMissLimit = 6;
 // is what stops them running for ever -- a dismiss tap that never lands, or a
 // panel the game leaves up.
 const StatsScorePageMaxWaitMs = 60 * 1000;
+// The same cap once a bingo card has shown: it takes a tap for every cleared
+// mission and a Close for every line.
+const StatsBingoMaxWaitMs = 3 * 60 * 1000;
 
 // Where the post-round blind taps land, and how often for each of the two
 // things tapped: the tally while it is still counting up (`dismiss.tallyCountUp`,
@@ -455,6 +522,14 @@ const StatsScorePageMaxWaitMs = 60 * 1000;
 const StatsBlindTapSpot = {x: 540, y: 1000};
 const StatsSkipTapMs = 400;
 const StatsUnknownTapMs = 1500;
+
+// The unknown screen is given up on once this many overlay taps in a row left
+// it as it was (`ScreenSettle`'s grid, read before each tap). The overlays this
+// tapping is for move on a tap or animate (the token walk); a page that wants
+// more than a tap -- an event page that needs a drag -- otherwise used up all of
+// `StatsScorePageMaxWaitMs` before anyone was asked. Five taps is ~9s, about
+// when `directUnknownPage` would ask anyway, so waiting less gains nothing.
+const StatsStuckTaps = 5;
 
 // How many failed reads of the coin counter it takes, with none having
 // succeeded, before the level-up screen is kept for diagnosis. The screen is
@@ -660,6 +735,29 @@ function statsGlyphBitmap(mask: NativeImage, box: ContourBox): string[] | null {
   }
 }
 
+/** Whether any pixel in the crop's columns x0..x1-1, rows y0..y1-1 is in the region's range. */
+function statsInked(img: NativeImage, region: StatsRegion, x0: number, x1: number, y0: number, y1: number): boolean {
+  const size = getImageSize(img);
+  const points: Point[] = [];
+  for (let y = Math.max(0, y0); y < Math.min(size.height, y1); y++) {
+    for (let x = Math.max(0, x0); x < Math.min(size.width, x1); x++) {
+      points.push({x: x, y: y});
+    }
+  }
+  if (points.length === 0) {
+    return false;
+  }
+  const pixels = getImageColors(img, points);
+  for (let i = 0; i < pixels.length; i++) {
+    const p = pixels[i];
+    if (p.r >= region.lo[0] && p.g >= region.lo[1] && p.b >= region.lo[2]
+        && p.r <= region.hi[0] && p.g <= region.hi[1] && p.b <= region.hi[2]) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Cuts a contour the mask joined across two glyphs back into them, or returns
  * it alone.
@@ -863,6 +961,35 @@ Tsum.prototype.readStatsNumbers = function(region) {
   if (!statsImageOk(img)) {
     return null;
   }
+  try {
+    const fields = statsReadFields(img, region);
+    if (fields !== null || region.themedLo === undefined) {
+      return fields;
+    }
+    // A themed HUD: retry the same crop at the stricter floor, then past art
+    // running off the crop at either floor, then under the band's colour.
+    const themed = Object.assign({}, region, {name: region.name + ' (themed)', lo: region.themedLo});
+    return statsReadFields(img, themed)
+      ?? statsReadFields(img, Object.assign({}, themed, {lo: region.lo}), true)
+      ?? statsReadFields(img, themed, true)
+      ?? (region.bandLo !== undefined
+        ? statsReadFields(img, Object.assign({}, themed, {lo: region.bandLo}), true)
+        : null);
+  } finally {
+    releaseImage(img);
+  }
+};
+
+/**
+ * `readStatsNumbers`' work on a crop it has already captured, at the region's `lo`.
+ *
+ * `pastArt` (the last themed retries only) skips blobs on the crop's top or
+ * bottom edge as HUD art instead of failing on them: Hero Style Stitch's
+ * flowers are the digits' own grey, sit either side of the pill and run off
+ * the crop. Art can also swallow digits, so a joined box fails rather than
+ * being cut, and the number must have clear space either side.
+ */
+function statsReadFields(img: NativeImage, region: StatsRegion, pastArt = false): number[] | null {
   let mask: NativeImage | null = null;
   try {
     // inRange takes its bounds per BGRA channel, so the region's r/g/b
@@ -874,7 +1001,11 @@ Tsum.prototype.readStatsNumbers = function(region) {
       return null;
     }
     mask = masked;
-    const boxes = findContours(mask, 2, 0);
+    const cropH = getImageSize(mask).height;
+    let boxes = findContours(mask, 2, 0);
+    if (pastArt) {
+      boxes = boxes.filter(function(b) { return b.y > 0 && b.y + b.height < cropH; });
+    }
     if (boxes.length === 0) {
       return null;
     }
@@ -887,7 +1018,6 @@ Tsum.prototype.readStatsNumbers = function(region) {
     }
     // One box per glyph: separators and speckle out, and a contour the mask
     // joined across two glyphs cut back into them.
-    const cropH = getImageSize(mask).height;
     const glyphs: ContourBox[] = [];
     for (let i = 0; i < boxes.length; i++) {
       const box = boxes[i];
@@ -902,9 +1032,33 @@ Tsum.prototype.readStatsNumbers = function(region) {
         logDebug(Log.Stats.ClippedGlyph, { region: region.name, x: box.x, y: box.y, height: box.height, cropHeight: cropH });
         return null;
       }
+      // Past art, a box wider than two digits is digits run into it (Minnie's
+      // band at 40 read 1,635 as 686): fail rather than cut it. Two digits wide
+      // is the '44' join `statsSplitJoined` is for (Stitch's 9,442).
+      if (pastArt && box.width > tallest * 2 * StatsDigitMaxWidth) {
+        return null;
+      }
       const parts = statsSplitJoined(img, region, box, tallest);
       for (let j = 0; j < parts.length; j++) {
         glyphs.push(parts[j]);
+      }
+    }
+    // Past art, digits the art swallowed leave the rest touching it: a live
+    // orange HUD took '8,39' of 8,391 and left the '1'.
+    if (pastArt && glyphs.length > 0) {
+      const first = glyphs[0];
+      const last = glyphs[glyphs.length - 1];
+      let top = cropH;
+      let bottom = 0;
+      for (let i = 0; i < glyphs.length; i++) {
+        top = Math.min(top, glyphs[i].y);
+        bottom = Math.max(bottom, glyphs[i].y + glyphs[i].height);
+      }
+      const clear = Math.ceil(tallest * StatsArtClearHeights);
+      const right = last.x + last.width;
+      if (statsInked(img, region, first.x - clear, first.x, top, bottom)
+          || statsInked(img, region, right, right + clear, top, bottom)) {
+        return null;
       }
     }
     const fields: number[] = [];
@@ -974,9 +1128,8 @@ Tsum.prototype.readStatsNumbers = function(region) {
     if (mask != null) {
       releaseImage(mask);
     }
-    releaseImage(img);
   }
-};
+}
 
 /**
  * Is the score page's button row up?
@@ -1095,12 +1248,16 @@ const StatsScorePlay: PageDef = {
 };
 
 /**
- * Read a number until the same value comes back twice.
+ * Read numbers until each has come back the same twice.
  *
  * A second line of defence rather than the count-up handler it started as --
  * `waitForScorePage` no longer reports the page until its buttons say the
  * count-up is over. What is left for this to catch is a one-off misread, and on
  * a settled number it costs one extra read and one sleep.
+ *
+ * The fields are read in turn with one sleep between passes, so a tally of
+ * three numbers pays the gap once rather than once per field. Each field still
+ * needs two agreeing reads at least that far apart.
  *
  * The two agreeing reads do not have to be consecutive, and a failed read
  * discards nothing. The tally glitters for as long as it is up, and a sparkle
@@ -1112,46 +1269,64 @@ const StatsScorePlay: PageDef = {
  * gate has already said the count-up is over by the time this runs, so a value
  * seen twice around an obscured frame is the same evidence as twice in a row.
  *
- * Giving up takes `StatsSettleMissLimit` looks when nothing has ever read and
- * the full window otherwise -- the first means the rectangle is wrong and more
- * looking will not fix it, the second that a real value is still one clean
- * frame from confirmation.
+ * A field is given up on after `StatsSettleMissLimit` looks when nothing has
+ * ever read and at the end of the window otherwise -- the first means the
+ * rectangle is wrong and more looking will not fix it, the second that a real
+ * value is still one clean frame from confirmation.
  */
-Tsum.prototype.readSettledStatsNumber = function(region) {
+Tsum.prototype.readSettledStatsNumbers = function(regions) {
   const deadline = Date.now() + StatsSettleMs;
-  // How often each distinct value has come back. Kept per value rather than as
-  // "the previous read" so that neither a failed read nor a one-off misread
-  // takes away the sighting the real number already has.
-  const seen: {[value: number]: number} = {};
-  let reads = 0;
-  let misses = 0;
-  while (this.isRunning) {
-    const value = this.readStatsNumber(region);
-    if (value !== null) {
-      reads++;
-      seen[value] = (seen[value] || 0) + 1;
-      if (seen[value] >= 2) {
-        return value;
+  const values: (number | null)[] = regions.map(() => null);
+  // How often each distinct value has come back, per field. Kept per value
+  // rather than as "the previous read" so that neither a failed read nor a
+  // one-off misread takes away the sighting the real number already has.
+  const seen: {[value: number]: number}[] = regions.map(() => ({}));
+  const reads = regions.map(() => 0);
+  const misses = regions.map(() => 0);
+  const open = regions.map(() => true);
+  let left = regions.length;
+  while (this.isRunning && left > 0) {
+    for (let i = 0; i < regions.length; i++) {
+      if (!open[i]) {
+        continue;
       }
-    } else {
-      misses++;
-      if (reads === 0 && misses >= StatsSettleMissLimit) {
-        logWarn(Log.Stats.NeverRead, 'A stats number would not read at all; leaving it blank',
-          { region: region.name, looks: misses });
-        return null;
+      const value = this.readStatsNumber(regions[i]);
+      if (value !== null) {
+        reads[i]++;
+        seen[i][value] = (seen[i][value] || 0) + 1;
+        if (seen[i][value] >= 2) {
+          values[i] = value;
+          open[i] = false;
+          left--;
+        }
+      } else {
+        misses[i]++;
+        if (reads[i] === 0 && misses[i] >= StatsSettleMissLimit) {
+          logWarn(Log.Stats.NeverRead, 'A stats number would not read at all; leaving it blank',
+            { region: regions[i].name, looks: misses[i] });
+          open[i] = false;
+          left--;
+        }
       }
     }
+    if (left === 0) {
+      break;
+    }
     if (Date.now() > deadline) {
-      // `values` says which failure this was: empty means every read missed,
-      // one entry means the number read but never twice, two or more means the
-      // reads disagreed -- and those want three different fixes.
-      logWarn(Log.Stats.NeverSettled, 'A stats number never settled; leaving it blank',
-        { region: region.name, reads: reads, misses: misses, values: seen });
-      return null;
+      for (let i = 0; i < regions.length; i++) {
+        if (open[i]) {
+          // `values` says which failure this was: empty means every read
+          // missed, one entry means the number read but never twice, two or
+          // more means the reads disagreed -- and those want three different fixes.
+          logWarn(Log.Stats.NeverSettled, 'A stats number never settled; leaving it blank',
+            { region: regions[i].name, reads: reads[i], misses: misses[i], values: seen[i] });
+        }
+      }
+      break;
     }
     this.sleep(350);
   }
-  return null;
+  return values;
 };
 
 // ---------------------------------------------------------------------------
@@ -1436,6 +1611,7 @@ function myTsumLoadLibrary(file: string, withBoard: boolean): MyTsumEntry[] {
     lib.push({
       short: parts[0],
       names: { [GameBuild.Global]: en, [GameBuild.Japan]: jp },
+      english: parts[1] !== '' ? parts[1] : own,
       vec: myTsumPrepare(sig),
       board: boardOk && parts.length >= 5 ? myTsumDecodeColor(parts[4]) : null,
     });
@@ -1549,14 +1725,17 @@ function myTsumMatch(sig: number[], build: GameBuild, library?: MyTsumEntry[]): 
   let best = -2;
   let second = -2;
   let winner = -1;
+  let runnerUp = -1;
   for (let i = 0; i < lib.length; i++) {
     const score = myTsumSimilarity(vec, lib[i].vec);
     if (score > best) {
       second = best;
+      runnerUp = winner;
       best = score;
       winner = i;
     } else if (score > second) {
       second = score;
+      runnerUp = i;
     }
   }
   if (winner < 0) {
@@ -1569,8 +1748,27 @@ function myTsumMatch(sig: number[], build: GameBuild, library?: MyTsumEntry[]): 
     score: best,
     // -2 is the sentinel: correlation cannot leave [-1, 1], so anything below
     // that means no second entry was scored at all.
-    margin: second < -1 ? best : best - second
+    margin: second < -1 ? best : best - second,
+    rival: runnerUp < 0 ? '' : lib[runnerUp].short,
+    rivalGap: runnerUp < 0 ? 2 : 1 - myTsumSimilarity(lib[winner].vec, lib[runnerUp].vec)
   };
+}
+
+/**
+ * Whether a pre-round match may be believed: a good score, and clear of the
+ * runner-up -- by `minMargin`, or for an art twin by `twinShare` of the gap
+ * between the two library entries (see `MyTsumPortrait`).
+ */
+function myTsumConfident(match: MyTsumMatch): boolean {
+  const p = MyTsumPortrait;
+  if (match.score < p.minScore) {
+    return false;
+  }
+  if (match.margin >= p.minMargin) {
+    return true;
+  }
+  return match.rivalGap < p.minMargin && match.rivalGap >= p.twinGap
+    && match.margin >= p.twinShare * match.rivalGap;
 }
 
 Tsum.prototype.myTsumSignature = function(rect) {
@@ -1646,32 +1844,86 @@ Tsum.prototype.myTsumSignature = function(rect) {
  * carries no library.
  */
 Tsum.prototype.selectedTsum = function() {
+  const read = myTsumRead(this);
+  return read === null || typeof read === 'string' ? null : read.selected;
+};
+
+/**
+ * Whether the pre-round screen draws the MyTsum button at all (`MyTsumButton`).
+ * Tiny raw captures (3x3 around each probe) rather than `t.screenshot()`, which also answers a
+ * pending Take over and so must not run off the Debug tab's Detect.
+ */
+function myTsumButtonShown(t: Tsum): boolean {
+  for (const p of MyTsumButton.points) {
+    const real = t.toRealXY(p.x, p.y);
+    const img = getScreenshotModify(Math.max(real.x - 1, 0), Math.max(real.y - 1, 0), 3, 3, 0, 0, 100);
+    if (!statsImageOk(img)) {
+      continue;
+    }
+    try {
+      if (isSameColor(MyTsumButton.color, getImageColor(img, 1, 1), MyTsumButton.threshold)) {
+        return true;
+      }
+    } finally {
+      releaseImage(img);
+    }
+  }
+  return false;
+}
+
+/** `noButton` when the screen has no MyTsum button, else `read` unchanged. */
+function myTsumNoButton<T>(t: Tsum, read: T): T | 'noButton' {
+  if (myTsumButtonShown(t)) {
+    return read;
+  }
+  logInfo(Log.Tsums.NoButton, {});
+  return 'noButton';
+}
+
+/**
+ * `selectedTsum`, plus the icon's prepared signature, which an unknown icon is
+ * remembered by. `unreadable` when there is no icon to score (a failed capture,
+ * or a flat one: every library entry scores 0 against it); `noButton` when the
+ * screen draws no MyTsum button to read; null with no library.
+ */
+function myTsumRead(t: Tsum): { selected: MyTsumSelection; vec: number[] } | 'unreadable' | 'noButton' | null {
   // Before the capture, not after it: with no library there is nothing to score
   // the icon against, and reading one costs a screenshot and a resize chain on
   // every pre-round screen. myTsumLibrary() has already said why, once.
   if (myTsumLibrary().length === 0) {
     return null;
   }
-  const sig = this.myTsumSignature(MyTsumPortrait.icon);
-  if (sig === null) {
-    logWarn(Log.Tsums.Unreadable, 'Could not read the pre-round tsum icon');
-    return null;
+  const sig = t.myTsumSignature(MyTsumPortrait.icon);
+  const vec = sig === null ? [] : myTsumPrepare(sig);
+  if (sig === null || myTsumSimilarity(vec, vec) < 0.5) {
+    // Only a read that would end in an ask checks for the button (a Point
+    // Battle draws none), so a confident read never depends on it.
+    const gated = myTsumNoButton(t, 'unreadable' as const);
+    if (gated === 'unreadable') {
+      logWarn(Log.Tsums.Unreadable, 'Could not read the pre-round tsum icon', { flat: sig !== null });
+    }
+    return gated;
   }
   // Named as the build in front prints it.
-  const match = myTsumMatch(sig, this.gameBuild());
+  const match = myTsumMatch(sig, t.gameBuild());
   if (match === null) {
     return null;
   }
-  return {
-    short: match.short,
-    full: match.full,
-    build: match.build,
-    score: match.score,
-    margin: match.margin,
-    confident: match.score >= MyTsumPortrait.minScore
-      && match.margin >= MyTsumPortrait.minMargin
+  const read = {
+    selected: {
+      short: match.short,
+      full: match.full,
+      build: match.build,
+      score: match.score,
+      margin: match.margin,
+      rival: match.rival,
+      rivalGap: match.rivalGap,
+      confident: myTsumConfident(match)
+    },
+    vec: vec,
   };
-};
+  return read.selected.confident ? read : myTsumNoButton(t, read);
+}
 
 /**
  * Read the pre-round button icon and remember which tsum it is.
@@ -1683,13 +1935,27 @@ Tsum.prototype.selectedTsum = function() {
  * `selectedTsum` costs a capture, once per arrival on that screen.
  */
 Tsum.prototype.identifyMyTsum = function() {
-  const selected = this.selectedTsum();
+  const read = myTsumRead(this);
+  const selected = read !== null && typeof read !== 'string' ? read.selected : null;
   // The CSV carries the short name, and only when the match cleared both
   // thresholds: an empty cell is honest, a coin flip between two lookalikes is
-  // not. selectedTsum() has already said why on the null path.
+  // not. myTsumRead() has already said why on the other paths.
   this.myTsum = selected !== null && selected.confident ? selected.short : '';
   this.myTsumName = this.myTsum !== '' && selected !== null ? selected.full : '';
-  if (selected === null) {
+  if (read === 'unreadable') {
+    // Nothing to ask about, but its rounds still need a shot to be filled in by.
+    this.myTsumAsk = null;
+    myTsumShotFor(this, []);
+    return;
+  }
+  if (read === 'noButton') {
+    // No tsum on screen to name (a Point Battle): no shot and no ask. Its row
+    // stays empty without a shot of its own, so it is not one to backfill.
+    this.myTsumAsk = null;
+    this.banner('Tsum: not shown on this screen');
+    return;
+  }
+  if (read === null || selected === null) {
     return;
   }
   // One record either way, carrying the runner-up gap. Which tsum nearly won,
@@ -1702,24 +1968,275 @@ Tsum.prototype.identifyMyTsum = function() {
       build: selected.build,
       score: +selected.score.toFixed(3),
       margin: +selected.margin.toFixed(3),
+      rival: selected.rival,
+      rivalGap: +selected.rivalGap.toFixed(3),
     });
-    // On the banner for the round it belongs to, not for a fixed few seconds:
-    // one showing, and the next pre-round screen replaces it. The catalogue
-    // sentence is reused so the strip is in the run's language, like the log.
-    this.banner('Tsum: ' + selected.full);
+    this.myTsumAsk = null;
+    myTsumNamed(this, selected.short, selected.full);
   } else {
     logWarn(Log.Tsums.Unidentified,
       'No tsum in the library matched the pre-round icon well enough; leaving the column empty', {
       best: selected.short,
       score: +selected.score.toFixed(3),
       margin: +selected.margin.toFixed(3),
+      rival: selected.rival,
+      rivalGap: +selected.rivalGap.toFixed(3),
       minScore: MyTsumPortrait.minScore,
       minMargin: MyTsumPortrait.minMargin,
       signatures: myTsumLibrary().length,
       library: myTsumLibraryTsums,
     });
+    myTsumUnknownSeen(this, read.vec, selected.short);
   }
 };
+
+/** A named tsum on the run: the banner, Auto Set Skill Level and the add-ons' hook. */
+function myTsumNamed(t: Tsum, short: string, full: string): void {
+  // On the banner for the round it belongs to, not for a fixed few seconds:
+  // one showing, and the next pre-round screen replaces it.
+  t.banner('Tsum: ' + full);
+  t.applyAutoSkillLevel(short);
+  // Add-ons last: one may put a setting on the run for the round about to start.
+  gapAddonsMyTsum(t, short, full);
+}
+
+// ---------------------------------------------------------------------------
+// An icon the library cannot name
+//
+// Its rounds go into the CSV with an empty `tsum`. Two things make them
+// recoverable: one full-screen shot per stretch of them in stats/
+// (`mytsum-unknown-<stamp>.png`, or `mytsum-unreadable-` when the icon could
+// not be read at all), so a row can be backfilled later -- every empty row
+// belongs to the last such shot before it -- and the Quick Bar asking the user
+// which tsum it is (`myTsumPick`). A pick names this round's row and every later
+// round with the same icon, for the rest of the run.
+// ---------------------------------------------------------------------------
+
+/**
+ * How alike two reads must be to be the same icon, with the same library tsum
+ * nearest to both. Art twins pass the first test (one pair reads 0.99 alike),
+ * so the second is what keeps them from sharing a pick.
+ */
+const MyTsumSameIcon = 0.95;
+/** How many of the library's nearest tsums the strip offers; the paused sheet has them all. */
+const MyTsumCandidateCount = 24;
+/** Shots of unknown icons per run, in case reads keep disagreeing; as `StatsMaxDebugShots`. */
+const MyTsumMaxShots = 30;
+
+/** The last ask id handed out: a time, so no earlier run or load shares one, and rising. */
+var gMyTsumAskId = 0;
+
+/** The unknown icon this run already holds that this read is of, or null. */
+function myTsumUnknownFor(t: Tsum, vec: number[], best: string): MyTsumUnknown | null {
+  let found: MyTsumUnknown | null = null;
+  let top = MyTsumSameIcon;
+  for (const unknown of t.myTsumUnknowns) {
+    const score = myTsumSimilarity(vec, unknown.vec);
+    if (score >= top && unknown.best === best) {
+      top = score;
+      found = unknown;
+    }
+  }
+  return found;
+}
+
+/** Every library tsum, one entry each, nearest `vec` first; `count` of them when given. */
+function myTsumCandidates(vec: number[], build: GameBuild, count?: number): MyTsumCandidate[] {
+  const best = new Map<string, { score: number; name: string }>();
+  for (const entry of myTsumLibrary()) {
+    const score = myTsumSimilarity(vec, entry.vec);
+    const held = best.get(entry.short);
+    if (held === undefined || score > held.score) {
+      best.set(entry.short, { score: score, name: entry.names[build] });
+    }
+  }
+  const ranked = [...best.entries()].sort((a, b) => b[1].score - a[1].score);
+  return (count === undefined ? ranked : ranked.slice(0, count))
+    .map(([short, held]) => ({ short: short, name: held.name }));
+}
+
+/**
+ * `identifyMyTsum`'s unconfident path: an icon picked earlier this run is named
+ * by that pick, one turned down stays unnamed, and any other is asked about.
+ */
+function myTsumUnknownSeen(t: Tsum, vec: number[], best: string): void {
+  let unknown = myTsumUnknownFor(t, vec, best);
+  const fresh = unknown === null;
+  if (unknown === null) {
+    gMyTsumAskId = Math.max(Date.now(), gMyTsumAskId + 1);
+    unknown = {
+      id: gMyTsumAskId,
+      vec: vec,
+      best: best,
+      since: Date.now(),
+      shot: '',
+      candidates: myTsumCandidates(vec, t.gameBuild(), MyTsumCandidateCount),
+      pick: '',
+      declined: false,
+      seen: 0,
+    };
+    t.myTsumUnknowns.push(unknown);
+  }
+  if (unknown.pick !== '') {
+    const name = myTsumLibraryName(unknown.pick, t.gameBuild());
+    t.myTsum = unknown.pick;
+    t.myTsumName = name;
+    t.myTsumAsk = null;
+    logInfo(Log.Tsums.PickReused, { tsum: unknown.pick, name: name, id: unknown.id });
+    myTsumNamed(t, unknown.pick, name);
+    return;
+  }
+  // A new arrival: the strip shows an ask put away with ✕ again.
+  unknown.seen++;
+  t.myTsumAsk = unknown.declined ? null : unknown;
+  if (fresh) {
+    t.banner('Tsum not recognised: pick it on the Quick Bar', 6000);
+  }
+  if (myTsumShotFor(t, vec)) {
+    unknown.shot = t.myTsumShotPath;
+  }
+}
+
+/**
+ * One shot per stretch: taken unless the last shot this run was of an icon at
+ * least `MyTsumSameIcon` like this one (`[]` is the unreadable icon). Only the
+ * stats need it. True when a shot was saved.
+ */
+function myTsumShotFor(t: Tsum, vec: number[]): boolean {
+  if (!t.trackRoundStats) {
+    return false;
+  }
+  const last = t.myTsumLastShot;
+  if (last !== null && (vec.length === 0 ? last.length === 0 : myTsumSimilarity(vec, last) >= MyTsumSameIcon)) {
+    return false;
+  }
+  if (t.myTsumShots >= MyTsumMaxShots) {
+    if (t.myTsumShots === MyTsumMaxShots) {
+      t.myTsumShots++;
+      logWarn(Log.Tsums.ShotsCapped, 'No more unrecognised-tsum shots this run; later empty rows have none',
+        { maxShots: MyTsumMaxShots });
+    }
+    return false;
+  }
+  t.myTsumShots++;
+  // Before the save, so a failing save is not retried every round.
+  t.myTsumLastShot = vec;
+  const path = t.devicePath + '/' + Config.statsDir + '/mytsum-'
+    + (vec.length === 0 ? 'unreadable' : 'unknown') + '-' + statsFileStamp(new Date()) + '.png';
+  let img: NativeImage | null = null;
+  try {
+    img = t.dialogScreenshot(t.originScreenWidth, t.originScreenHeight);
+    saveImage(img, path);
+    t.myTsumShotPath = path;
+    logWarn(Log.Tsums.ShotSaved, 'Saved the screen of an unrecognised tsum',
+      { path: path, shot: t.myTsumShots, maxShots: MyTsumMaxShots });
+    return true;
+  } catch (e) {
+    logWarn(Log.Stats.ShotSaveFailed, 'Could not save the stats screenshot',
+      { path: path, errorText: '' + e });
+    return false;
+  } finally {
+    if (img !== null) {
+      releaseImage(img);
+    }
+  }
+}
+
+/** `short`'s name as `build` prints it; '' when the library has no such tsum. */
+function myTsumLibraryName(short: string, build: GameBuild): string {
+  for (const entry of myTsumLibrary()) {
+    if (entry.short === short) {
+      return entry.names[build];
+    }
+  }
+  return '';
+}
+
+/** The run's ask with this id, or null when there is no run or it has moved on. */
+function myTsumAskById(id: number): MyTsumUnknown | null {
+  if (!gRunActive || ts === undefined) {
+    return null;
+  }
+  const ask = ts.myTsumAsk;
+  return ask !== null && ask.id === id ? ask : null;
+}
+
+/**
+ * The Quick Bar's answer to the ask (`myTsumAsk`), by name from the strip. A
+ * library tsum names the round in play (its row is written at the end) and every
+ * later round with the icon; '' turns the ask down for the run. `id` guards
+ * against an ask that has moved on. Answers `ok`, `stale` or `not offered`.
+ *
+ * Runs on the host's thread, so the add-ons' hook waits for the next pre-round
+ * read (`PickReused`): an add-on may touch the screen, which only the run does.
+ */
+// noinspection JSUnusedGlobalSymbols
+function myTsumPick(id: number, short: string): string {
+  const ask = myTsumAskById(id);
+  if (ask === null || ts === undefined) {
+    return 'stale';
+  }
+  const run = ts;
+  const name = short === '' ? '' : myTsumLibraryName(short, run.gameBuild());
+  if (short !== '' && name === '') {
+    return 'not offered';
+  }
+  run.myTsumAsk = null;
+  if (short === '') {
+    ask.declined = true;
+    logInfo(Log.Tsums.Picked, { tsum: '', id: ask.id, best: ask.best, shot: ask.shot });
+    return 'ok';
+  }
+  ask.pick = short;
+  run.myTsum = short;
+  run.myTsumName = name;
+  logInfo(Log.Tsums.Picked, {
+    tsum: short,
+    name: name,
+    id: ask.id,
+    rank: ask.candidates.findIndex((c) => c.short === short) + 1,
+    best: ask.best,
+    shot: ask.shot,
+  });
+  run.banner('Tsum: ' + name);
+  run.applyAutoSkillLevel(short);
+  return 'ok';
+}
+
+/**
+ * Takes back the strip's last answer for `id` (its Undo) and asks again. Does not
+ * put back a skill level the pick applied. Answers `ok` or `stale`.
+ */
+// noinspection JSUnusedGlobalSymbols
+function myTsumUnpick(id: number): string {
+  if (!gRunActive || ts === undefined) {
+    return 'stale';
+  }
+  const run = ts;
+  const unknown = run.myTsumUnknowns.find((u) => u.id === id);
+  if (unknown === undefined || (unknown.pick === '' && !unknown.declined)) {
+    return 'stale';
+  }
+  if (unknown.pick !== '' && run.myTsum === unknown.pick) {
+    run.myTsum = '';
+    run.myTsumName = '';
+  }
+  logInfo(Log.Tsums.Unpicked, { tsum: unknown.pick, id: unknown.id });
+  unknown.pick = '';
+  unknown.declined = false;
+  run.myTsumAsk = unknown;
+  return 'ok';
+}
+
+/** Every library tsum for the ask `id`, nearest first, as JSON: the paused sheet's list. */
+// noinspection JSUnusedGlobalSymbols
+function myTsumAskList(id: number): string {
+  const ask = myTsumAskById(id);
+  if (ask === null || ts === undefined) {
+    return '[]';
+  }
+  return JSON.stringify(myTsumCandidates(ask.vec, ts.gameBuild()));
+}
 
 /**
  * How long `detectMyTsum` waits before its capture.
@@ -1758,9 +2275,7 @@ function detectMyTsum(settings?: Settings): string {
     }
     return JSON.stringify({ reason: DetectMyTsumRefusal.Run });
   }
-  const probe = new Tsum(
-    settings !== undefined && settings.specialScreenRatio === true,
-    logStringsFor(settings !== undefined ? settings.locale : undefined));
+  const probe = new Tsum(logStringsFor(settings !== undefined ? settings.locale : undefined));
   sleep(DetectMyTsumSettleMs);
   const selected = probe.selectedTsum();
   if (selected === null) {
@@ -1781,6 +2296,8 @@ function detectMyTsum(settings?: Settings): string {
     build: selected.build,
     score: +selected.score.toFixed(3),
     margin: +selected.margin.toFixed(3),
+    rival: selected.rival,
+    rivalGap: +selected.rivalGap.toFixed(3),
     confident: selected.confident,
   });
   probe.banner((selected.confident ? 'Tsum: ' : 'Tsum? ') + selected.full
@@ -1858,7 +2375,7 @@ Tsum.prototype.beginRoundStats = function() {
  * value held when the first big chain landed and refuse everything after it.
  */
 Tsum.prototype.sampleBaseCoins = function() {
-  if (!this.trackRoundStats || !this.roundStartedAt) {
+  if (!this.trackRoundStats || !this.roundStartedAt || coinTargetSkipsStats(this)) {
     return;
   }
   this.baseCoinReads++;
@@ -1934,15 +2451,19 @@ function statsPageTally(seen: {[page: string]: number}): string {
  * that every one so far advances on any tap. The same spot is inert on the
  * tally and on the panels that share its moment, and the window is renewed
  * while the tapping goes on, since the loop is then acting rather than
- * watching; `StatsScorePageMaxWaitMs` bounds it as before. The count-up tap
- * renews nothing: the window it runs in is the count-up's own.
+ * watching; `StatsScorePageMaxWaitMs` bounds it as before. Once the taps change
+ * nothing (`StatsStuckTaps`) the user is asked to direct the device instead
+ * (`directUnknownPage`), the clock held while they do; with no one to ask, the
+ * wait gives up there. The count-up tap renews nothing: the window it runs in
+ * is the count-up's own.
  *
  * The polling also drives `record.baseCoins`, which reads the coin counter off
  * the level-up panel this loop passes through on the way.
  */
 Tsum.prototype.waitForScorePage = function() {
   const startedAt = Date.now();
-  const hardDeadline = startedAt + StatsScorePageMaxWaitMs;
+  // Moved on by the time a direction request takes (below).
+  let hardDeadline = startedAt + StatsScorePageMaxWaitMs;
   let deadline = startedAt + StatsScorePageWaitMs;
   // What the wait actually looked at. An empty score column is otherwise
   // indistinguishable between "the tally never came", "something was parked in
@@ -1956,10 +2477,29 @@ Tsum.prototype.waitForScorePage = function() {
   // play loop's own looks at the tally usually send the first, before this.
   let lastTapAt = 0;
   let taps = 0;
+  // The grid read before the last overlay tap, how many taps in a row have left
+  // it unchanged, and whether that reached `StatsStuckTaps`.
+  let tapFrame: Color[] | null = null;
+  let stillTaps = 0;
+  let stuck = false;
+  // The last page read, so a bingo card mid-animation is tapped off its cells.
+  let lastKnown = PageName.Unknown;
+  let sawBingo = false;
   const seen: {[page: string]: number} = {};
   while (this.isRunning && Date.now() < deadline && Date.now() < hardDeadline) {
+    const lookAt = Date.now();
     const page = gPages.detect(1, 600);
     seen[page] = (seen[page] || 0) + 1;
+    if (page !== PageName.Unknown) {
+      tapFrame = null;
+      stillTaps = 0;
+      stuck = false;
+      lastKnown = page;
+    }
+    if (page === PageName.BingoCard && !sawBingo) {
+      sawBingo = true;
+      hardDeadline += StatsBingoMaxWaitMs - StatsScorePageMaxWaitMs;
+    }
     if (page === PageName.ScorePage) {
       if (!sawTally) {
         sawTally = true;
@@ -2000,15 +2540,49 @@ Tsum.prototype.waitForScorePage = function() {
       // spot that is inert on the tally is tapped at an interval until a page
       // this loop knows is back. Renewing on `Unknown` is refused everywhere
       // else in this loop; here the loop is acting rather than watching, and
-      // `StatsScorePageMaxWaitMs` still bounds it.
-      if (Date.now() - lastTapAt >= StatsUnknownTapMs) {
+      // `StatsScorePageMaxWaitMs` still bounds it. Once taps change nothing
+      // (`StatsStuckTaps`) the user is asked instead.
+      if (this.touchedAt >= lookAt) {
+        // A handler in the look acted on it (an add-on's event screen): no
+        // blind tap on top, and the stuck count starts over.
+        tapFrame = null;
+        stillTaps = 0;
+        stuck = false;
+        lastTapAt = Date.now();
+      } else if (stuck) {
+        // Ask the user to direct the device off it, with this wait's clock held
+        // meanwhile: after Continue the tally is still there to read. False --
+        // no director, no answer, a screen still moving -- gives up.
+        const askedAt = Date.now();
+        if (!this.directUnknownPage()) {
+          break;
+        }
+        hardDeadline += Date.now() - askedAt;
+        // Another screen now: tap that one as usual. The same one is asked again.
+        const frame = screenSettleSample(this);
+        if (tapFrame !== null && screenSettleMoved(tapFrame, frame) > ScreenSettle.maxMoved) {
+          stuck = false;
+          stillTaps = 0;
+          tapFrame = frame;
+        }
+      } else if (Date.now() - lastTapAt >= StatsUnknownTapMs) {
         if (taps === 0) {
           logInfo(Log.Stats.TallyCovered,
             'A screen the table does not know is over the tally; tapping it away');
         }
-        this.tap(StatsBlindTapSpot);
-        lastTapAt = Date.now();
-        taps++;
+        // The same grid as before the last tap: it did nothing, and nothing
+        // has moved since.
+        const frame = screenSettleSample(this);
+        stillTaps = tapFrame !== null && screenSettleMoved(tapFrame, frame) <= ScreenSettle.maxMoved
+          ? stillTaps + 1 : 0;
+        tapFrame = frame;
+        if (stillTaps >= StatsStuckTaps) {
+          stuck = true;
+        } else {
+          this.tap(lastKnown === PageName.BingoCard ? Page.BingoCard.back! : StatsBlindTapSpot);
+          lastTapAt = Date.now();
+          taps++;
+        }
       }
       deadline = Date.now() + StatsScorePageWaitMs;
     }
@@ -2016,7 +2590,10 @@ Tsum.prototype.waitForScorePage = function() {
   }
   if (this.isRunning) {
     // One record instead of three lines that only meant anything read together.
-    logWarn(Log.Stats.ScorePageGaveUp, sawTally
+    logWarn(Log.Stats.ScorePageGaveUp, stuck
+      ? 'Gave up on the score page: taps do not move the screen over the tally, '
+        + 'and no one directed it'
+      : sawTally
       ? 'Gave up on the score page: the tally showed but never put its buttons out'
       : 'Gave up on the score page: the tally never showed -- a screen above with no '
         + 'dismiss handler will sit there for the whole budget', {
@@ -2026,6 +2603,9 @@ Tsum.prototype.waitForScorePage = function() {
       // them. The second means the post-round screens kept renewing it, so the
       // fix is there rather than in the window's length.
       cappedOut: Date.now() >= hardDeadline,
+      // Neither: `StatsStuckTaps` taps in a row changed nothing, and the user
+      // could not be asked or did not answer.
+      stuck: stuck,
       skipTaps: this.tallySkipTaps,
       blindTaps: taps,
       pagesSeen: statsPageTally(seen),
@@ -2053,9 +2633,15 @@ Tsum.prototype.finishRoundStats = function() {
   // Cleared on every way in: `lastRound` describes the round that just ended,
   // and the caller's `round.end` reads null as "nothing was read".
   this.lastRound = null;
-  if (!this.trackRoundStats || !startedAt || !endedAt) {
+  // A Coin Target round is a mission's figure, not normal play: no row.
+  const coinTarget = coinTargetSkipsStats(this);
+  if (coinTarget && this.trackRoundStats && startedAt && endedAt) {
+    logInfo(Log.Stats.SkippedCoinTarget, { target: this.coinTarget });
+  }
+  if (!this.trackRoundStats || coinTarget || !startedAt || !endedAt) {
     this.roundStartedAt = 0;
     this.roundEndedAt = 0;
+    this.roundCoastedAt = 0;
     return;
   }
   try {
@@ -2067,17 +2653,17 @@ Tsum.prototype.finishRoundStats = function() {
     // coin counter was sampled in rather than the whole of this function.
     const windowMs = Date.now() - endedAt;
     if (sawScorePage) {
-      score = this.readSettledStatsNumber(StatsRegions.score);
       // `tallyRow` is the look `waitForScorePage` ended on: the finished tally.
       if (this.tallyRow.medals) {
-        medals = this.readSettledStatsNumber(StatsRegions.finalMedals);
-        finalCoins = this.readSettledStatsNumber(StatsRegions.finalCoinsMedals);
+        [score, medals, finalCoins] = this.readSettledStatsNumbers(
+          [StatsRegions.score, StatsRegions.finalMedals, StatsRegions.finalCoinsMedals]);
       } else {
         // No medals row is the game saying none were earned, which is a zero
         // rather than a gap -- unlike the fields below it, this one is not
         // missing, it is absent.
         medals = 0;
-        finalCoins = this.readSettledStatsNumber(StatsRegions.finalCoins);
+        [score, finalCoins] = this.readSettledStatsNumbers(
+          [StatsRegions.score, StatsRegions.finalCoins]);
       }
     }
     // No `else` log: waitForScorePage has already said what it saw and why it
@@ -2109,7 +2695,7 @@ Tsum.prototype.finishRoundStats = function() {
     if (missing.length > 0) {
       this.saveStatsDebugShot(missing.join('+'));
     }
-    const seconds = Math.round((endedAt - startedAt) / 1000);
+    const seconds = Math.round((this.roundPlayedUntil() - startedAt) / 1000);
     // What the caller's `round.end` carries. Set before the write, so a write
     // that throws still leaves the figures that were read.
     this.lastRound = {
@@ -2120,6 +2706,10 @@ Tsum.prototype.finishRoundStats = function() {
       medals: medals,
     };
     this.writeRoundStats(new Date(), seconds, score, baseCoins, finalCoins, medals);
+    // Add-ons that read the score page do it now, before anything taps it away.
+    if (sawScorePage) {
+      gapAddonsRoundStats(this, this.lastRound);
+    }
     // The Quick Bar's running average, off the same two figures the row carries.
     // A missing one is left out of its own total rather than counted as zero --
     // see `RunCoinTally`.
@@ -2150,11 +2740,15 @@ Tsum.prototype.finishRoundStats = function() {
         this.runCoins.medalMax = medals;
       }
     }
+    // Last, after the add-ons have read the score page: once a UTC day, the
+    // shots of days already over go into their zip.
+    statsZipOldShots(this.devicePath + '/' + Config.statsDir, new Date());
   } finally {
     // Closes the round for `sampleBaseCoins`, so nothing on the way back out to
     // the friend page can add to a figure that has already been written.
     this.roundStartedAt = 0;
     this.roundEndedAt = 0;
+    this.roundCoastedAt = 0;
   }
 };
 
@@ -2200,6 +2794,71 @@ Tsum.prototype.saveStatsDebugShot = function(tag) {
     }
   }
 };
+
+/** The shots this file leaves in stats/, and the UTC day in their stamp. */
+const StatsShotName = /^(?:unread|mytsum)-.*-(\d{8})-\d{6}\.png$/;
+
+/** The UTC day swept clean (`statsZipOldShots`), and failed tries at the current one. */
+var gStatsZipDay = '';
+var gStatsZipTries = 0;
+/** Failed sweeps a day before it waits for the next one. */
+const StatsZipMaxTries = 3;
+
+/**
+ * Moves the shots of every finished UTC day into stats/screenshots-<YYYYMMDD>.zip
+ * and removes the PNGs; today's stay loose so they can be looked at as they come.
+ * A day already zipped (another run, or another emulator on a shared folder)
+ * gets `-2`, `-3`. A failed sweep is tried again after the next round, up to
+ * `StatsZipMaxTries` a day. Needs the host's `zipFiles`; without it the PNGs stay.
+ * Level 1: PNGs barely deflate, and 1 was both smaller and faster than 6 on them.
+ */
+function statsZipOldShots(dir: string, now: Date): void {
+  const today = statsFileStamp(now).substring(0, 8);
+  if (today === gStatsZipDay || typeof zipFiles !== 'function') {
+    return;
+  }
+  let failed = false;
+  try {
+    const names = listDir(dir);
+    const byDay = new Map<string, string[]>();
+    for (const name of names) {
+      const m = StatsShotName.exec(name);
+      if (m !== null && m[1] < today) {
+        const files = byDay.get(m[1]) || [];
+        files.push(dir + '/' + name);
+        byDay.set(m[1], files);
+      }
+    }
+    for (const [day, files] of byDay) {
+      let zip = 'screenshots-' + day + '.zip';
+      for (let n = 2; names.indexOf(zip) >= 0; n++) {
+        zip = 'screenshots-' + day + '-' + n + '.zip';
+      }
+      // All or nothing, so a PNG is only removed once it is in a zip.
+      const written = zipFiles(dir + '/' + zip, files, 1);
+      if (written !== files.length) {
+        failed = true;
+        logWarn(Log.Stats.ShotsNotZipped, 'Could not zip a day of stats screenshots; left as they are',
+          { day: day, files: files.length, zip: zip, written: written });
+        continue;
+      }
+      for (const file of files) {
+        removeFile(file, false);
+      }
+      logInfo(Log.Stats.ShotsZipped, 'Zipped a day of stats screenshots',
+        { day: day, files: files.length, zip: zip });
+    }
+  } catch (e) {
+    failed = true;
+    logWarn(Log.Stats.ShotsNotZipped, 'Could not zip the stats screenshots',
+      { errorText: '' + e });
+  }
+  gStatsZipTries = failed ? gStatsZipTries + 1 : 0;
+  if (!failed || gStatsZipTries >= StatsZipMaxTries) {
+    gStatsZipDay = today;
+    gStatsZipTries = 0;
+  }
+}
 
 function statsSkillName(skillType: SkillType | undefined | null): string {
   const name = String(skillType === undefined || skillType === null ? '' : skillType)

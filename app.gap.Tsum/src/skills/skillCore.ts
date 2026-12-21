@@ -10,6 +10,17 @@
 // individual skill files: their registerSkill calls run at load time.
 // ---------------------------------------------------------------------------
 
+/**
+ * A skill's own gauge read. See `SkillHandler.gauge`. Each point (logical px)
+ * is read as the mean of a 3x3 patch `SkillGaugePatchPx` apart, so a textured
+ * button face reads as its colour, and `classify` gets the means in order,
+ * plus `ts` for a read that keeps state across reads (KH2 Cloud).
+ */
+interface SkillGaugeRead {
+  points: Coord[];
+  classify: (colors: Color[], ts: Tsum) => SkillReadiness;
+}
+
 /** The play loop's chain limits for one skill. See `SkillHandler.chainLimits`. */
 interface SkillChainLimits {
   maxChain?: number;
@@ -128,6 +139,12 @@ interface SkillHandler {
   // chain a capture and `ChainCounterConfig.settleMs`, which is why not every
   // skill. A function is asked once per chain.
   readsChainCounter?: boolean | ((ts: Tsum) => boolean);
+  // Bubble pops wait for the gauge: `link` checks for an activation before a
+  // chain's strategy pop rather than after, and the scan-time pops are skipped
+  // while the gauge reads full. For a skill whose own chain follows its
+  // cut-in: a pop just before the tap has its refill frozen through the cut-in
+  // and landing under that chain (Rapunzel+: 47% of such drags stalled).
+  popsAfterActivating?: boolean;
   // The skill changes how big the tsums are, so each scan reads their size
   // and scales the board read to it (`updateBoardScale`, `Config.boardScale`).
   // Costs a Hough pass per scan, which is why not every skill.
@@ -141,6 +158,17 @@ interface SkillHandler {
   // On a board of dark, vivid tsums the saturation swings more than the hue,
   // so capping it lets hue decide the clusters.
   chromaCap?: number;
+  // The skill's button draws its gauge so that the stock one-pixel read
+  // (`classifySkillGauge`) misreads it. Replaces that read for gameSkill1
+  // everywhere: `checkSkillReadiness`, `checkSkillReadinessFast` and so every
+  // caller of either. The smoke guard is skipped too: this read sees the
+  // button itself, not what is around it.
+  gauge?: SkillGaugeRead;
+  // How far apart two same-colour tsums may be and still be planned as one
+  // chain, in tsum widths, for this scan -- or 0 to keep the "Link reach"
+  // setting. For a skill that lets the game link farther than usual for a
+  // while (Colorful Mickey Set). Asked once per scan.
+  linkReach?: (ts: Tsum) => number;
   // The last activation is still in effect, so a tap now would waste the
   // gauge: Gaston's window is a timed mode, and an activation inside it only
   // restarts the animation over the seconds it had left. While this answers
@@ -153,11 +181,25 @@ interface SkillHandler {
   // through: NBC Set's Oogie Boogie, whose dice any touch rerolls. Runs on
   // every scan, so it has to stay cheap.
   watchScan?: (ts: Tsum, img: NativeImage) => boolean;
+  // Runs on every `confirmGameOver` poll, once the HUD has stopped
+  // fingerprinting. For a skill whose own popup hides the HUD and waits to be
+  // tapped (Magic Wand Change's locket): tap it away here, so the poll sees
+  // the board come back. Takes its own capture.
+  watchHudLost?: (ts: Tsum) => void;
+  // Sees each scan's game bubbles (`findGameBubbles`, on `img`, the scan's
+  // frame) before the Bubble Strategy does, and returns the ones it leaves to
+  // it. For a skill that makes a bubble of its own worth popping at once
+  // (Magic Wand Change's heart bubble): tap it here and drop it from the list.
+  // The deliberate override of the strategy for that one bubble. Runs on
+  // every scan, so it has to stay cheap.
+  watchBubbles?: (ts: Tsum, img: NativeImage, bubbles: GameBubble[]) => GameBubble[];
   // Runs after the gauge check but before the activation tap -- settle waits and
   // pre-taps that have to land while the skill is not yet running.
   beforeActivate?: (ts: Tsum) => void;
   // The choreography, run straight after the activation tap. Returning false
   // reports "did not fire" to the caller even though the skill went off.
+  // Without one, a bare-tap skill gets only the "Skill Waiting time" settle
+  // after its tap, and any other skill `skillRandomizeAndWait`.
   // `activatedAt` is when the activation tap went out. Handlers whose timings
   // are absolute can ignore it; an overloadProbe handler must not.
   afterActivate?: (ts: Tsum, board?: BoardPoint[], activatedAt?: number) => boolean | void;
@@ -178,7 +220,8 @@ function registerSkill(handler: SkillHandler) {
 
 // Skills with no choreography of their own: tap randomize (tsums that support it
 // reshuffle) and wait for the clear to land. Also what an unregistered skillType
-// falls back to, so a stale setting still plays.
+// falls back to, so a stale setting still plays. A bare-tap skill with no
+// `afterActivate` skips it (`useSkill`).
 //
 // The "Skill Waiting time" setting is the budget, not the wait: `settleBoard`
 // returns as soon as the tsums have stopped falling, and only a board still
@@ -210,11 +253,28 @@ function skillStillRunning(ts: Tsum): boolean {
     return true;
   }
   const handler = SkillHandlers[ts.skillType];
+  if (handler && handler.bareTapActivates && !handler.afterActivate
+      && ts.skillActivatedAt > 0 && Date.now() - ts.skillActivatedAt < SkillTapHoldMs) {
+    return true;
+  }
   return !!(handler && handler.stillRunning && handler.stillRunning(ts));
 }
 
+/**
+ * How long a bare-tap skill with no `afterActivate` counts as running after
+ * `useSkill`'s tap. Its gauge still reads full that soon, and with no tail
+ * after the tap Burst re-fired 56-70ms later on 8% of activations.
+ */
+const SkillTapHoldMs = 300;
+
 // Whether the play loop reads the chain counter after each of its drags. See
 // `SkillHandler.readsChainCounter`; every other skill's drags go unmeasured.
+// Whether bubble pops wait for the gauge. See `SkillHandler.popsAfterActivating`.
+function skillPopsAfterActivating(ts: Tsum): boolean {
+  const handler = SkillHandlers[ts.skillType];
+  return !!(handler && handler.popsAfterActivating);
+}
+
 function skillReadsChainCounter(ts: Tsum): boolean {
   const handler = SkillHandlers[ts.skillType];
   const reads = handler && handler.readsChainCounter;
@@ -234,6 +294,19 @@ function skillWatchScan(ts: Tsum, img: NativeImage): boolean {
   return !!(handler && handler.watchScan && handler.watchScan(ts, img));
 }
 
+// Lets the skill clear a popup of its own. See `SkillHandler.watchHudLost`.
+function skillWatchHudLost(ts: Tsum): void {
+  const handler = SkillHandlers[ts.skillType];
+  if (handler && handler.watchHudLost) { handler.watchHudLost(ts); }
+}
+
+// The scan's bubbles less any the skill popped. See `SkillHandler.watchBubbles`.
+function skillWatchBubbles(ts: Tsum, img: NativeImage, bubbles: GameBubble[]): GameBubble[] {
+  const handler = SkillHandlers[ts.skillType];
+  return handler && handler.watchBubbles && bubbles.length > 0
+    ? handler.watchBubbles(ts, img, bubbles) : bubbles;
+}
+
 // The colour sample's blur width. See `SkillHandler.colorBlur`.
 function skillColorBlur(ts: Tsum): number {
   const handler = SkillHandlers[ts.skillType];
@@ -244,6 +317,14 @@ function skillColorBlur(ts: Tsum): number {
 function skillChromaCap(ts: Tsum): number {
   const handler = SkillHandlers[ts.skillType];
   return handler && handler.chromaCap ? handler.chromaCap : Infinity;
+}
+
+// The play loop's link reach in tsum widths. See `SkillHandler.linkReach`;
+// every other skill plays at the "Link reach" setting (`Config.linkReach`).
+function skillLinkReach(ts: Tsum): number {
+  const handler = SkillHandlers[ts.skillType];
+  const reach = handler && handler.linkReach ? handler.linkReach(ts) : 0;
+  return reach > 0 ? reach : Config.linkReach;
 }
 
 // Whether bubbles on the board belong to the skill rather than to the Bubble
@@ -423,7 +504,8 @@ function classifySkillGauge(c: Color): SkillReadiness {
 // the whole screen in smoke while its skill runs -- bright green, later purple
 // -- which reads Active at the button, so the play loop re-fired it every
 // ~300ms and drew no chains for the whole window. Normal chrome is cyan
-// (0,202,232) and fever chrome dark teal (0,44,54).
+// (0,202,232) and fever chrome dark teal (0,44,54). Villains Set now reads its
+// own gauge (`SkillHandler.gauge`), which skips this guard.
 //
 // The Quick Bar's translucent grey strip covers the bottom pair (its top is
 // ~y 1734), so the side margins beside the skill and fan buttons back them up.
@@ -445,7 +527,52 @@ function isSkillSmokeLoose(c: Color): boolean {
   return green || purple;
 }
 
+// The skill's own gauge read, if it declares one. See `SkillHandler.gauge`.
+function skillGaugeRead(ts: Tsum): SkillGaugeRead | undefined {
+  const handler = SkillHandlers[ts.skillType];
+  return handler ? handler.gauge : undefined;
+}
+
+// How far apart a gauge read's patch samples are, in logical px: one capture
+// pixel of the 360-wide screenshot.
+const SkillGaugePatchPx = 3;
+
+// Every sample of a gauge read, in logical px, nine per point.
+function skillGaugeSamples(gauge: SkillGaugeRead): Coord[] {
+  const out: Coord[] = [];
+  for (const p of gauge.points) {
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        out.push({x: p.x + dx * SkillGaugePatchPx, y: p.y + dy * SkillGaugePatchPx});
+      }
+    }
+  }
+  return out;
+}
+
+// The samples' patch means, one per gauge point.
+function skillGaugeMeans(samples: Color[]): Color[] {
+  const means: Color[] = [];
+  for (let i = 0; i + 9 <= samples.length; i += 9) {
+    let r = 0, g = 0, b = 0;
+    for (let k = i; k < i + 9; k++) {
+      r += samples[k].r; g += samples[k].g; b += samples[k].b;
+    }
+    means.push({r: r / 9, g: g / 9, b: b / 9});
+  }
+  return means;
+}
+
+// Classifies the samples' patch means.
+function skillGaugeClassify(gauge: SkillGaugeRead, samples: Color[], ts: Tsum): SkillReadiness {
+  return gauge.classify(skillGaugeMeans(samples), ts);
+}
+
 Tsum.prototype.checkSkillReadiness = function(img, skillButton) {
+  const gauge = skillButton === Button.gameSkill1 ? skillGaugeRead(this) : undefined;
+  if (gauge) {
+    return skillGaugeClassify(gauge, this.getColors(img, skillGaugeSamples(gauge)), this);
+  }
   const smoke = this.getColors(img, SkillSmokeProbes);
   if ((isSkillSmoke(smoke[0]) && isSkillSmoke(smoke[1]))
       || (isSkillSmokeLoose(smoke[2]) && isSkillSmokeLoose(smoke[3]))) {
@@ -465,14 +592,17 @@ const SkillGaugeCropRadius = 24;
 // own stage timings (the platform app's README, "capture timings"), the grab is
 // ~2.35ms warm and the region+convert is ~1.83ms at 360x640 but ~0.29ms at
 // 200x200 -- so a full screenshot() is ~4.2ms and this is ~2.4ms, against a
-// tap's >=10ms (the host holds the touch for `during`). A gauge read is now
-// cheaper than the blind tap that existed to avoid it, which is the assumption
-// the blind-spam design in link() was built on and is worth re-measuring on the
-// device with GAP_CAPTURE_TIMING=1 before it is leaned on further.
+// tap's >=10ms (the host holds the touch for `during`). Measured on MuMu: the
+// crop ~3-8ms against a blind tap's ~21ms, and 95% of blind taps landing on a
+// gauge not yet full -- so `maybeAutoTapSkill` reads before it taps.
 //
 // No resize is requested, so the probe coordinate stays crop-local and cannot
 // drift with resizeRatio the way getColor's toResizeXYs mapping would.
 Tsum.prototype.checkSkillReadinessFast = function() {
+  const gauge = skillGaugeRead(this);
+  if (gauge) {
+    return skillGaugeReadCrop(this, gauge);
+  }
   const center = this.toRealXY(Button.gameSkill1.x, Button.gameSkill1.y);
   const r = Math.max(4, Math.floor(SkillGaugeCropRadius * this.captureGameRatio));
   const x = Math.max(0, center.x - r);
@@ -484,6 +614,32 @@ Tsum.prototype.checkSkillReadinessFast = function() {
     releaseImage(img);
   }
 };
+
+// A skill's own gauge points as patch means, off one crop spanning them at
+// native resolution like the stock crop above.
+function skillGaugeMeansCrop(ts: Tsum, gauge: SkillGaugeRead): Color[] {
+  const real = skillGaugeSamples(gauge).map(p => ts.toRealXY(p.x, p.y));
+  let minX = Infinity, minY = Infinity, maxX = 0, maxY = 0;
+  for (const p of real) {
+    minX = Math.min(minX, p.x); minY = Math.min(minY, p.y);
+    maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y);
+  }
+  minX = Math.max(0, minX);
+  minY = Math.max(0, minY);
+  const img = getScreenshotModify(minX, minY, maxX - minX + 1, maxY - minY + 1, 0, 0, 100);
+  try {
+    return skillGaugeMeans(getImageColors(img,
+      real.map(p => ({x: Math.max(0, p.x - minX), y: Math.max(0, p.y - minY)}))));
+  } finally {
+    releaseImage(img);
+  }
+}
+
+// A skill's own gauge read off one crop. The crop is released before
+// `classify` runs, so a read that captures again (KH2 Cloud) holds no image.
+function skillGaugeReadCrop(ts: Tsum, gauge: SkillGaugeRead): SkillReadiness {
+  return gauge.classify(skillGaugeMeansCrop(ts, gauge), ts);
+}
 
 // Whether firing the fan now would be a waste: the tsums it shuffles are about
 // to be cleared by a skill that is ready or nearly so. It also leaves the board
@@ -520,10 +676,12 @@ const SkillOverloadCooldownMs = 1500;
 // Answers whether a *choreographed* activation ran, so a caller holding a plan
 // made before it knows that plan is stale: a choreography is seconds of taps,
 // drags and waits, and the board it hands back is not the one it was given.
-// `Tsum.link` ends its batch on it. A bare-tap skill's blind tap answers false
-// -- nothing here knows whether it fired, which is the whole point of that path.
+// `Tsum.link` ends its batch on it. A bare-tap skill's tap answers false: its
+// batch carries on, as it did when the tap was blind.
 Tsum.prototype.maybeAutoTapSkill = function(board) {
   if (!this.skillAutoTap) { return false; }
+  // Near the Coin Target a burst could pay past it (src/coinTarget.ts).
+  if (coinTargetHoldsSkill(this)) { return false; }
   // Before the interval stamp, so the first probe after the window closes is
   // not put off by one more interval.
   if (skillStillRunning(this)) { return false; }
@@ -534,26 +692,32 @@ Tsum.prototype.maybeAutoTapSkill = function(board) {
   const interval = overload ? SkillOverloadProbeIntervalMs : this.skillAutoTapInterval;
   if (now - this._lastSkillAutoTap < interval) { return false; }
   this._lastSkillAutoTap = now;
-  // A bare tap is a complete activation for burst skills, and it's a no-op
-  // while the gauge isn't full -- skip the screenshots entirely. Not with a
-  // "Wait for Settle" set: a blind tap cannot wait for the board, since nothing
-  // knows whether it fired, so those skills take the gauge read and `useSkill`
-  // below instead, where the settle wait sits before the tap. Same for "Delay
-  // Skill ReActivation": the delay runs from a tap known to have fired.
+  // A bare tap is a complete activation for burst skills. It used to go out
+  // blind -- the game ignores it until the gauge is full -- but a crop read is
+  // cheaper than the tap, and 95% of blind taps landed on a gauge not yet full,
+  // so the read decides. A gauge that fills between the read and the next one
+  // is caught then, or by `useSkill` at the end of the turn. Not with a "Wait
+  // for Settle" set: this tap cannot wait for the board, so those skills take
+  // the gauge read and `useSkill` below instead, where the settle wait sits
+  // before the tap. Same for "Delay Skill ReActivation": the delay runs from a
+  // tap known to have fired.
   if (skillBareTapActivates(this.skillType) && this.skillSettleMs <= 0
       && this.skillReactivationMs <= 0) {
+    if (this.checkSkillReadinessFast() !== SkillReadiness.Active) {
+      return false;
+    }
+    this.skillFiredAt = Date.now();
+    fluxPause(this.skillFiredAt, BoardFluxConfig.cutInMs);
     this.tap(Button.gameSkill1, 10);
-    // Did that one take? Nothing else here knows, and the Bubble Strategy's
-    // next pop would land in the hole the burst is about to leave. One ~2.4ms
-    // crop of the button after the tap: still Active means it was full, so
-    // the tap fired it (the animation reads Active too). Asked only with
-    // bubbles on the board and no hold standing: those are what the hold is
-    // for, since the bubbles the burst itself makes are new to the next scan
-    // and `ripeGameBubbles` holds them by age. The scan's bubbles go with the
+    // Full before the tap, so the tap fired it, and the Bubble Strategy's next
+    // pop would land in the hole the burst is about to leave (the animation
+    // reads Active too, as it always did here). Held only with bubbles on the
+    // board and no hold standing: those are what the hold is for, since the
+    // bubbles the burst itself makes are new to the next scan and
+    // `ripeGameBubbles` holds them by age. The scan's bubbles go with the
     // hold: their positions and blast counts were read off the board being
     // cleared.
-    if (this.gameBubbles.length > 0 && Date.now() >= this.bubbleHoldUntil
-        && this.checkSkillReadinessFast() === SkillReadiness.Active) {
+    if (this.gameBubbles.length > 0 && Date.now() >= this.bubbleHoldUntil) {
       logDebug(Log.Skill.BlindTapFired, { bubbles: this.gameBubbles.length });
       this.holdBubblesAfterSkill(Date.now());
       this.gameBubbles = [];
@@ -646,13 +810,36 @@ function skillWaitOutEndingFever(ts: Tsum) {
 // needs.
 const SkillReadDebounceMs = 30;
 
+// A look that matched no page at all may still be the board with its HUD rail
+// covered: on a Rapunzel+ trace the rail missed in runs of up to 3.6s right
+// before activations, once a second, while the board scanned full. With a scan
+// this recent keeping this many tsums, the gauge read goes ahead; the gauge
+// itself still has to read Active twice.
+const SkillHudMissGraceMs = 1500;
+const SkillHudMissMinTsums = 10;
+
+/**
+ * How often `useSkill`'s look scores the whole page table; in between it scores
+ * `inRoundPages()`, at half the cost (~0.5ms a turn). The full look keeps the
+ * guards for screens outside that set live mid-round (root warning, network
+ * dialogs). Over 30 minutes on two emulators, the mid-round full looks found
+ * no such screen and 7 false ones.
+ */
+const SkillFullLookEveryMs = 1000;
+/** When `useSkill` last scored the whole table. */
+var gSkillFullLookAt = 0;
+
 Tsum.prototype.useSkill = function(board, fast) {
   if (this.skillType === SkillType.NoSkill) {
     return false;
   }
+  // Near the Coin Target a burst could pay past it (src/coinTarget.ts).
+  if (coinTargetHoldsSkill(this)) {
+    return false;
+  }
 
   // One look, no retry budget. This is a guard, not a wait: the gauge is read
-  // off a fresh capture on the very next line either way, and `detect`'s timeout
+  // straight after it either way, and the look's timeout
   // is only ever spent when *nothing* fingerprints -- which mid-round means an
   // animation is covering the HUD, exactly when firing the skill is unwanted.
   // The 500ms it used to ask for bought nothing and stacked onto the play loop's
@@ -662,50 +849,74 @@ Tsum.prototype.useSkill = function(board, fast) {
   // skill button showing over a screen that has stopped moving, so every read
   // says "ready" and the tap that should spend it never reaches the game. The
   // play loop's `while (this.useSkill(board))` then never ends -- which is what
-  // a paused round used to hang on. The `detect` above is also what presses
+  // a paused round used to hang on. The look is also what presses
   // Continue (`dismiss.resumeGame`), so returning false here hands the loop a
   // board again rather than parking it.
-  if (gPages.detect(1, 0) !== PageName.GamePlaying) {
-    return false;
+  //
+  // The look's frame comes back with it when nothing touched the screen after
+  // it, and the first gauge read below is taken off that rather than a capture
+  // of its own: the same moment, one capture fewer an iteration.
+  const full = Date.now() - gSkillFullLookAt >= SkillFullLookEveryMs;
+  if (full) {
+    gSkillFullLookAt = Date.now();
   }
-
-  // A skill whose last activation is still running says so, and a full gauge
-  // waits for it: the tap would only restart the animation over the window's
-  // remaining seconds. See `SkillHandler.stillRunning`.
-  if (skillStillRunning(this)) {
-    logDebug(Log.Skill.StillRunning, { skill: this.skillType });
-    return false;
-  }
-
+  const look = gPages.detectWithFrame(1, 0, full ? undefined : inRoundPages());
+  let lookFrame = look.frame;
   const handler = SkillHandlers[this.skillType];
   const usesSecondButton = !!(handler && handler.usesSecondButton);
-
-  // Checked twice, a moment apart: a single read can catch the button mid-flash.
-  // `fast` shrinks the read -- a crop of the button instead of the whole screen
-  // -- because on the overload path this whole block sits between the gauge
-  // filling and the tap that spends it.
-  const cropped = !!fast && !usesSecondButton;
   let skillActive2 = false;
-  for (let i = 0; i < 2; i++) {
-    let skillActive1: boolean;
-    if (cropped) {
-      skillActive1 = this.checkSkillReadinessFast() === SkillReadiness.Active;
-    } else {
-      const img = this.screenshot();
-      try {
-        skillActive1 = this.checkSkillReadiness(img, Button.gameSkill1) === SkillReadiness.Active;
-        skillActive2 = usesSecondButton
-          && this.checkSkillReadiness(img, Button.gameSkill2) === SkillReadiness.Active;
-      } finally {
-        releaseImage(img);
+  // The look matched nothing but the board was scanned full a moment ago
+  // (`SkillHudMissGraceMs`): the HUD rail was covered, not gone.
+  let hudMissed = false;
+  try {
+    if (look.page !== PageName.GamePlaying) {
+      const boardFresh = Date.now() - this.boardSeenAt <= SkillHudMissGraceMs
+        && this.boardSeenTsums >= SkillHudMissMinTsums;
+      if (look.page !== PageName.Unknown || !boardFresh) {
+        return false;
+      }
+      hudMissed = true;
+    }
+
+    // A skill whose last activation is still running says so, and a full gauge
+    // waits for it: the tap would only restart the animation over the window's
+    // remaining seconds. See `SkillHandler.stillRunning`.
+    if (skillStillRunning(this)) {
+      logDebug(Log.Skill.StillRunning, { skill: this.skillType });
+      return false;
+    }
+
+    // Checked twice, a moment apart: a single read can catch the button mid-flash.
+    // `fast` shrinks the read -- a crop of the button instead of the whole screen
+    // -- because on the overload path this whole block sits between the gauge
+    // filling and the tap that spends it.
+    const cropped = !!fast && !usesSecondButton;
+    for (let i = 0; i < 2; i++) {
+      let skillActive1: boolean;
+      if (cropped) {
+        skillActive1 = this.checkSkillReadinessFast() === SkillReadiness.Active;
+      } else {
+        const img = lookFrame !== null ? lookFrame : this.screenshot();
+        lookFrame = null;
+        try {
+          skillActive1 = this.checkSkillReadiness(img, Button.gameSkill1) === SkillReadiness.Active;
+          skillActive2 = usesSecondButton
+            && this.checkSkillReadiness(img, Button.gameSkill2) === SkillReadiness.Active;
+        } finally {
+          releaseImage(img);
+        }
+      }
+      if (skillActive1 || skillActive2) {
+        if (i === 0) {
+          this.sleep(SkillReadDebounceMs);
+        }
+      } else {
+        return false;
       }
     }
-    if (skillActive1 || skillActive2) {
-      if (i === 0) {
-        this.sleep(SkillReadDebounceMs);
-      }
-    } else {
-      return false;
+  } finally {
+    if (lookFrame !== null) {
+      releaseImage(lookFrame);
     }
   }
 
@@ -744,7 +955,7 @@ Tsum.prototype.useSkill = function(board, fast) {
   // `settleMs` is what the wait above actually took, against the setting's
   // ceiling; `settled` is whether the board held still inside it.
   logInfo(Log.Skill.Use, { skill: this.skillType, skillLevel: this.skillLevel,
-    settleMs: settleMs, settled: settled });
+    settleMs: settleMs, settled: settled, hudMissed: hudMissed });
   if (handler && handler.beforeActivate) {
     handler.beforeActivate(this);
   }
@@ -757,6 +968,9 @@ Tsum.prototype.useSkill = function(board, fast) {
   // tap's own hold and the settle below, comes out of its own budget.
   const activatedAt = Date.now();
   this.skillActivatedAt = activatedAt;
+  this.skillFiredAt = activatedAt;
+  // The cut-in freezes the board, clears in progress included.
+  fluxPause(activatedAt, BoardFluxConfig.cutInMs);
   // No Bubble Strategy pop for a while from here: the burst is about to empty
   // the board round every bubble on it. See `holdBubblesAfterSkill`.
   this.holdBubblesAfterSkill(activatedAt);
@@ -765,6 +979,18 @@ Tsum.prototype.useSkill = function(board, fast) {
   // Here rather than in the play loop because this is the one place every
   // activation goes through -- see `lorcanaNoteSkillFired`.
   lorcanaNoteSkillFired();
+  // A bare-tap skill with no choreography needs nothing after its tap but the
+  // "Skill Waiting time" settle: the play loop's own bare tap fires the same
+  // skills with no tail at all. The fan tap and waits below cost ~180ms an
+  // activation; the second after a firing without them drew 37% more chains,
+  // with no more dead scans.
+  if (handler && handler.bareTapActivates && !handler.afterActivate) {
+    this.tap(Button.gameSkill1, 10);
+    if (this.skillInterval > 0) {
+      this.settleBoard(this.skillInterval);
+    }
+    return true;
+  }
   this.tap(Button.gameSkill1);
   this.sleep(30);
   if (skillActive2) {

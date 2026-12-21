@@ -10,6 +10,9 @@ param(
   # A pre-release folder URL for `update`, remembered in channel.txt; 'off'
   # returns to the published releases.
   [string]$Channel,
+  # 'on' runs this starter at sign-in (a file in the Startup folder), 'off' stops that.
+  [ValidateSet('on', 'off')]
+  [string]$Autostart,
   # Answers the questions in advance -- the delete confirmation, and the
   # first run's adb download -- for a caller with no console to answer in.
   [switch]$Yes,
@@ -27,7 +30,7 @@ $Bundle = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 # closes too fast to read still leaves a record. A reload runs this file again
 # inside the same transcript; an -Action caller is not logged.
 $ownLog = $false
-if (-not $Action -and -not $global:GapStarterLogging) {
+if (-not $Action -and -not $Autostart -and -not $global:GapStarterLogging) {
   $log = if ($env:GAP_STARTER_LOG) { $env:GAP_STARTER_LOG } else { Join-Path $Bundle 'starter-log.txt' }
   try {
     Start-Transcript -LiteralPath $log -Force | Out-Null
@@ -62,6 +65,11 @@ Get-ChildItem -LiteralPath $Bundle -Recurse -Include *.ps1, *.cmd -ErrorAction S
 . "$Bundle\bin\win\gap-device.ps1"
 . "$Bundle\bin\win\gap-actions.ps1"
 . "$Bundle\bin\win\gap-site.ps1"
+
+if ($Autostart) {
+  Set-Autostart -On ($Autostart -eq 'on')
+  Exit-Starter 0
+}
 
 if ($Channel) {
   if (-not (Set-Channel -Url $Channel)) { Exit-Starter 2 }

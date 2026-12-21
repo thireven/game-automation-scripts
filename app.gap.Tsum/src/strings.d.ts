@@ -47,6 +47,8 @@ declare const enum UiText {
   GroupLevelCaps = 'group.levelCaps',
   GroupBoxes = 'group.boxes',
   GroupBoxesHelp = 'group.boxes.help',
+  GroupItemStore = 'group.itemStore',
+  GroupItemStoreHelp = 'group.itemStore.help',
   GroupTsumList = 'group.tsumList',
   GroupTsumListHelp = 'group.tsumList.help',
   GroupSkill = 'group.skill',
@@ -61,8 +63,6 @@ declare const enum UiText {
   // --- setting rows -------------------------------------------------------
   SettingLanguage = 'setting.language',
   SettingLanguageHelp = 'setting.language.help',
-  SettingSpecialScreenRatio = 'setting.specialScreenRatio',
-  SettingSpecialScreenRatioHelp = 'setting.specialScreenRatio.help',
   SettingDeviceFps = 'setting.deviceFps',
   SettingDeviceFpsHelp = 'setting.deviceFps.help',
   SettingAutoLaunchApp = 'setting.autoLaunchApp',
@@ -116,6 +116,10 @@ declare const enum UiText {
   SettingBubbleStrategyHelp = 'setting.bubbleStrategy.help',
   SettingHoldBubblesLastFever = 'setting.holdBubblesLastFever',
   SettingHoldBubblesLastFeverHelp = 'setting.holdBubblesLastFever.help',
+  SettingCoinTarget = 'setting.coinTarget',
+  SettingCoinTargetHelp = 'setting.coinTarget.help',
+  SettingCoinTargetAlwaysSkill = 'setting.coinTargetAlwaysSkill',
+  SettingCoinTargetAlwaysSkillHelp = 'setting.coinTargetAlwaysSkill.help',
   SettingUseFan = 'setting.useFan',
   SettingUseFanHelp = 'setting.useFan.help',
   SettingBonusScore = 'setting.bonusScore',
@@ -136,6 +140,8 @@ declare const enum UiText {
   SettingUnlockLevelHelp = 'setting.unlockLevel.help',
   SettingUnlockMyTsumLevel = 'setting.unlockMyTsumLevel',
   SettingUnlockMyTsumLevelHelp = 'setting.unlockMyTsumLevel.help',
+  SettingAutoSkillLevel = 'setting.autoSkillLevel',
+  SettingAutoSkillLevelHelp = 'setting.autoSkillLevel.help',
   SettingBuyBox = 'setting.buyBox',
   SettingBuyBoxHelp = 'setting.buyBox.help',
   SettingExportTsumList = 'setting.exportTsumList',
@@ -148,6 +154,10 @@ declare const enum UiText {
   SettingBuyBoxMaxHelp = 'setting.buyBoxMax.help',
   SettingBuyOpenCapsule = 'setting.buyOpenCapsule',
   SettingBuyOpenCapsuleHelp = 'setting.buyOpenCapsule.help',
+  SettingBuyOpenTen = 'setting.buyOpenTen',
+  SettingBuyOpenTenHelp = 'setting.buyOpenTen.help',
+  SettingBuy5to4 = 'setting.buy5to4',
+  SettingBuy5to4Help = 'setting.buy5to4.help',
   BoxPremiumPlus = 'box.premiumPlus',
   BoxPremium = 'box.premium',
   BoxSelect = 'box.select',
@@ -227,6 +237,15 @@ declare const enum UiText {
   DetectMyTsumNoLibrary = 'detectMyTsum.noLibrary',
   DetectMyTsumUnreadable = 'detectMyTsum.unreadable',
   DetectMyTsumFailed = 'detectMyTsum.failed',
+  AutoSkillTitleMissing = 'autoSkill.title.missing',
+  AutoSkillTitleStale = 'autoSkill.title.stale',
+  AutoSkillBodyMissing = 'autoSkill.body.missing',
+  AutoSkillBodyStale = 'autoSkill.body.stale',
+  AutoSkillExport = 'autoSkill.export',
+  AutoSkillStartAnyway = 'autoSkill.startAnyway',
+  AutoSkillCancel = 'autoSkill.cancel',
+  SettingDirectNow = 'setting.directNow',
+  SettingDirectNowHelp = 'setting.directNow.help',
 
   // --- dropdown entries ---------------------------------------------------
   BubbleOneMidChain = 'bubble.oneMidChain',
@@ -259,11 +278,6 @@ declare const enum UiText {
   SkillDonald = 'skill.donald',
   SkillHolidayDonald = 'skill.holidayDonald',
   SkillJediLuke = 'skill.jediLuke',
-  SkillMoana = 'skill.moana',
-  SkillMarie = 'skill.marie',
-  SkillMissBunny = 'skill.missBunny',
-  SkillRabbit = 'skill.rabbit',
-  SkillHornHatMickey = 'skill.hornHatMickey',
   SkillSnowWhite = 'skill.snowWhite',
   SkillCinderella = 'skill.cinderella',
   SkillSheriffWoody = 'skill.sheriffWoody',
@@ -273,13 +287,18 @@ declare const enum UiText {
   SkillLightningMcQueenPlus = 'skill.lightningMcQueenPlus',
   SkillNightmareSet = 'skill.nightmareSet',
   SkillVillainsSet = 'skill.villainsSet',
+  SkillColorfulMickeySet = 'skill.colorfulMickeySet',
+  SkillMagicWandChange = 'skill.magicWandChange',
   SkillFormalBeast = 'skill.formalBeast',
   SkillGaston = 'skill.gaston',
+  SkillKH2Cloud = 'skill.kh2Cloud',
   SkillTiaraMinniePlus = 'skill.tiaraMinniePlus',
   SkillCoronationElsa = 'skill.coronationElsa',
   SkillRapunzelPlus = 'skill.rapunzelPlus',
+  SkillSorcererMickeyPlus = 'skill.sorcererMickeyPlus',
   SkillLorcanaAurora = 'skill.lorcanaAurora',
   SkillPairTsum = 'skill.pairTsum',
+  SkillAliceCheshire = 'skill.aliceCheshire',
   SkillNoSkill = 'skill.noSkill',
 
   // --- buttons ------------------------------------------------------------
@@ -356,6 +375,8 @@ declare const enum UiText {
   PresetNameHint = 'preset.name.hint',
   PresetSaveNew = 'preset.saveNew',
   PresetUpdate = 'preset.update',
+  /** Gives the loaded preset the typed name. */
+  PresetRename = 'preset.rename',
   PresetDelete = 'preset.delete',
   /** `{name}` saved for the first time. */
   PresetSaved = 'preset.saved',
@@ -363,6 +384,8 @@ declare const enum UiText {
   PresetUpdated = 'preset.updated',
   /** `{name}` removed. */
   PresetDeleted = 'preset.deleted',
+  /** `{from}` is now called `{name}`. */
+  PresetRenamed = 'preset.renamed',
   // Loading one says so by putting its name in the dropdown, which is where the
   // reader is already looking -- so there is no string for it here.
   PresetNeedsName = 'preset.needsName',
@@ -438,12 +461,15 @@ declare const enum UiText {
   FlowPopAllButOne = 'flow.popAllButOne',
   /** Chains up to `{max}` long at `{reach}`% reach. */
   FlowPlan = 'flow.plan',
+  /** FlowPlan with Maximum Chain Number at 0: any length, `{reach}`% reach. */
+  FlowPlanNoLimit = 'flow.planNoLimit',
   FlowMyTsumFirst = 'flow.myTsumFirst',
   /** Keep `{count}`. */
   FlowKeep = 'flow.keep',
   FlowTapSkill = 'flow.tapSkill',
   /** Hold every bubble in a fever's last `{sec}` seconds. */
   FlowHoldBubblesFever = 'flow.holdBubblesFever',
+  FlowCoinTarget = 'flow.coinTarget',
   FlowLinkOneBubble = 'flow.linkOneBubble',
   FlowLinkAllButOne = 'flow.linkAllButOne',
   FlowLinkAllBubbles = 'flow.linkAllBubbles',
@@ -471,6 +497,10 @@ declare const enum UiText {
   QbThen = 'qb.then',
   /** Stop after this round: a run-time toggle, not a setting. */
   QbStopAfterRound = 'qb.stopAfterRound',
+  /** Time out: stop playing this round and let it run out, unrecorded. */
+  QbTimeOut = 'qb.timeOut',
+  QbTimeOutNoRound = 'qb.timeOutNoRound',
+  QbTimeOutTooEarly = 'qb.timeOutTooEarly',
   QbSendHearts = 'qb.sendHearts',
   QbReceiveOneByOne = 'qb.receiveOneByOne',
   QbUnlockNow = 'qb.unlockNow',
@@ -478,6 +508,11 @@ declare const enum UiText {
   /** The banner after Copy code; the panel's own lines point at a box the strip lacks. */
   QbCodeCopied = 'qb.codeCopied',
   QbCodeNotCopied = 'qb.codeNotCopied',
+  /** The camera chip (screen readers), and its banners: saved, saved with GAP's windows in it, failed. */
+  QbScreenshot = 'qb.screenshot',
+  QbScreenshotSaved = 'qb.screenshotSaved',
+  QbScreenshotOverlay = 'qb.screenshotOverlay',
+  QbScreenshotFailed = 'qb.screenshotFailed',
   /** The readout chip's accessible name, and the banner after tapping it. */
   QbCopyStats = 'qb.copyStats',
   QbStatsCopied = 'qb.statsCopied',
@@ -485,6 +520,13 @@ declare const enum UiText {
   /** Banners after the Lvl chip, when the engine's own banner does not apply. */
   QbLevelsAlreadyQueued = 'qb.levelsAlreadyQueued',
   QbLevelsNotQueued = 'qb.levelsNotQueued',
+  /** The ask over the strip when the pre-round tsum was not recognised. */
+  QbAskTsum = 'qb.askTsum',
+  QbAskMore = 'qb.askMore',
+  QbAskClose = 'qb.askClose',
+  QbAskNotTaken = 'qb.askNotTaken',
+  QbAskNone = 'qb.askNone',
+  QbAskUndo = 'qb.askUndo',
   /** The page toggle's accessible name; the chip itself draws two dots. */
   QbPage = 'qb.page',
   /** The readout toggle's accessible name; the chip itself draws two dots. */

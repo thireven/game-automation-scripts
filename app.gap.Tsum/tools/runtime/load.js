@@ -72,12 +72,13 @@ function ensureBuild(force) {
 }
 
 /**
- * Top-level `class` declarations in the bundle, which are lexical rather than
- * properties of the global object. Kept as an explicit list so a new one that
- * the harness needs fails loudly here rather than as `undefined is not a
- * constructor` somewhere downstream.
+ * Top-level `class` (and the odd `const`) declarations in the bundle, which are
+ * lexical rather than properties of the global object. Kept as an explicit list
+ * so a new one that the harness needs fails loudly here rather than as
+ * `undefined is not a constructor` somewhere downstream. `GAP_ADDON_API` is
+ * what an add-on passes to `gapAddonRegister` (src/addons.ts).
  */
-const LexicalGlobals = ['Tsum', 'TsumTaskController', 'PageRouter', 'FeverWatcher'];
+const LexicalGlobals = ['Tsum', 'TsumTaskController', 'PageRouter', 'FeverWatcher', 'GAP_ADDON_API'];
 
 /**
  * Build (if stale), then evaluate the bundle against a fresh host shim.
@@ -121,7 +122,7 @@ function createRuntime(options) {
  *
  * Geometry is the part a screenshot cannot carry on its own: `toResizeXY`
  * depends on captureGameRatio / gameOffsetX / gameOffsetY / resizeRatio, and on
- * special screen ratios gameOffsetY comes from `detectOffsetYInGame()`, which
+ * a taller-than-16:9 screen gameOffsetY is measured off the letterbox, which
  * needs a live screen. So the sidecar wins where it supplies a value and the
  * constructor's own derivation stands in everywhere else.
  */
@@ -129,7 +130,7 @@ function createTsum(ctx, host, frame, meta) {
   const m = meta || {};
   host.setCapture(frame);
 
-  const ts = new ctx.Tsum(!!m.specialScreenRatio, ctx.Logs);
+  const ts = new ctx.Tsum(ctx.Logs);
   // Seeded so `gameBuild()` answers from the sidecar: the shim's `execute`
   // returns nothing, so neither the focus nor the package read could. Older
   // sidecars wrote `isJP` instead of `build`.
@@ -140,6 +141,11 @@ function createTsum(ctx, host, frame, meta) {
       if (typeof m.geometry[key] === 'number') ts[key] = m.geometry[key];
     }
   }
+  // A still frame's geometry is settled (by the sidecar or the derivation), so
+  // nothing is pending: `sweep` scores every entry, as it does once measured.
+  ts.gameAreaPending = false;
+  ts.gameAreaTrusted = true;
+  ts.gameAreaProvisionalAt = 0;
   ts.isRunning = true;
   ts.debug = false;
   ts.autoLaunch = false;

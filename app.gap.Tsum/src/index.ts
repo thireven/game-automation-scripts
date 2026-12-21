@@ -109,6 +109,7 @@ function start(settings: Settings) {
     // `ts.emit` -- see emitScriptEvent in tsum.ts.
     emitScriptEvent(Emit.Run.Started, {
       version: ScriptVersion,
+      channel: ScriptChannel,
       skill: statsSkillName(settings.skillType),
       locale: settings.locale,
     });
@@ -148,17 +149,59 @@ const LastSettingsOneShot: SettingKey[] = [
   SettingKey.BuyBoxesFirst,
   SettingKey.TsumListOnly,
   SettingKey.BuyOpenCapsuleOnly,
+  SettingKey.BuyOpenTenOnly,
+  SettingKey.Buy5to4Only,
 ];
 
+/** Cached `getDevicePath()`: GAP lists the devices folder on every call. */
+let gSettingsDir: string | undefined;
+
 /**
- * `<script folder>/last-settings-<device id>.json`, or '' on a host without
- * either native. Per device, because emulator instances can share the folder.
+ * `<device folder>/<name>.json`, or '' on a host without `getDevicePath`.
+ * Not the script folder: an update replaces that folder whole, which used to
+ * wipe these files, so a remote start ran with the defaults.
  */
-function lastSettingsPath(): string {
-  if (typeof getScriptPath !== 'function' || typeof getDeviceId !== 'function') {
-    return '';
+function deviceSettingsPath(name: string): string {
+  if (gSettingsDir === undefined) {
+    gSettingsDir = typeof getDevicePath === 'function' ? getDevicePath() : '';
+    if (gSettingsDir !== '') {
+      moveOldSettingsFiles(gSettingsDir);
+    }
   }
-  return getScriptPath() + '/last-settings-' + getDeviceId() + '.json';
+  return gSettingsDir === '' ? '' : gSettingsDir + '/' + name + '.json';
+}
+
+/**
+ * Moves the old `<script folder>/<name>-<device id>.json` into the
+ * device folder, unless a file is already there. Never throws.
+ */
+function moveOldSettingsFiles(dir: string): void {
+  if (typeof getScriptPath !== 'function' || typeof getDeviceId !== 'function') {
+    return;
+  }
+  for (const name of ['last-settings', 'remote-settings']) {
+    try {
+      const old = getScriptPath() + '/' + name + '-' + getDeviceId() + '.json';
+      const text = readFile(old);
+      if (text === '') {
+        continue;
+      }
+      const to = dir + '/' + name + '.json';
+      if (readFile(to) === '') {
+        writeFile(to, text);
+      }
+      if (typeof removeFile === 'function') {
+        removeFile(old, false);
+      }
+    } catch (e) {
+      // Missing or unreadable: nothing to move.
+    }
+  }
+}
+
+/** `<device folder>/last-settings.json`, or '' without the natives. */
+function lastSettingsPath(): string {
+  return deviceSettingsPath('last-settings');
 }
 
 /**
@@ -219,11 +262,12 @@ function remoteStartSettings(): Settings {
 //
 // The phone can change any setting the settings page has. One that a run can
 // take (`LiveSettings`, src/quickbar.ts) goes onto the world like a Quick Bar
-// change. Every change is also kept for the next start in two files:
-//   last-settings-<device id>.json    patched, so a remote start replays it
-//   remote-settings-<device id>.json  pending, until the settings page takes
-//                                     it (`remoteSettingsTake`) into its store,
-//                                     so a Play from the page does not undo it
+// change. Every change is also kept for the next start in two files, in the
+// device folder (`deviceSettingsPath`):
+//   last-settings.json    patched, so a remote start replays it
+//   remote-settings.json  pending, until the settings page takes it
+//                         (`remoteSettingsTake`) into its store, so a Play
+//                         from the page does not undo it
 
 /** How a setting's value is checked; enum values go through `quickBarEnumValid`. */
 const enum RemoteKind {
@@ -241,7 +285,6 @@ const RemoteSettingKinds: { [key: string]: RemoteKind } = {
   [SettingKey.DebugGame]: RemoteKind.Bool,
   [SettingKey.CollectUnknownScreens]: RemoteKind.Bool,
   [SettingKey.Walkthrough]: RemoteKind.Bool,
-  [SettingKey.SpecialScreenRatio]: RemoteKind.Bool,
   [SettingKey.DeviceFps]: RemoteKind.Int,
   [SettingKey.PageHistoryDepth]: RemoteKind.Int,
   [SettingKey.AutoLaunchApp]: RemoteKind.Bool,
@@ -257,6 +300,8 @@ const RemoteSettingKinds: { [key: string]: RemoteKind } = {
   [SettingKey.StopAfterAction]: RemoteKind.Enum,
   [SettingKey.BubbleStrategy]: RemoteKind.Enum,
   [SettingKey.HoldBubblesLastFeverSec]: RemoteKind.Int,
+  [SettingKey.CoinTarget]: RemoteKind.Int,
+  [SettingKey.CoinTargetAlwaysSkill]: RemoteKind.Bool,
   [SettingKey.UseFan]: RemoteKind.Bool,
   [SettingKey.MaxChainsPerScan]: RemoteKind.Int,
   [SettingKey.MaxChain]: RemoteKind.Int,
@@ -273,6 +318,7 @@ const RemoteSettingKinds: { [key: string]: RemoteKind } = {
   [SettingKey.SkillSettleMs]: RemoteKind.Int,
   [SettingKey.SkillReactivationTenths]: RemoteKind.Int,
   [SettingKey.SkillLevel]: RemoteKind.Int,
+  [SettingKey.AutoSkillLevel]: RemoteKind.Bool,
   [SettingKey.SkillType]: RemoteKind.Enum,
   [SettingKey.SkillAutoTap]: RemoteKind.Bool,
   [SettingKey.LorcanaCard]: RemoteKind.Bool,
@@ -283,6 +329,7 @@ const RemoteSettingKinds: { [key: string]: RemoteKind } = {
   [SettingKey.BuyBoxType]: RemoteKind.Enum,
   [SettingKey.BuyBoxSize]: RemoteKind.Enum,
   [SettingKey.BuyBoxMaxPurchases]: RemoteKind.Int,
+  [SettingKey.Buy5to4Count]: RemoteKind.Int,
   [SettingKey.ReceiveAllHearts]: RemoteKind.Bool,
   [SettingKey.ReceiveAllHeartsMinWait]: RemoteKind.Int,
   [SettingKey.ReceiveHeartsOneByOne]: RemoteKind.Bool,
@@ -297,12 +344,12 @@ const RemoteSettingKinds: { [key: string]: RemoteKind } = {
   [SettingKey.SendHeartsMinWait]: RemoteKind.Int,
   [SettingKey.TsumAppRestartFrequency]: RemoteKind.Int,
 } satisfies Record<Exclude<SettingKey, SettingKey.Locale | SettingKey.UnlockLevelsFirst
-  | SettingKey.BuyBoxesFirst | SettingKey.TsumListOnly | SettingKey.BuyOpenCapsuleOnly>, RemoteKind>;
+  | SettingKey.BuyBoxesFirst | SettingKey.TsumListOnly | SettingKey.BuyOpenCapsuleOnly
+  | SettingKey.BuyOpenTenOnly | SettingKey.Buy5to4Only>, RemoteKind>;
 
-/** `<script folder>/remote-settings-<device id>.json`, or '' without the natives. */
+/** `<device folder>/remote-settings.json`, or '' without the natives. */
 function remoteSettingsPath(): string {
-  const last = lastSettingsPath();
-  return last === '' ? '' : last.replace(/last-settings-([^/]*)$/, 'remote-settings-$1');
+  return deviceSettingsPath('remote-settings');
 }
 
 /** A JSON object file as an object; {} when missing or unreadable. */
@@ -334,6 +381,43 @@ function rememberRemoteSetting(key: string, value: string | number | boolean): v
   } catch (e) {
     logWarn(Log.Run.RemoteSettingNotSaved, 'Could not save a setting changed from GAP Companion',
       { setting: key, errorText: '' + e });
+  }
+}
+
+/**
+ * A change made on the settings page or Quick Bar while stopped, written into
+ * `last-settings.json` so a remote, workflow or Take-over start runs with it
+ * rather than with the previous run's value. Unknown and one-shot keys are
+ * skipped. Never throws.
+ */
+function rememberStartSettings(values?: { [key: string]: unknown }): string {
+  if (values === undefined || values === null || typeof values !== 'object') {
+    return 'no settings';
+  }
+  try {
+    const path = lastSettingsPath();
+    if (path === '') {
+      return 'no device folder';
+    }
+    const last = remoteStartSettings() as unknown as { [key: string]: unknown };
+    const keys = Object.keys(values);
+    const saved: string[] = [];
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[i];
+      if (!(key in SettingDefaults) || LastSettingsOneShot.indexOf(key as SettingKey) !== -1) {
+        continue;
+      }
+      last[key] = values[key];
+      saved.push(key);
+    }
+    if (saved.length > 0) {
+      writeFile(path, JSON.stringify(last));
+    }
+    return 'saved ' + saved.join(' ');
+  } catch (e) {
+    logWarn(Log.Run.LastSettingsNotSaved, 'Could not save the last run settings',
+      { errorText: '' + e });
+    return 'failed';
   }
 }
 
@@ -383,11 +467,14 @@ function remoteSettingsApply(key: string, value: string | number | boolean): str
   if (quickBarWorkflowOwns(key)) {
     return JSON.stringify({ ok: false, why: 'workflow' });
   }
-  let taken = value;
+  // The phone steps through 1 and 2 (its range is 0-15); snapped here as well,
+  // since with no run nothing else checks the value before the next start.
+  let taken = key === SettingKey.MaxChain
+    ? maxChainSnap(value, remoteSettingsValues()[key] as number) : value;
   let applies = 'nextStart';
   const when = LiveSettings[key];
   if (quickBarRunning() && when !== undefined && when !== LiveWhen.Restart) {
-    const res = JSON.parse(quickBarApply(key as SettingKey, value));
+    const res = JSON.parse(quickBarApply(key as SettingKey, taken));
     if (res.ok !== true) {
       return JSON.stringify(res);
     }
@@ -424,6 +511,11 @@ function remoteSettingsTake(): string {
 // Contract (UI 2): "Settings from the script" in the companion repo's
 // cloud/adapters/README.md.
 
+/** One `controls` item, as tools/companion/settings.js writes it (the fields read here). */
+interface CompanionControl {
+  key: string; type?: string; applies?: string; default?: unknown;
+  min?: number; max?: number; step?: number; options?: { value: string }[];
+}
 /** One `layout` item: a setting, a button, or a note. */
 interface CompanionItem { control?: string; button?: string; note?: string }
 interface CompanionGroup { items: CompanionItem[] }
@@ -435,6 +527,8 @@ const CompanionActions: { [name: string]: () => string } = {
   buyBoxesNow: () => buyBoxesNow(),
   exportTsumListNow: () => exportTsumListNow(),
   buyOpenCapsuleNow: () => buyOpenCapsuleNow(),
+  buyOpenTenNow: () => buyOpenTenNow(),
+  buy5to4Now: () => buy5to4Now(),
   roundDelaySkip: () => roundDelaySkip(),
 };
 
@@ -444,12 +538,30 @@ function companionApplies(key: string): string {
   return when === LiveWhen.Now ? 'now' : when === LiveWhen.NextRound ? 'nextRound' : 'nextStart';
 }
 
+/** The adapter's value check (`checkValue`): a default that fails it is left out. */
+function companionDefaultFits(c: CompanionControl, value: unknown): boolean {
+  if (c.type === 'bool') {
+    return typeof value === 'boolean';
+  }
+  if (c.type === 'enum') {
+    // An option this channel does not offer is not one the phone can show.
+    return typeof value === 'string' && (c.options || []).some((o) => o.value === value);
+  }
+  if (c.type === 'int') {
+    const min = c.min === undefined ? 0 : c.min;
+    return typeof value === 'number' && Number.isInteger(value) && value >= min
+      && (c.max === undefined || value <= c.max) && (value - min) % (c.step || 1) === 0;
+  }
+  return typeof value === 'string' && value.length <= 200;
+}
+
 let gCompanionSchema: string | undefined;
 
 /**
  * The phone's settings schema as JSON, or 'null' when the file is missing.
- * Keeps only settings in `RemoteSettingKinds` and buttons in `CompanionActions`.
- * A standard global the companion adapter library looks for.
+ * Keeps only settings in `RemoteSettingKinds` and buttons in `CompanionActions`;
+ * each control gains `default` (`SettingDefaults`), which a preset that leaves
+ * the setting out sets. A standard global the companion adapter library looks for.
  */
 // noinspection JSUnusedGlobalSymbols
 function gapSettingsSchema(): string {
@@ -461,10 +573,14 @@ function gapSettingsSchema(): string {
   if (!Array.isArray(raw.controls)) {
     return 'null';
   }
-  const controls = (raw.controls as { key: string; applies?: string }[])
+  const controls = (raw.controls as CompanionControl[])
     .filter((c) => RemoteSettingKinds.hasOwnProperty(c.key));
+  const defaults = SettingDefaults as unknown as { [key: string]: unknown };
   for (const c of controls) {
     c.applies = companionApplies(c.key);
+    if (companionDefaultFits(c, defaults[c.key])) {
+      c.default = defaults[c.key];
+    }
   }
   const keys = controls.map((c) => c.key);
   const buttons = (Array.isArray(raw.buttons) ? raw.buttons as { name: string }[] : [])
@@ -516,6 +632,8 @@ const ChoreNowFlags: { [name: string]: SettingKey } = {
   buyBoxesNow: SettingKey.BuyBoxesFirst,
   exportTsumListNow: SettingKey.TsumListOnly,
   buyOpenCapsuleNow: SettingKey.BuyOpenCapsuleOnly,
+  buyOpenTenNow: SettingKey.BuyOpenTenOnly,
+  buy5to4Now: SettingKey.Buy5to4Only,
 };
 
 /** How long an armed chore waits for the phone's `start`. */
@@ -550,11 +668,24 @@ function buildRun(settings: Settings, logs: LogCatalogue): void {
   // A phone Now on a stopped script: stop once the chore is done.
   const choreOnly = gChoreOnlyRun && !gWorkflowRun;
   gChoreOnlyRun = false;
+  // The Debug tab's Direct on a stopped script: that request and no other job.
+  const directOnly = gDirectOnlyRun && !gWorkflowRun;
+  gDirectOnlyRun = false;
+  // The phone's Take over on a stopped script: the same, opened at once as a takeover (src/companion.ts).
+  gTakeoverOnlyRun = gTakeoverOnlyStart && !gWorkflowRun;
+  gTakeoverOnlyStart = false;
+  const takeoverOnly = gTakeoverOnlyRun;
+  // Any run that starts makes an armed Take over stale (a local Start never takes it).
+  gTakeoverArmedAt = 0;
   // `start()` already holds `gRunActive`, and tears this down in its `finally`
   // whether or not the rest of this function gets to finish.
-  ts = new Tsum(settings.specialScreenRatio, logs);
+  ts = new Tsum(logs);
   ts.settings = settings
-  logInfo(Log.Run.Start, { language: settings.locale || Locale.English });
+  ts.versions = readRunVersions();
+  logInfo(Log.Run.Start, {
+    language: settings.locale || Locale.English,
+    script: ts.versions.script, gap: ts.versions.gap, game: ts.versions.game,
+  });
   ts.debug = settings.debugGame;
   ts.collectUnknownScreens = settings.collectUnknownScreens;
   ts.bonus5to4 = settings.bonus5to4;
@@ -563,8 +694,11 @@ function buildRun(settings: Settings, logs: LogCatalogue): void {
   }
   ts.prioritizeMyTsum = settings.prioritizeMyTsum;
   // A workflow runs unattended, and its Restart app node launches the game.
-  ts.autoLaunch = settings.autoLaunchApp || gWorkflowRun;
+  // A Take over shows the screen as it is, so it never launches the game.
+  ts.autoLaunch = !takeoverOnly && (settings.autoLaunchApp || gWorkflowRun);
   ts.chosenBuild = chosenGameBuild(settings.gameRegion);
+  // How the game last died, if it did, before this run.
+  ts.checkGameExit('run');
   ts.scoreItem = settings.bonusScore;
   ts.coinItem = settings.bonusCoin;
   ts.expItem = settings.bonusExp;
@@ -578,6 +712,10 @@ function buildRun(settings: Settings, logs: LogCatalogue): void {
   // before the row existed: 0 is "never hold", which is how it always played.
   ts.holdBubblesLastFeverSec = typeof settings.holdBubblesLastFeverSec === 'number'
     ? settings.holdBubblesLastFeverSec : 0;
+  // Same default: 0 is off, for a form from before the row existed.
+  ts.coinTarget = typeof settings.coinTarget === 'number' && settings.coinTarget > 0
+    ? Math.floor(settings.coinTarget) : 0;
+  ts.coinTargetAlwaysSkill = settings.coinTargetAlwaysSkill === true;
   ts.skillInterval = settings.skillWaitingTime * 1000;
   // Same default, same reason: a stored form from before the row existed.
   ts.skillSettleMs = typeof settings.skillSettleMs === 'number' && settings.skillSettleMs > 0
@@ -585,6 +723,8 @@ function buildRun(settings: Settings, logs: LogCatalogue): void {
   ts.skillReactivationMs = typeof settings.skillReactivationTenths === 'number'
     && settings.skillReactivationTenths > 0 ? settings.skillReactivationTenths * 100 : 0;
   ts.skillLevel = settings.skillLevel;
+  // `!== false` for a hand-written start() command and a stored form from before the row existed: on is the default.
+  ts.autoSkillLevel = settings.autoSkillLevel !== false;
   ts.skillType = settings.skillType;
   ts.trackRoundStats = settings.trackRoundStats;
   // `=== true` for a stored form from before the row existed. Off forgets
@@ -608,6 +748,9 @@ function buildRun(settings: Settings, logs: LogCatalogue): void {
   // spends the player's coins: a hand-written start() command has no range.
   ts.buyBoxMaxPurchases = typeof settings.buyBoxMaxPurchases === 'number'
     ? settings.buyBoxMaxPurchases : 0;
+  // Missing (a form from before the row) is the row's default.
+  ts.buy5to4Count = typeof settings.buy5to4Count === 'number' && settings.buy5to4Count > 0
+    ? Math.min(Math.round(settings.buy5to4Count), Buy5to4Max) : SettingDefaults[SettingKey.Buy5to4Count];
   // A negative or fractional one can arrive from a hand-written start() command.
   ts.roundDelayMs = typeof settings.roundDelayMinutes === 'number'
     && settings.roundDelayMinutes > 0
@@ -715,13 +858,15 @@ function buildRun(settings: Settings, logs: LogCatalogue): void {
   const buyBoxesFirst = settings.buyBoxesFirst === true;
   const tsumListOnly = settings.tsumListOnly === true;
   const buyOpenCapsuleOnly = settings.buyOpenCapsuleOnly === true;
+  const buyOpenTenOnly = settings.buyOpenTenOnly === true;
+  const buy5to4Only = settings.buy5to4Only === true;
 
   // The walkthrough recorder is a mode, not a task alongside the others: it is
   // watching a person play, so nothing else may touch the screen. The table
   // returns it alone, which is what enforces that -- the recorder itself only
   // ever calls `gPages.sweep`, which scores the table without broadcasting, so
   // not even a dismiss handler fires. See src/walkthrough.ts.
-  gWalkthroughRun = !gWorkflowRun && settings.walkthrough === true;
+  gWalkthroughRun = !gWorkflowRun && !takeoverOnly && settings.walkthrough === true;
   if (gWalkthroughRun) {
     if (unlockFirst) {
       logWarn(Log.Unlock.NowRefused, { reason: 'walkthrough' });
@@ -732,8 +877,11 @@ function buildRun(settings: Settings, logs: LogCatalogue): void {
     if (tsumListOnly) {
       logWarn(Log.TsumList.NowRefused, { reason: 'walkthrough' });
     }
-    if (buyOpenCapsuleOnly) {
+    if (buyOpenCapsuleOnly || buyOpenTenOnly) {
       logWarn(Log.Box.NowRefused, { reason: 'walkthrough' });
+    }
+    if (buy5to4Only) {
+      logWarn(Log.Item.NowRefused, { reason: 'walkthrough' });
     }
   }
   // A workflow replaces the chore table: its nodes call the chores in its own
@@ -742,24 +890,63 @@ function buildRun(settings: Settings, logs: LogCatalogue): void {
   if (gWorkflowRun && !workflowBegin(workflowRef!)) {
     return;
   }
-  const jobs = gWorkflowRun ? workflowTaskTable() : runTaskTable(settings);
+  // The settings page asks about a missing or old list before it starts; this
+  // is for every start that has no page to ask (Companion, workflow, restart).
+  if (ts.autoSkillLevel && !tsumListOnly && !directOnly && !takeoverOnly) {
+    const health = tsumListHealth();
+    if (health.state !== TsumListState.Fresh) {
+      logWarn(Log.TsumList.AutoSkillNoList, 'Auto Set Skill Level has no current Tsum list',
+        {state: health.state, days: health.days});
+      ts.banner(health.state === TsumListState.Stale
+        ? 'Tsum List is ' + health.days + ' days old. Run Export Tsum List to refresh skill levels.'
+        : 'No Tsum List. Run Export Tsum List so Auto Set Skill Level can work.', 8000, 3);
+    }
+  }
+  const jobs = gWorkflowRun ? workflowTaskTable() : directOnly || takeoverOnly ? [] : runTaskTable(settings);
   for (let i = 0; i < jobs.length; i++) {
     gTaskController.register(jobs[i], taskBody(ts, jobs[i].name));
   }
-  if (gWalkthroughRun) {
-    return;
-  }
-  if (unlockFirst) {
-    queueUnlockSweep(ts, gTaskController, choreOnly);
-  }
-  if (buyBoxesFirst) {
-    queueBuyBoxSweep(ts, gTaskController, choreOnly);
-  }
-  if (tsumListOnly) {
-    queueTsumListExport(ts, gTaskController, true);
+  if (directOnly) {
+    queueDirectNow(ts, gTaskController, true);
+  } else if (takeoverOnly) {
+    // The task loop's first pass opens it (`takeoverPoint`).
+    gTakeoverAsked = true;
+  } else if (!gWalkthroughRun) {
+    if (unlockFirst) {
+      queueUnlockSweep(ts, gTaskController, choreOnly);
+    }
+    if (buyBoxesFirst) {
+      queueBuyBoxSweep(ts, gTaskController, choreOnly);
+    }
+    if (tsumListOnly) {
+      queueTsumListExport(ts, gTaskController, true);
+    }
+    if (buy5to4Only) {
+      queueBuy5to4(ts, gTaskController, true);
+    }
   }
   if (buyOpenCapsuleOnly) {
-    queueBuyOpenCapsule(ts, gTaskController);
+    queueBuyOpenCapsule(ts, gTaskController, false);
+  }
+  if (buyOpenTenOnly) {
+    queueBuyOpenCapsule(ts, gTaskController, true);
+  }
+  // Add-ons (src/addons.ts) queue their own one-shots; each checks the run's mode.
+  // A run for one request starts none (e.g. a My Tsum change would tap first).
+  if (!directOnly && !takeoverOnly) {
+    gapAddonsRunStart(ts, gTaskController);
+  }
+  // Every job switched off leaves the loop idling without a word, which reads
+  // as a hang ("stuck at Task loop started"). Say so; the run stays up so a Now
+  // button or a Companion request can still queue work into it.
+  if (!takeoverOnly && Object.keys(gTaskController.tasks).length === 0) {
+    logWarn(Log.Run.NoJobs, 'Nothing to do: every job is switched off', {
+      autoPlayGame: settings[SettingKey.AutoPlayGame] === true,
+      receiveHeartsOneByOne: settings[SettingKey.ReceiveHeartsOneByOne] === true,
+      receiveAllHearts: settings[SettingKey.ReceiveAllHearts] === true,
+      sendHeartsAuto: settings[SettingKey.SendHeartsAuto] === true,
+    });
+    ts.banner('Nothing to do: Auto Play Game and the heart settings are all off.', 10000, 3);
   }
 }
 
@@ -803,6 +990,12 @@ function endRun(): void {
   gUnlockNowQueued = false;
   gBuyBoxNowQueued = false;
   gTsumListNowQueued = false;
+  gBuy5to4NowQueued = false;
+  gDirectNowQueued = false;
+  gTakeoverAsked = false;
+  gTakeoverOnlyRun = false;
+  gTakeoverArmedAt = 0;
+  gapAddonsRunEnd();
   // Before `ts` goes, so the workflow's closing banner still has somewhere to go.
   workflowRunEnded();
   // Read before `ts` is cleared below; the event itself goes out with the rest
@@ -909,6 +1102,33 @@ function roundDelaySkip(): string {
   return 'skipped ' + Math.round(left / 1000) + 's';
 }
 
+/**
+ * "Time out": stop playing the round in progress and let the game's timer end
+ * it. Its stats are recorded as normal, but its duration stops at the press, so
+ * the coast does not lower coins per second. A global the Quick Bar reaches by
+ * name; returns a short status for the host's log.
+ */
+// noinspection JSUnusedGlobalSymbols
+function coastThisRound(): string {
+  if (!gRunActive || ts === undefined) {
+    return 'no run';
+  }
+  if (!quickBarInRound(ts)) {
+    return 'no round';
+  }
+  // Not on the walk in: the duration would stop before any play, at ~0 s.
+  if (!ts.roundPlaying) {
+    return 'not playing yet';
+  }
+  if (ts.coastAsked) {
+    return 'already coasting';
+  }
+  ts.coastAsked = true;
+  logInfo(Log.Play.CoastAsked);
+  ts.banner('Letting this round time out', 4000);
+  return 'coasting';
+}
+
 /** Name of the one-shot job `stopAfterThisRound` queues for between rounds. */
 const WrapUpNowTask = 'wrapUpNow';
 
@@ -967,8 +1187,8 @@ function cancelStopAfterThisRound(): string {
  *
  * A global for the same reason `start`, `stop` and `roundDelaySkip` are: the
  * settings page reaches it by evaluating its name through
- * `JavaScriptInterface.runScript`. It is sent the *whole* form on every save
- * and keeps no list of what is live -- `quickBarApplyOne` (src/quickbar.ts) is
+ * `JavaScriptInterface.runScript`. It is sent the rows changed at each save (a whole
+ * preset or share code at once) and keeps no list of what is live -- `quickBarApplyOne` (src/quickbar.ts) is
  * that list, and it is the same one the Quick Bar's own changes go through, so
  * a value edited on either side means the same thing. Everything else is
  * ignored in silence: most of a run's configuration is read once by `buildRun`
@@ -989,6 +1209,8 @@ function cancelStopAfterThisRound(): string {
 // noinspection JSUnusedGlobalSymbols
 function applyLiveSettings(values?: Partial<Settings>): string {
   if (!gRunActive || ts === undefined) {
+    // Stopped: kept for the next start that does not come from the page.
+    rememberStartSettings(values as { [key: string]: unknown } | undefined);
     return 'no run';
   }
   if (values === undefined) {
@@ -1281,24 +1503,100 @@ function exportTsumListNow(settings?: Settings): string {
   return 'queued';
 }
 
-/** Name of the one-shot task `buyOpenCapsuleNow` queues. */
-const BuyOpenCapsuleNowTask = 'buyOpenCapsuleNow';
+/** Name of the one-shot task `directNow` queues. */
+const DirectNowTask = 'directNow';
 
-/** Set while a Buy Open Capsule run waits for its turn. */
-let gBuyOpenCapsuleNowQueued = false;
+/** Set while a direction request asked for from the Debug tab waits for its turn. */
+let gDirectNowQueued = false;
+
+/** Set by `directNow` on a stopped script: the run it starts asks for direction and nothing else. */
+let gDirectOnlyRun = false;
 
 /**
- * Registers Buy Open Capsule on `controller`, the way `queueBuyBoxSweep`
- * does. It always stops the run afterwards: the player set the store up for
- * it, so nothing else the run would do is wanted.
+ * Registers a user direction request (`requestUserDirection`) on `controller`,
+ * to run at the loop's first free turn -- after a round in progress, as the
+ * other Now sweeps. `stopAfter`: a run started only for it.
  */
-function queueBuyOpenCapsule(run: Tsum, controller: TsumTaskController): void {
-  gBuyOpenCapsuleNowQueued = true;
+function queueDirectNow(run: Tsum, controller: TsumTaskController, stopAfter: boolean): void {
+  gDirectNowQueued = true;
+  run.yieldAsked = true;
+  controller.newTask(DirectNowTask, function() {
+    run.yieldAsked = false;
+    gDirectNowQueued = false;
+    controller.removeTask(DirectNowTask);
+    const outcome = requestUserDirection({ body: 'Asked for from the Debug tab.' });
+    if (outcome === 'unavailable') {
+      logWarn(Log.Direct.NowRefused, 'Not asking for direction now', { reason: 'no director' });
+      run.banner('No add-on takes direction', 4000);
+    }
+    if (stopAfter) {
+      requestStop();
+    }
+  }, UnlockNowRetryMs, 0, false, JobPriority.DirectNow);
+  logInfo(Log.Direct.NowQueued, 'Asking for direction next loop turn');
+  run.banner('Asking for direction next', 4000);
+}
+
+/**
+ * Pauses the run and asks the user to direct the device from GAP Companion.
+ * The Debug tab's Direct button reaches it by name, like `buyBoxesNow`: queued
+ * on a live run, which carries on afterwards; with nothing running it starts a
+ * run for the request alone, which stops when the request ends.
+ *
+ * Returns what it decided, which the host writes to the log.
+ */
+// noinspection JSUnusedGlobalSymbols
+function directNow(settings?: Settings): string {
+  if (gAddonDirector === null) {
+    logWarn(Log.Direct.NowRefused, 'Not asking for direction now', { reason: 'no director' });
+    showBanner('No add-on takes direction', 4000);
+    return 'no director';
+  }
+  if (!gRunActive || ts === undefined || gTaskController === undefined) {
+    if (settings === undefined) {
+      return 'no run';
+    }
+    gDirectOnlyRun = true;
+    start(settings);
+    return 'started';
+  }
+  if (gWalkthroughRun) {
+    logWarn(Log.Direct.NowRefused, 'Not asking for direction now', { reason: 'walkthrough' });
+    return 'walkthrough recording';
+  }
+  if (gDirectNowQueued) {
+    return 'already queued';
+  }
+  queueDirectNow(ts, gTaskController, false);
+  return 'queued';
+}
+
+/** Name of the one-shot task `buyOpenCapsuleNow` / `buyOpenTenNow` queues. */
+const BuyOpenCapsuleNowTask = 'buyOpenCapsuleNow';
+const BuyOpenTenNowTask = 'buyOpenTenNow';
+
+/** Set while a Buy Open Capsule / Buy Open Box 10-Time run waits for its turn. */
+let gBuyOpenCapsuleNowQueued = false;
+let gBuyOpenTenNowQueued = false;
+
+/**
+ * Registers Buy Open Capsule (`tenTimes`: Buy Open Box 10-Time) on
+ * `controller`, the way `queueBuyBoxSweep` does. It always stops the run
+ * afterwards: the player set the store up for it, so nothing else the run
+ * would do is wanted.
+ */
+function queueBuyOpenCapsule(run: Tsum, controller: TsumTaskController, tenTimes: boolean): void {
+  const task = tenTimes ? BuyOpenTenNowTask : BuyOpenCapsuleNowTask;
+  if (tenTimes) {
+    gBuyOpenTenNowQueued = true;
+  } else {
+    gBuyOpenCapsuleNowQueued = true;
+  }
   run.yieldAsked = true;
   let waited = false;
-  controller.newTask(BuyOpenCapsuleNowTask, function() {
+  controller.newTask(task, function() {
     run.yieldAsked = false;
-    if (!run.taskBuyOpenCapsule()) {
+    if (!run.taskBuyOpenCapsule(tenTimes)) {
       run.yieldAsked = true;
       if (!waited) {
         waited = true;
@@ -1306,13 +1604,17 @@ function queueBuyOpenCapsule(run: Tsum, controller: TsumTaskController): void {
       }
       return;
     }
-    gBuyOpenCapsuleNowQueued = false;
-    controller.removeTask(BuyOpenCapsuleNowTask);
+    if (tenTimes) {
+      gBuyOpenTenNowQueued = false;
+    } else {
+      gBuyOpenCapsuleNowQueued = false;
+    }
+    controller.removeTask(task);
     notifyChoreDone('boxes', run.lastChore);
     requestStop();
-  }, UnlockNowRetryMs, 0, false, JobPriority.BuyOpenCapsuleNow);
-  logInfo(Log.Box.OpenCapsuleNowQueued);
-  run.banner('Buying the capsule next', 4000);
+  }, UnlockNowRetryMs, 0, false, tenTimes ? JobPriority.BuyOpenTenNow : JobPriority.BuyOpenCapsuleNow);
+  logInfo(tenTimes ? Log.Box.OpenTenNowQueued : Log.Box.OpenCapsuleNowQueued);
+  run.banner(tenTimes ? 'Buying the box 10 at a time next' : 'Buying the capsule next', 4000);
 }
 
 /**
@@ -1324,11 +1626,25 @@ function queueBuyOpenCapsule(run: Tsum, controller: TsumTaskController): void {
  */
 // noinspection JSUnusedGlobalSymbols
 function buyOpenCapsuleNow(settings?: Settings): string {
+  return buyOpenNow(settings, false);
+}
+
+/** As `buyOpenCapsuleNow`, buying the open box 10 at a time (then 1-Time for the rest). */
+// noinspection JSUnusedGlobalSymbols
+function buyOpenTenNow(settings?: Settings): string {
+  return buyOpenNow(settings, true);
+}
+
+function buyOpenNow(settings: Settings | undefined, tenTimes: boolean): string {
   if (!gRunActive || ts === undefined || gTaskController === undefined) {
     if (settings === undefined) {
       return 'no run';
     }
-    settings.buyOpenCapsuleOnly = true;
+    if (tenTimes) {
+      settings.buyOpenTenOnly = true;
+    } else {
+      settings.buyOpenCapsuleOnly = true;
+    }
     start(settings);
     return 'started';
   }
@@ -1336,10 +1652,75 @@ function buyOpenCapsuleNow(settings?: Settings): string {
     logWarn(Log.Box.NowRefused, { reason: 'walkthrough' });
     return 'walkthrough recording';
   }
-  if (gBuyOpenCapsuleNowQueued) {
+  if (tenTimes ? gBuyOpenTenNowQueued : gBuyOpenCapsuleNowQueued) {
     return 'already queued';
   }
-  queueBuyOpenCapsule(ts, gTaskController);
+  queueBuyOpenCapsule(ts, gTaskController, tenTimes);
+  return 'queued';
+}
+
+/** Name of the one-shot task `buy5to4Now` queues. */
+const Buy5to4NowTask = 'buy5to4Now';
+
+/** Set while a Buy 5▸4 Tickets run asked for by Now waits for its turn. */
+let gBuy5to4NowQueued = false;
+
+/**
+ * Registers Buy 5▸4 Tickets on `controller`, the way `queueBuyBoxSweep` does.
+ * `stopAfter`: a run started only for it, which ends once it is done.
+ */
+function queueBuy5to4(run: Tsum, controller: TsumTaskController, stopAfter: boolean): void {
+  gBuy5to4NowQueued = true;
+  run.yieldAsked = true;
+  let waited = false;
+  controller.newTask(Buy5to4NowTask, function() {
+    run.yieldAsked = false;
+    if (!run.taskBuy5to4()) {
+      run.yieldAsked = true;
+      if (!waited) {
+        waited = true;
+        logInfo(Log.Item.NowWaiting);
+      }
+      return;
+    }
+    gBuy5to4NowQueued = false;
+    controller.removeTask(Buy5to4NowTask);
+    notifyChoreDone('items', run.lastChore);
+    if (stopAfter) {
+      requestStop();
+    }
+  }, UnlockNowRetryMs, 0, false, JobPriority.Buy5to4Now);
+  logInfo(Log.Item.NowQueued);
+  run.banner('Buying 5▸4 Tickets next', 4000);
+}
+
+/**
+ * Buys the count of 5▸4 Ticket ×1 the row says, from the Item Store. A global
+ * the settings page reaches by name, like `buyBoxesNow`: queued on a live run
+ * (with the form applied first, for the count), which carries on afterwards;
+ * with nothing running it starts a run for it alone, which stops when done.
+ *
+ * Returns what it decided, which the host writes to the log.
+ */
+// noinspection JSUnusedGlobalSymbols
+function buy5to4Now(settings?: Settings): string {
+  if (!gRunActive || ts === undefined || gTaskController === undefined) {
+    if (settings === undefined) {
+      return 'no run';
+    }
+    settings.buy5to4Only = true;
+    start(settings);
+    return 'started';
+  }
+  if (gWalkthroughRun) {
+    logWarn(Log.Item.NowRefused, { reason: 'walkthrough' });
+    return 'walkthrough recording';
+  }
+  if (gBuy5to4NowQueued) {
+    return 'already queued';
+  }
+  applyLiveSettings(settings);
+  queueBuy5to4(ts, gTaskController, false);
   return 'queued';
 }
 

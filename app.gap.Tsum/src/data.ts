@@ -7,6 +7,15 @@
 // reads it for meaning.
 var ScriptVersion = '$VERSION';
 
+// The channel this bundle was built for, for issue reports and `run.started`: a
+// build can be made for a channel its version suffix does not name. Stamped like
+// `$VERSION`, with the numbers src/releaseStatus.ts uses; unstamped (build/) reads as 'dev'.
+var ScriptChannelStamp = '$RELEASE_STATUS';
+var ScriptChannel =
+  ScriptChannelStamp === '2' ? 'production' :
+  ScriptChannelStamp === '1' ? 'beta' :
+  ScriptChannelStamp === '0' ? 'alpha' : 'dev';
+
 var Config: TsumConfig = {
   statsDir: 'stats',
   // Centre-to-centre distance of two touching tsums, in the screenResize
@@ -41,8 +50,7 @@ var Config: TsumConfig = {
   // 8,7,4,3. Raise it while the game keeps accepting the links.
   linkReach: 1.9,
   // Longest chain the board scan may return -- the "Maximum Chain Number"
-  // setting, 3-15. 0 is not reachable from the settings UI and is treated as
-  // "no limit", which is what a hand-written start() command can ask for.
+  // setting, 3-15, or 0 for no limit.
   maxChain: 3,
   // How big the tsums are against `tsumWidth`, read off the board each scan
   // (`updateBoardScale`) and reset to 1 every round. Some skills put more tsums
@@ -279,7 +287,32 @@ var MyTsumPortrait = {
   // against 0.70/0.08 this names 97% of tsums rather than 91%, *and* invents a
   // name for an unknown icon less often, 12% against 15%.
   minScore: 0.85,
-  minMargin: 0.04
+  minMargin: 0.04,
+  // Art twins: two entries less than `minMargin` apart, so even a perfect read
+  // of one cannot clear it against the other (`mickey90th`/`mickeyb` are 0.036
+  // apart: the crop cuts the hat). Such a pair is judged on its own scale
+  // instead: the winner must lead by `twinShare` of the gap between the two
+  // entries. A pair under `twinGap` apart is the same drawing
+  // (`mickeykn`/`mickeyknsp`, 0.010) and stays refused.
+  //
+  // Measured on every tsum drawn onto a real pre-round capture, read unshifted,
+  // shifted a pixel each way and JPEG'd (4,842 reads): no wrong name at 0.3,
+  // and each twin's unshifted read sits at 0.47-0.90, except `eric` (0.31).
+  // The real Anniversary Mickey capture reads 0.61, and 0.60 in RGB565.
+  twinShare: 0.4,
+  twinGap: 0.02
+};
+
+// The orange MyTsum button `MyTsumPortrait.icon` sits in, by its left and right
+// edges. Some pre-round screens do not draw it (a Point Battle's as of 12.12:
+// Start alone, with the rival's banner above), and the icon rect then lands on
+// background, which reads as the same "unknown tsum" for every tsum. Either
+// probe matching counts as drawn. Measured: 239,174,8 with the button, 49,101,165
+// on a Point Battle.
+var MyTsumButton = {
+  points: [{x: 792, y: 1660}, {x: 1011, y: 1675}],
+  color: {r: 239, g: 171, b: 8},
+  threshold: 60
 };
 
 // What a tsum looks like *on the board*, which is a different question from
@@ -396,6 +429,12 @@ var Button = {
     {x: 288, y: 1032}, {x: 510, y: 1032}, {x: 733, y: 1032}, {x: 955, y: 1032},
     {x: 288, y: 1304}, {x: 510, y: 1304}, {x: 733, y: 1304}
   ] as GameItemToggles,
+  // The badge's top band, mid-pill: solid pink above the text. INTL's longer
+  // "1 time free" puts a letter under the right-end probe above.
+  outGameItemBadgeTops: [
+    {x: 202, y: 1016}, {x: 424, y: 1016}, {x: 647, y: 1016}, {x: 869, y: 1016},
+    {x: 202, y: 1288}, {x: 424, y: 1288}, {x: 647, y: 1288}
+  ] as GameItemToggles,
   // A tap here is harmless on the pre-round screen (the caption box), and
   // dismisses the free-item popup if one is up.
   outGameItemsCaption: {x: 540, y: 680},
@@ -424,8 +463,11 @@ var Button = {
   // heart tables further down; the four `outSendHeart*` row positions,
   // the three end-of-list probes and the close button that used to live here
   // went with the rewrite that replaced them.
+  // The score band `friendRowScoreIsZero` reads. Scores are right-aligned and
+  // a lone "0" starts at x 780, so the band stops just short of it: any score
+  // of two digits or more puts a glyph in it.
   outFriendScoreFrom: {x: 550, y: 935, color: {"a":0,"b":140,"g":93,"r":55}},
-  outFriendScoreTo: {x: 760, y: 935},
+  outFriendScoreTo: {x: 768, y: 935},
   /** The Home tab on the hub left rail; `PageDef.home` on every page that has it. */
   outHomePage: {x: 60, y: 1000},
   skillLuke1: {x: 1000, y: 1372},
@@ -436,7 +478,13 @@ var Button = {
   skillCptLy2: {x: 310, y: 1050},
   skillCptLy3: {x: 540, y: 419},
   /** The collection's right-hand sort dropdown; it opens `TsumSortOrder`. */
-  outTsumSortOrder: {x: 906, y: 907}
+  outTsumSortOrder: {x: 906, y: 907},
+  /**
+   * TAP TO START on the title screen. Also the blind tap while the game boots:
+   * it skips the opening video, and sits below the art, clear of Help and the
+   * language button at the top.
+   */
+  titleStart: {x: 540, y: 1590}
 };
 
 // ---------------------------------------------------------------------------
@@ -538,6 +586,11 @@ const enum PageName {
   // game's generic reward dialog, dismissed the same way wherever it shows.
   EventCardReveal = 'EventCardReveal',
   EventGift = 'EventGift',
+  // The tip card ("Making Magical Bubbles", "Pink-Eared Tsum Tsum") the
+  // coloring event opens over its page when a new mission unlocks.
+  EventTip = 'EventTip',
+  // The mission bingo card while it plays its newly cleared missions.
+  BingoCard = 'BingoCard',
   // Home / navigation
   StartPage = 'StartPage',
   FriendPage = 'FriendPage',
@@ -572,6 +625,12 @@ const enum PageName {
    * toasts drawn with this sprite -- see the entry in `Page`.
    */
   BoxTenTimeRefused = 'BoxTenTimeRefused',
+  /** The store with its Item Store tab open (the Buy 5▸4 Tickets chore). */
+  ItemStorePage = 'ItemStorePage',
+  /** "Item Purchase": Cancel / OK, and OK spends Medals. */
+  ItemPurchaseConfirm = 'ItemPurchaseConfirm',
+  /** "Purchase complete": waits for a tap. `targeted`, as `LevelCapRaised`, whose sprite it is. */
+  ItemPurchased = 'ItemPurchased',
   OutOfMedals = 'OutOfMedals',
   RubyResetDifficulty = 'RubyResetDifficulty',
   // Mail / hearts
@@ -586,10 +645,18 @@ const enum PageName {
   // Missions
   TodayMission = 'TodayMission',
   TodayMissions = 'TodayMissions',
+  // Startup: the title screen with TAP TO START, and the white screens with
+  // nothing to press (the loading title, the LINE GAME and PlayArt logos).
+  TitleStart = 'TitleStart',
+  TitleWait = 'TitleWait',
   // Interruptions
   RootDetection = 'RootDetection',
   NetworkDisable = 'NetworkDisable',
   NetworkTimeout = 'NetworkTimeout',
+  // "ERROR CODE: n ... Returning to Title Screen." with one Close.
+  ErrorToTitle = 'ErrorToTitle',
+  // The daily "Login Bonus" gift dialog shown when the game comes up. Close.
+  LoginBonus = 'LoginBonus',
   ExtraUpdate = 'ExtraUpdate',
   // Not a screen: what findPage() reports when nothing fingerprinted. No `Page`
   // entry carries it.
@@ -783,8 +850,7 @@ var FeverBar = {
 // three entries below needed them. Every hub screen draws a button or a bar at
 // all four (the coin bars, the Play row, the bottom frame): the *lowest* any of
 // FriendPage, ProfilePage, SquarePage or StartPage reads is 372, against a
-// level-up worst of 20. The threshold sits at 120 -- six times the darkest
-// reading, a third of the brightest -- so nothing here is close.
+// level-up worst of 20 (themed HUDs aside, below).
 //
 // `pages:studio` will rate each one unusable on its own, and it is right to: a
 // dark pixel says nothing about *which* dim screen this is, and Magical Time and
@@ -792,11 +858,25 @@ var FeverBar = {
 // is a conjunction, and these four are the half of it the old entries were
 // missing -- nine samples of panel blue with nothing to say that the friends
 // list, which is also a column of panel blue, was not it.
+//
+// The Change tsums draw this chrome in their own colours, so dimmed it is not
+// black: Magic Wand Daisy's reads 147-208. What holds for every theme is the
+// dimming itself -- white comes through it at ~74 a channel, 222 summed -- so
+// the threshold is 250: anything the overlay dims passes, and the hub's 372+
+// still fails.
+//
+// The fifth probe rejects a lit Pause button. A dark skill backdrop
+// (Chernabog's night sky) passes the four above and the single-tsum pill probes
+// while the HUD stays bright; GamePlaying's entries have fewer probes, so the
+// level-up won the ranking and one look ended the round mid-play. The overlay
+// dims Pause on every level-up frame in the corpus (466+ from lit, themed HUDs
+// included); the board reads 0-157.
 var LevelUpDimmedChrome: PageColor[] = [
-  {x: 300, y:  250, r: 0, g: 0, b: 0, match: true, threshold: 120},  // left of the score capsule, hub reads 416+
-  {x: 800, y:  250, r: 0, g: 0, b: 0, match: true, threshold: 120},  // right of the score capsule, hub reads 392+
-  {x: 540, y: 1600, r: 0, g: 0, b: 0, match: true, threshold: 120},  // the fever bar, hub reads 408+
-  {x: 150, y: 1750, r: 0, g: 0, b: 0, match: true, threshold: 120}   // below the skill button, hub reads 646+
+  {x: 300, y:  250, r: 0, g: 0, b: 0, match: true, threshold: 250},  // left of the score capsule, hub reads 416+
+  {x: 800, y:  250, r: 0, g: 0, b: 0, match: true, threshold: 250},  // right of the score capsule, hub reads 392+
+  {x: 540, y: 1600, r: 0, g: 0, b: 0, match: true, threshold: 250},  // the fever bar, hub reads 408+
+  {x: 150, y: 1750, r: 0, g: 0, b: 0, match: true, threshold: 250},  // below the skill button, hub reads 646+
+  {x: 901, y:  197, r: 255, g: 219, b: 0, match: false, threshold: 300}  // Pause not lit (GamePlaying's probe), level-up 466+, board 0-157
 ];
 
 // `satisfies` rather than a plain annotation: every entry is still checked
@@ -1523,6 +1603,59 @@ var Page = {
     back: {x: 540, y: 880},
     next: {x: 540, y: 880}
   },
+  // The store with its Item Store tab open: `TsumTsum2025StorePage`'s probes
+  // with the two tabs' colours swapped. INTL and JP read the same. `next` is
+  // Back too, so no generic mover can press Buy.
+  ItemStorePage: {
+    name: PageName.ItemStorePage,
+    colors: [
+      {x:   30, y:  910, r:   0, g:  39, b:  82, match: true, threshold: 30},  // panel left of the tabs
+      {x:   60, y:  910, r:  18, g:  78, b: 158, match: true, threshold: 36},  // Tsum Tsum Store tab, not selected
+      {x:  520, y:  910, r:  16, g:  78, b: 155, match: true, threshold: 31},
+      {x:  570, y:  910, r: 246, g: 172, b:   8, match: true, threshold: 30},  // Item Store tab, selected
+      {x: 1020, y:  910, r: 247, g: 174, b:   8, match: true, threshold: 40},
+      {x:   10, y:  955, r:  33, g:  69, b: 115, match: true, threshold: 30},
+      {x:  170, y: 1515, r:   4, g: 164, b: 214, match: true, threshold: 30},  // cyan footer band
+      {x:  170, y: 1570, r: 251, g: 197, b:   8, match: true, threshold: 30}   // Back button
+    ],
+    back: {x: 190, y: 1650},
+    next: {x: 190, y: 1650}
+  },
+  // "Item Purchase": the item, its price in Medals, "Buy this item?", Cancel /
+  // OK. Its buttons sit 184px lower than the box confirmation's.
+  ItemPurchaseConfirm: {
+    name: PageName.ItemPurchaseConfirm,
+    colors: [
+      {x: 200, y: 1254, r: 247, g: 174, b:   8, match: true, threshold: 30},  // left of Cancel
+      {x: 430, y: 1254, r: 247, g: 175, b:   8, match: true, threshold: 30},  // right of Cancel
+      {x: 540, y: 1254, r:  57, g:  95, b: 150, match: true, threshold: 30},  // between the buttons
+      {x: 650, y: 1254, r: 247, g: 177, b:   8, match: true, threshold: 30},  // left of OK
+      {x: 880, y: 1254, r: 247, g: 174, b:   8, match: true, threshold: 30},  // right of OK
+      {x: 960, y: 1254, r:  33, g:  67, b: 107, match: true, threshold: 30},  // panel right of OK
+      {x: 120, y:  555, r:  41, g: 211, b: 247, match: true, threshold: 40},  // cyan header band
+      {x: 960, y:  555, r:  41, g: 213, b: 253, match: true, threshold: 40}
+    ],
+    back: {x: 314, y: 1254},  // Cancel
+    next: {x: 764, y: 1254}   // OK
+  },
+  // "Purchase complete": `LevelCapRaised`'s sprite with other wording, so its
+  // probes. No wording probe, as JP's is unmeasured; targeted like its twin,
+  // and only `buyOneItem` asks for it, right after OK. The anchors tap the toast
+  // where the store behind it is blank (between the Buy row and the tabs).
+  ItemPurchased: {
+    name: PageName.ItemPurchased,
+    targeted: true,
+    colors: [
+      {x: 188, y:  686, r:  33, g: 199, b: 239, match: true, threshold: 40},  // cyan band above the message
+      {x: 878, y:  686, r:  33, g: 199, b: 239, match: true, threshold: 40},
+      {x: 155, y:  836, r:  33, g:  65, b: 107, match: true, threshold: 40},  // message band, left of the text
+      {x: 935, y:  836, r:  33, g:  65, b: 107, match: true, threshold: 40},  // message band, right of the text
+      {x: 269, y: 1031, r:  33, g: 203, b: 239, match: true, threshold: 40},  // cyan band below the message
+      {x: 848, y: 1028, r:  33, g: 203, b: 239, match: true, threshold: 40}
+    ],
+    back: {x: 540, y: 760},
+    next: {x: 540, y: 760}
+  },
   // The pause menu: Sound sliders, the Gyro toggle, Try Again beside To Home
   // Screen, Continue below. Continue (`next`) is the only button anything
   // presses; the other two forfeit the round, so `PageRoutes` declares no exit
@@ -1535,6 +1668,23 @@ var Page = {
       {x: 155, y: 1227, r: 245, g: 179, b:   8, match: true, threshold: 80},  // stability 8, separation 296
       {x: 623, y: 1221, r: 255, g: 192, b:   8, match: true, threshold: 80},  // stability 12, separation 150
       {x: 477, y: 1595, r: 246, g: 178, b:   7, match: true, threshold: 40}  // stability 4, separation 32
+    ],
+    back: {x: 761, y: 1248},
+    next: {x: 539, y: 1657}
+  },
+  // The JP pause menu draws its two buttons (やり直し, ホーム画面へ) ~100px
+  // lower, where the entry above reads blue panel -- so it matched only
+  // ClosePage, the Quick Bar's resume never pressed Continue, and the round
+  // was given up as over (6.0b11, Hero Style Stitch).
+  GamePauseJp: {
+    name: PageName.GamePause,
+    variant: 'jp',
+    colors: [
+      {x: 366, y:  654, r: 255, g: 251, b: 247, match: true, threshold: 80},  // white title band
+      {x: 155, y: 1328, r: 239, g: 170, b:   8, match: true, threshold: 80},  // やり直し
+      {x: 540, y: 1328, r:  57, g:  97, b: 148, match: true, threshold: 80},  // blue gap between the buttons
+      {x: 623, y: 1328, r: 239, g: 178, b:   8, match: true, threshold: 80},  // ホーム画面へ
+      {x: 477, y: 1595, r: 239, g: 178, b:   8, match: true, threshold: 40}   // 続ける (Continue)
     ],
     back: {x: 761, y: 1248},
     next: {x: 539, y: 1657}
@@ -1616,6 +1766,71 @@ var Page = {
     ],
     back: {x: 986, y: 273},
     next: {x: 986, y: 273}
+  },
+  // The board while a skill cutscene has the Fan greyed out blue.
+  //
+  // Dapper Hat Mickey's skill replaces the board with a 15-40s dance (timer
+  // frozen) and turns the Fan into a flat blue disabled button. Pause stays lit,
+  // but the three Fan probes in `GamePlayingHudProbes` read 370-460 away, so no
+  // entry matched, `confirmGameOver`'s 20s grace ran out and the round was
+  // ended mid-play. This keeps the three Pause probes and reads the Fan's blue
+  // body instead. Measured on 16 skill frames of a 6.0b21 recording
+  // (debug/dapperhatmickey): stability <= 10, 400+ from the lit Fan.
+  GamePlayingFanDisabled: {
+    name: PageName.GamePlaying,
+    variant: 'fan-disabled',
+    colors: [
+      GamePlayingHudProbes[0],  // Pause
+      GamePlayingHudProbes[2],  // Pause
+      GamePlayingHudProbes[3],  // Pause
+      {x: 866, y: 1580, r: 73, g: 104, b: 158, match: true, threshold: 80},  // disabled Fan, upper left
+      {x: 956, y: 1592, r: 65, g:  96, b: 148, match: true, threshold: 80},  // disabled Fan, right
+      {x: 860, y: 1670, r: 46, g:  82, b: 138, match: true, threshold: 80}   // disabled Fan, lower left
+    ],
+    back: {x: 986, y: 273},
+    next: {x: 986, y: 273}
+  },
+  // The startup screens: the title screen and the white logo screens before it.
+  // The title art changes every month and differs between builds, so these probe
+  // only what stays put: the white frame and the TAP TO START pill's bands above
+  // and below its lettering. The loading text ("Retrieving game data...") sits
+  // in the pill's row (y 1570-1620), so nothing probes there. Measured on the
+  // October 2026 INTL and JP startup recordings.
+  //
+  // The bottom probes sit at y 1700, not lower: when the game drops back to the
+  // title by itself (an error, or a restart in the same process) it draws the
+  // title letterboxed, black above y ~164 and below y ~1732, and probes at
+  // y 1850 read black there.
+  TitleStart: {
+    name: PageName.TitleStart,
+    colors: [
+      {x:   80, y:  300, r: 253, g: 253, b: 253, match: true, threshold: 30}, // white frame, top left
+      {x: 1000, y:  300, r: 253, g: 253, b: 253, match: true, threshold: 30}, // white frame, top right
+      {x:   80, y: 1700, r: 253, g: 253, b: 253, match: true, threshold: 30}, // white frame, bottom left
+      {x: 1000, y: 1700, r: 253, g: 253, b: 253, match: true, threshold: 30}, // white frame, bottom right
+      {x:  440, y: 1540, r: 245, g: 184, b:   8, match: true, threshold: 60}, // pill, above the lettering
+      {x:  660, y: 1540, r: 245, g: 184, b:   8, match: true, threshold: 60}, // pill, above the lettering
+      {x:  560, y: 1630, r: 234, g: 152, b:   3, match: true, threshold: 60}  // pill, below the lettering
+    ],
+    back: Button.titleStart,
+    next: Button.titleStart
+  },
+  // The same frame with no pill: the loading title, and the LINE GAME / NHN
+  // PlayArt logo screens, which are white at every one of these points too.
+  TitleWait: {
+    name: PageName.TitleWait,
+    colors: [
+      {x:   80, y:  300, r: 253, g: 253, b: 253, match: true, threshold: 30}, // white frame, top left
+      {x: 1000, y:  300, r: 253, g: 253, b: 253, match: true, threshold: 30}, // white frame, top right
+      {x:   80, y: 1700, r: 253, g: 253, b: 253, match: true, threshold: 30}, // white frame, bottom left
+      {x: 1000, y: 1700, r: 253, g: 253, b: 253, match: true, threshold: 30}, // white frame, bottom right
+      {x:  440, y: 1540, r: 254, g: 251, b: 253, match: true, threshold: 30}, // where the pill would be
+      {x:  660, y: 1540, r: 254, g: 251, b: 253, match: true, threshold: 30}, // where the pill would be
+      {x:  560, y: 1630, r: 254, g: 251, b: 253, match: true, threshold: 30}  // where the pill would be
+    ],
+    // Nothing to press and nothing taps it; the boot tap's harmless spot.
+    back: Button.titleStart,
+    next: Button.titleStart
   },
   // Root-detection warning (a native Android AlertDialog) as it looks on a
   // handful of emulators. All variants share the page name so the navigation
@@ -1814,6 +2029,73 @@ var Page = {
     back: {x: 885, y: 1084},
     next: {x: 885, y: 1084}
   },
+  // The game's error dialog ("ERROR CODE: 601 / Unable to retrieve Ruby count.
+  // Returning to Title Screen.") with one Close. Close sends the game back to its
+  // title in the same process. Without this entry it read as `FriendInfo`, nothing
+  // closed it, and the title that followed read `unknown`.
+  //
+  // Same chrome as the GET! dialog (`EventGift`); the error text changes per code,
+  // so only the frame, the body's navy edges and Close are probed. The last probe
+  // tells it from GET!: the GET! title is yellow there (within 82 on every corpus
+  // frame), the error title is not (266). Measured on one INTL frame, 2026-11.
+  ErrorToTitle: {
+    name: PageName.ErrorToTitle,
+    colors: [
+      {x:  200, y:  550, r:  30, g: 197, b: 235, match: true,  threshold: 50},  // header band
+      {x:  880, y:  550, r:  30, g: 197, b: 235, match: true,  threshold: 50},  // header band
+      {x:  120, y: 1040, r:  35, g:  66, b: 110, match: true,  threshold: 40},  // body, left edge
+      {x:  960, y: 1040, r:  35, g:  66, b: 110, match: true,  threshold: 40},  // body, right edge
+      {x:  540, y: 1200, r:  30, g: 197, b: 235, match: true,  threshold: 50},  // footer band
+      {x:  380, y: 1344, r: 247, g: 195, b:   8, match: true,  threshold: 40},  // Close, above the text
+      {x:  700, y: 1344, r: 247, g: 195, b:   8, match: true,  threshold: 40},  // Close, above the text
+      {x:  540, y: 1344, r: 247, g: 180, b:   8, match: true,  threshold: 40},  // Close, above the text
+      {x:  460, y:  662, r: 255, g: 251, b: 115, match: false, threshold: 120}  // not the GET! title
+    ],
+    back: {x: 540, y: 1400},
+    next: {x: 540, y: 1400}
+  },
+  // The daily "Login Bonus" dialog ("You got a gift!") over the month's
+  // login calendar. Same chrome as `EventGift` but taller, so its bands and
+  // Close sit lower. The gift and the calendar behind change, so only the
+  // frame, the title and Close are probed. Measured on one INTL MuMu frame,
+  // 2026-12.
+  LoginBonus: {
+    name: PageName.LoginBonus,
+    colors: [
+      {x:  120, y:  600, r:  33, g: 199, b: 239, match: true, threshold: 50},  // header band
+      {x:  960, y:  600, r:  33, g: 195, b: 231, match: true, threshold: 50},  // header band
+      {x:  200, y: 1256, r:  33, g: 203, b: 247, match: true, threshold: 50},  // footer band
+      {x:  880, y: 1256, r:  33, g: 195, b: 231, match: true, threshold: 50},  // footer band
+      {x:  250, y:  694, r: 255, g: 251, b: 107, match: true, threshold: 50},  // title, the L's stem
+      {x:  554, y:  696, r: 255, g: 251, b: 107, match: true, threshold: 50},  // title, the B's stem
+      {x:  400, y: 1490, r: 247, g: 174, b:   8, match: true, threshold: 40},  // Close, left of the text
+      {x:  690, y: 1490, r: 247, g: 174, b:   8, match: true, threshold: 40},  // Close, right of the text
+      {x:  540, y: 1424, r: 247, g: 182, b:   8, match: true, threshold: 40}   // Close, above the text
+    ],
+    back: {x: 540, y: 1490},
+    next: {x: 540, y: 1490}
+  },
+  // The JP build's Login Bonus: the same dialog with ログインボーナス! as its
+  // title and とじる on the button. Only the title probes differ; both read
+  // panel blue on the INTL frame, as the INTL title probes do here.
+  // Measured on one JP BlueStacks frame, 2026-12.
+  LoginBonusJp: {
+    name: PageName.LoginBonus,
+    variant: 'jp',
+    colors: [
+      {x:  120, y:  600, r:  33, g: 198, b: 230, match: true, threshold: 50},  // header band
+      {x:  960, y:  600, r:  33, g: 194, b: 230, match: true, threshold: 50},  // header band
+      {x:  200, y: 1256, r:  33, g: 202, b: 239, match: true, threshold: 50},  // footer band
+      {x:  880, y: 1256, r:  33, g: 194, b: 230, match: true, threshold: 50},  // footer band
+      {x:  292, y:  698, r: 255, g: 247, b: 115, match: true, threshold: 50},  // title, ロ
+      {x:  888, y:  698, r: 255, g: 251, b: 115, match: true, threshold: 50},  // title, !
+      {x:  400, y: 1490, r: 239, g: 174, b:   8, match: true, threshold: 40},  // とじる, left of the text
+      {x:  690, y: 1490, r: 239, g: 174, b:   8, match: true, threshold: 40},  // とじる, right of the text
+      {x:  540, y: 1424, r: 247, g: 182, b:   8, match: true, threshold: 40}   // とじる, above the text
+    ],
+    back: {x: 540, y: 1490},
+    next: {x: 540, y: 1490}
+  },
   FriendInfo: { // FriendInfo of Friend Page, SocailAccount of Setting Page
     name: PageName.FriendInfo,
     colors: [
@@ -1881,6 +2163,11 @@ var Page = {
   // with the level-up still standing, so the whole round went to the CSV
   // blank. x 216 reads the same on all five four-panel frames in the corpus.
   //
+  // The gutter is not clear near a panel's top either: a big-eared icon in
+  // panel 4 (the grey mouse beside Magic Wand Minnie) covered (450,1271), so
+  // that probe moved to the margin low in the panel, (230,1340), clear of both
+  // the ears and the dotted border at x ~216.
+  //
   // `drift` in the comments is how far each pixel is from the same coordinate on
   // the five-panel frame, which is what says this list is evidence for *this*
   // layout: the margin probes sit in a gap on the other one.
@@ -1900,7 +2187,7 @@ var Page = {
     colors: LevelUpDimmedChrome.concat([
       {x: 450, y:  641, r: 57, g: 95, b: 148, match: true, threshold: 40},  // panel 1 gutter, drift 302
       {x: 216, y:  864, r: 24, g: 56, b:  99, match: true, threshold: 40},  // panel 2 left margin, drift 153
-      {x: 450, y: 1271, r: 56, g: 94, b: 147, match: true, threshold: 40},  // panel 4 gutter, drift 282
+      {x: 230, y: 1340, r: 27, g: 57, b:  98, match: true, threshold: 40},  // panel 4 left margin low, spread 11, drift 144
       {x: 450, y: 1379, r: 54, g: 92, b: 145, match: true, threshold: 80}   // panel 4 gutter low, drift 255, separation 49
     ]),
     back: {x: 300, y: 1660},
@@ -2050,6 +2337,12 @@ var Page = {
   // drawn across the left border band. Threshold 40, not 80, because
   // the nearest dim page is 90 away at the strongest probe, not 200.
   // `back` is on the card, which is the one place a tap is certain to count.
+  //
+  // The last two only ask that the card is not black, in the parchment strip
+  // under its type line (247,215,148 on the corpus card). Without them a black
+  // frame -- the splash, a dark scrim -- passed all ten, and a Pixel 11 Pro
+  // with its game area misplaced tapped "Tap to Next" over and over on its
+  // home screen. A card they miss reads unknown, whose escape taps it on too.
   EventCardReveal: {
     name: PageName.EventCardReveal,
     colors: [
@@ -2062,10 +2355,42 @@ var Page = {
       {x: 926, y:  800, r:  0, g: 12, b: 8, match: true, threshold: 40},  // card border right, stability 0
       {x: 908, y: 1004, r:  0, g: 12, b: 8, match: true, threshold: 40},  // card border right, stability 0
       {x: 176, y:  281, r:  0, g:  4, b: 8, match: true, threshold: 40},  // scrim above the card, stability 0; rejects TsumLevelUp by 209
-      {x: 854, y: 1556, r:  0, g:  4, b: 0, match: true, threshold: 40}   // scrim below the card, stability 0; rejects TsumLevelUp by 198
+      {x: 854, y: 1556, r:  0, g:  4, b: 0, match: true, threshold: 40},  // scrim below the card, stability 0; rejects TsumLevelUp by 198
+      {x: 600, y: 1120, r:  0, g:  0, b: 0, match: false, threshold: 200}, // card text box, not black
+      {x: 840, y: 1120, r:  0, g:  0, b: 0, match: false, threshold: 200}  // card text box, not black
     ],
     back: {x: 540, y: 1000},
     next: {x: 540, y: 1000}
+  },
+  // The coloring event's mission tip: a cream notebook card over the dimmed
+  // event page, with only Close lit below. The game opens it by itself when a
+  // new mission unlocks (its "Last time" reads "-"). Probed on the card's
+  // blank margins, the black either side of it and Close, all flat enough to
+  // pass with every probe shifted 4px. The title, art and text change per
+  // mission, and the lightbulb glows, so none of those is probed.
+  //
+  // Without an entry it read `ClosePage`, which nothing taps during the score
+  // wait, so the tally stayed behind it until the wait gave up.
+  EventTip: {
+    name: PageName.EventTip,
+    colors: [
+      {x:  120, y:  700, r: 244, g: 240, b: 217, match: true, threshold: 40},  // card, left margin
+      {x:  120, y:  880, r: 244, g: 240, b: 217, match: true, threshold: 40},  // card, left margin
+      {x:  120, y: 1050, r: 243, g: 240, b: 217, match: true, threshold: 40},  // card, left margin
+      {x:  960, y:  700, r: 255, g: 245, b: 222, match: true, threshold: 40},  // card, right margin
+      {x:  960, y:  860, r: 255, g: 245, b: 222, match: true, threshold: 40},  // card, right margin
+      {x:  960, y: 1000, r: 255, g: 245, b: 222, match: true, threshold: 40},  // card, right margin
+      {x:  300, y: 1160, r: 245, g: 238, b: 217, match: true, threshold: 40},  // card, bottom
+      {x:  540, y: 1170, r: 243, g: 236, b: 217, match: true, threshold: 40},  // card, bottom
+      {x:  800, y: 1160, r: 247, g: 239, b: 215, match: true, threshold: 40},  // card, bottom
+      {x:  540, y: 1590, r: 247, g: 182, b:   8, match: true, threshold: 60},  // Close, above the text
+      {x:  400, y: 1700, r: 239, g: 170, b:   8, match: true, threshold: 60},  // Close, lower left
+      {x:  680, y: 1700, r: 239, g: 170, b:   8, match: true, threshold: 60},  // Close, lower right
+      {x:   60, y:  750, r:   0, g:   4, b:   8, match: true, threshold: 30},  // black left of the card; event page reads 49 off
+      {x: 1040, y:  750, r:   0, g:   4, b:   8, match: true, threshold: 30}   // black right of the card
+    ],
+    back: {x: 540, y: 1655},
+    next: {x: 540, y: 1655}
   },
   // The GET! gift dialog -- cyan header, dark body, "Claim your gift from your
   // mailbox", a Close button -- which the event raises after a card reveal,
@@ -2146,6 +2471,58 @@ var Page = {
     ],
     back: {x: 540, y: 1400},
     next: {x: 540, y: 1400}
+  },
+  // The bingo card's reward dialog, one per completed line: the same dialog
+  // titled "BINGO!". It read as `FriendInfo`, so nothing pressed its Close.
+  // The title probes sit on its blue outline, where the full card's smaller
+  // "BINGO! complete" title is blue too; that one read as `ErrorToTitle`.
+  EventGiftBingo: {
+    name: PageName.EventGift,
+    variant: 'bingo',
+    colors: [
+      {x: 431, y:  539, r:  26, g: 193, b: 233, match: true, threshold: 50},  // header band
+      {x: 119, y:  551, r:  26, g: 197, b: 233, match: true, threshold: 50},  // header band
+      {x: 275, y: 1217, r:  31, g: 197, b: 238, match: true, threshold: 50},  // footer band
+      {x: 665, y: 1193, r:  31, g: 199, b: 239, match: true, threshold: 50},  // footer band
+      {x: 570, y:  640, r:   0, g: 121, b: 222, match: true, threshold: 80},  // BINGO! title outline
+      {x: 568, y:  671, r:   0, g: 121, b: 222, match: true, threshold: 80},  // BINGO! title outline
+      {x: 120, y: 1040, r:  35, g:  66, b: 110, match: true, threshold: 40},  // body, left edge; the tenth probe outranks `ErrorToTitle`'s nine
+      {x: 390, y: 1420, r: 250, g: 174, b:   6, match: true, threshold: 40},  // Close button, left of the text
+      {x: 700, y: 1420, r: 252, g: 175, b:   4, match: true, threshold: 40},  // Close button, right of the text
+      {x: 540, y: 1345, r: 252, g: 180, b:   4, match: true, threshold: 40}   // Close button, above the text
+    ],
+    back: {x: 540, y: 1400},
+    next: {x: 540, y: 1400}
+  },
+  // The mission bingo card after a round, playing its CLEAR banners and BINGO!
+  // lines. It waits for taps, and has no buttons until it is done; then the
+  // Card / Close / How to Play row appears and it reads as `EventMain`.
+  //
+  // Cards come in seven colours, so the card colour is never matched: these
+  // read the pale paper in the corners of the outer cells (clear of the number
+  // seals, both banners, and the tinted character every card draws differently
+  // across its cells -- checked on all 97 INTL and JP card sprites), ask only that the card's edge is not pale, and
+  // that the button row is still empty.
+  //
+  // `back` is the LEVEL line: on the card but not on a cell, so a tap landing
+  // as the buttons appear cannot open a mission.
+  BingoCard: {
+    name: PageName.BingoCard,
+    colors: [
+      {x: 145, y:  896, r: 247, g: 221, b: 214, match: true, threshold: 70},  // cell paper, left column
+      {x: 145, y: 1228, r: 247, g: 221, b: 214, match: true, threshold: 70},  // cell paper, left column
+      {x: 142, y: 1270, r: 247, g: 221, b: 214, match: true, threshold: 70},  // cell paper, left column
+      {x: 928, y:  896, r: 247, g: 221, b: 214, match: true, threshold: 70},  // cell paper, right column
+      {x: 931, y: 1228, r: 247, g: 221, b: 214, match: true, threshold: 70},  // cell paper, right column
+      {x: 936, y: 1270, r: 247, g: 221, b: 214, match: true, threshold: 70},  // cell paper, right column
+      {x: 113, y: 1300, r: 247, g: 221, b: 214, match: false, threshold: 100}, // card edge, any colour but pale
+      {x: 967, y: 1300, r: 247, g: 221, b: 214, match: false, threshold: 100}, // card edge, any colour but pale
+      {x: 170, y: 1589, r:   8, g:  18, b:  28, match: true, threshold: 40},  // no Card button
+      {x: 540, y: 1588, r:   8, g:  18, b:  28, match: true, threshold: 40},  // no Close button
+      {x: 884, y: 1600, r:   8, g:  18, b:  28, match: true, threshold: 40}   // no How to Play button
+    ],
+    back: {x: 540, y: 1440},
+    next: {x: 540, y: 1440}
   },
   ClosePage: { // including EventPage, MyInfo, SettingPage, others
     name: PageName.ClosePage, // the close button at center bottom
@@ -2364,7 +2741,21 @@ var PageProfiles: PageProfileMap = {
         + 'item rather than a tsum (a Premium Ticket once its tsums are maxed). '
         + 'Also "Last Prize!" (the `lastPrize` configuration), the same dialog '
         + 'over the store once the last capsule is bought, and the JP build\'s '
-        + 'とじる button (the `jp` configuration).'
+        + 'とじる button (the `jp` configuration), and the bingo card\'s '
+        + '"BINGO!" line reward (the `bingo` configuration).'
+  },
+  BingoCard: {
+    kind: PageKind.Permanent,
+    roles: [PageRole.PreTally],
+    note: 'The mission bingo card playing its newly cleared missions after a '
+        + 'round. Each step waits for a tap; once done its buttons appear and '
+        + 'it reads as `EventMain`.'
+  },
+  EventTip: {
+    kind: PageKind.Permanent,
+    roles: [PageRole.PreTally],
+    note: 'The coloring event\'s mission tip card, opened over the event page '
+        + 'when a new mission unlocks. Close puts the event page back.'
   },
   MagicalTime: {
     kind: PageKind.Permanent,
@@ -2456,6 +2847,13 @@ var PageProfiles: PageProfileMap = {
         + 'and waits for a tap anywhere. Targeted -- only the Box Buying sweep '
         + 'asks for it, right after pressing 10-Time Purchase.'
   },
+  ItemStorePage: {kind: PageKind.Permanent, roles: [PageRole.GameUp]},
+  ItemPurchaseConfirm: {kind: PageKind.Permanent, note: 'Cancel / OK, and OK spends Medals.'},
+  ItemPurchased: {
+    kind: PageKind.Permanent,
+    note: 'The "Purchase complete" toast after an Item Store purchase: '
+        + '`LevelCapRaised`\'s sprite, cleared by a tap anywhere. Targeted.'
+  },
   OutOfMedals: {kind: PageKind.Permanent, note: 'Two buttons; neither times out.'},
   RubyResetDifficulty: {kind: PageKind.Permanent, note: 'OK / Cancel.'},
 
@@ -2480,6 +2878,20 @@ var PageProfiles: PageProfileMap = {
   TodayMission: {kind: PageKind.Permanent},
   TodayMissions: {kind: PageKind.Permanent},
 
+  // --- Startup ---
+  TitleStart: {
+    kind: PageKind.Permanent,
+    roles: [PageRole.Boot],
+    note: 'The title screen with TAP TO START; waits for the tap.'
+  },
+  TitleWait: {
+    kind: PageKind.Permanent,
+    roles: [PageRole.Boot],
+    note: 'The loading title and the logo screens. They do clear themselves, but not '
+        + 'on a window anything can wait out -- the loading text waits on the '
+        + 'network -- so nav.move.bootWait paces the looks instead.'
+  },
+
   // --- Interruptions ---
   RootDetection: {
     kind: PageKind.Permanent,
@@ -2490,6 +2902,20 @@ var PageProfiles: PageProfileMap = {
   },
   NetworkDisable: {kind: PageKind.Permanent, roles: [PageRole.Interrupt], note: 'OK button.'},
   NetworkTimeout: {kind: PageKind.Permanent, roles: [PageRole.Interrupt], note: 'OK button.'},
+  ErrorToTitle: {
+    kind: PageKind.Permanent,
+    roles: [PageRole.Interrupt],
+    note: 'The game\'s error dialog that ends "Returning to Title Screen". Close '
+        + 'sends the game back to its title without a new process, so seeing it '
+        + 'starts the boot phase.'
+  },
+  LoginBonus: {
+    kind: PageKind.Permanent,
+    roles: [PageRole.Interrupt],
+    note: 'The daily "Login Bonus" gift dialog shown as the game comes up. Close; '
+        + 'the gift waits in the mailbox. Also the JP build\'s ログインボーナス! with '
+        + 'とじる (the `jp` configuration).'
+  },
   ExtraUpdate: {kind: PageKind.Permanent, note: 'OK / Cancel.'},
 
   // --- Not a screen ---
@@ -2581,8 +3007,38 @@ var FriendListSample = {
   /** Total channel movement at one point that counts as a change. */
   threshold: 40,
   /** How many of the points must change before the list has moved. */
-  minMoved: 8
+  minMoved: 8,
+  /**
+   * At the bottom the view is mostly plain blue, so `ScreenSettle`'s grid sees
+   * 2-8 of its 60 points move during the ~310ms bounce and can call it still;
+   * a drag then read as moved forever (debug/heart_sending/keeps_dragging.gif).
+   */
+  pollMs: 100
 } satisfies ListSample;
+
+// The two ends of the ranking, so a drag that changed nothing is only taken as
+// the end when one of them is in view. A run of look-alike rows (alt accounts:
+// same avatar, short scores) reads as unmoved, because a 4-row drag lands each
+// row exactly where a row was -- that ended a 607-friend sweep at rank 373.
+//
+// Bottom: the "Earn Coins by inviting friends" banner's gold + button, read as
+// both edges of its ring on one line. Top: rank 1's gold badge, right of the
+// left rail's Rankings tab (gold too); silver and bronze fail the colour.
+// Measured on MuMu, October 2026.
+var FriendListEnds = {
+  fromY: 556,
+  toY: 1354,
+  step: 4,
+  threshold: 40,
+  inviteXs: [204, 248],
+  inviteColor: {r: 247, g: 185, b: 30},
+  /** Lines where both edges match. The ring gives ~7; one stray line is not it. */
+  inviteMinRows: 3,
+  rankOneX: 186,
+  rankOneColor: {r: 255, g: 210, b: 60},
+  /** The badge is ~40px of gold down this column. */
+  rankOneMinRun: 24
+};
 
 // One screenful of scroll, the gesture unchanged since the fork: a drag down the heart
 // column through the four row positions, ending at 500ms so the list settles
@@ -2597,7 +3053,13 @@ var HeartScrollPath = {
   down: [1304, 1102, 895, 698, 502],
   up: [698, 895, 1102, 1304, 1500],
   /** Budget for the overscroll bounce to settle before the list is re-read. */
-  settleMs: 900
+  settleMs: 900,
+  /**
+   * No settle lead: the finger rests 500ms on the last point before the release,
+   * so the list is not flinging, and a bounce at an end reads as moving. All 38
+   * drags of an hour's sweep read still on the first poll after the 250ms lead.
+   */
+  settleLeadMs: 0
 };
 
 // ---------------------------------------------------------------------------
@@ -2758,6 +3220,18 @@ var LevelUpMyTsumCard = {
   cardMinY: 170,
   cardMaxY: 230,
   /**
+   * Top to top, one card to the next: 234-237 in every multi-card layout. The
+   * MyTsum's own run can be broken by its ears or bow (Magic Wand Minnie) or a
+   * "Level Up" glow, so the read steps up from the first whole card by this.
+   */
+  cardPitchY: 236,
+  /**
+   * The stack's middle, whatever its size: 957-960 for three, four and five
+   * cards. A glow can hide the first card whole, and the stack seen then sits
+   * half a pitch low per card missing, which says how far up the MyTsum is.
+   */
+  stackMidY: 958,
+  /**
    * A lone card sits far below any multi-card first card (~860 against
    * ~400-575 mid-bounce), and its own gutter run is cut short by its wider
    * Score row -- so it is told by its top, and its bar placed off the top
@@ -2768,6 +3242,11 @@ var LevelUpMyTsumCard = {
   singleBarFromTopY: 104,
   /** The padlock body (x 496-514), about the bar row: two columns, two rows, all four required. */
   lockX: [500, 511],
+  /**
+   * JP's pill text is longer, so its padlock sits further left (x 472-488, same
+   * rows). The INTL columns land on its first glyph there and never read white.
+   */
+  lockXJapan: [474, 486],
   lockDy: [0, 6],
   lockColor: {r: 255, g: 255, b: 255},
   lockDiff: 40
@@ -3056,6 +3535,89 @@ var BoxStore = {
 };
 
 // ---------------------------------------------------------------------------
+// The store's Item Store tab, as the Buy 5▸4 Tickets chore reads and taps it
+// (src/itemStore.ts). Measured on INTL and JP 540x960 frames; both draw it
+// alike. The page itself is `Page.ItemStorePage`.
+//
+// A page holds 4x2 tiles, paged with arrows, and the game reorders them as
+// items come and go -- so the item is found by what the detail panel shows,
+// never by where its tile is. The tapped tile turns gold, and the panel is
+// trusted only then: the JP store opens with an item shown and none selected.
+// ---------------------------------------------------------------------------
+
+var ItemStore = {
+  /** The Item Store tab, tapped from the Tsum Tsum Store. */
+  tab: {x: 784, y: 870},
+  /** Tile centres: four columns, two rows a page. */
+  tileX: [188, 424, 658, 890],
+  tileY: [1084, 1352],
+  /** Offsets from a tile's centre to its left, right and top edges, clear of icon and label. */
+  tileEdge: [{x: -84, y: 0}, {x: 84, y: 0}, {x: 0, y: -84}],
+  /** An item's tile, and the selected one. An empty slot (57/95/148) reads neither. */
+  tileColor: {r: 41, g: 110, b: 204},
+  tileSelectedColor: {r: 247, g: 176, b: 8},
+  tileDiff: 30,
+  /** Three points down each paging chevron: near white while there is a page that way. */
+  nextArrow: [{x: 1024, y: 1189}, {x: 1042, y: 1219}, {x: 1024, y: 1246}],
+  prevArrow: [{x: 61, y: 1189}, {x: 40, y: 1219}, {x: 61, y: 1246}],
+  arrowColor: {r: 222, g: 247, b: 255},
+  arrowDiff: 60,
+  nextTap: {x: 1032, y: 1218},
+  prevTap: {x: 48, y: 1218},
+  /** Most pages a scan walks. INTL had two in November 2026. */
+  maxPages: 6,
+
+  /** The detail panel's Buy button: gold when it can be pressed, blue once sold out. */
+  buy: {x: 910, y: 688},
+  buyProbes: [{x: 830, y: 668}, {x: 990, y: 668}, {x: 830, y: 708}, {x: 990, y: 708}],
+  buyColor: {r: 247, g: 176, b: 8},
+  buyDiff: 30,
+
+  /**
+   * The 5▸4 Ticket ×1 in the detail panel takes two tests.
+   *
+   * ONE TICKET.  The ×1 items draw one ticket where every ×3 draws a stack.
+   * These points are its stub and body; each is 80+ off on every stack and
+   * every other item.
+   */
+  single: [
+    {x: 364, y: 514, r: 255, g: 255, b: 255},  // stub
+    {x: 364, y: 547, r: 255, g: 255, b: 255},
+    {x: 292, y: 556, r:   8, g: 163, b: 233},  // body
+    {x: 250, y: 553, r:   7, g: 160, b: 230},
+    {x: 190, y: 571, r:   8, g: 162, b: 231}
+  ],
+  singleDiff: 40,
+  /**
+   * THE 5▸4 BADGE.  Four tsum faces over "5▸4", where the "+" tickets show one
+   * orb. The badge bobs a few pixels, so a 10x11 grid (every 3rd capture pixel)
+   * is compared with `badge` at each vertical shift and the closest fit counts.
+   * Mean channel difference: 3-8 on 5▸4 badges, 27+ on every other item.
+   */
+  badgeX: 82,
+  badgeY: 367,
+  badgeStep: 9,
+  badgeCols: 10,
+  badgeRows: 11,
+  /** Shifts tried each way, in capture pixels (3 units here). */
+  badgeShift: 4,
+  badgeMaxDistance: 16,
+  /** RGB hex per grid point, one grid row per line; nine frames averaged, INTL and JP. */
+  badge:
+    'fdfdfefffae6ffef99ffea8bffdb7dffde80ffec91fff0a5fffef4d5deea' +
+    'fffbeeffce43ffe624ffe526ffe25fffbd1affea27ffe024ffeb8dffffff' +
+    'ffeab1f38d1aecab3ccd6516ffa00dfaa72bfbce4dcb5911f59f29fff3da' +
+    'ffdd8bf9ac39f7b43ff7b33affcf4ef49720f7b541f7af3afedc6bffe6ac' +
+    'ffd473ffe674ffea2affe837ffdf61ffef88ffef21ffe542ffdb65ffdd92' +
+    'ffda79ffa018fed33ffcd240fe9f1fffad1effcd35fbd03fffc360ffe097' +
+    'ffe192f18515fac14df3b649f07d11f59626fabf4cf0af43f6a843ffe7b1' +
+    'ffecc4de913ce7b296eca23fedb651fed86efcca65e9c4b1ffe587fff8e6' +
+    'fffefecf7132eecfbbd87c1ffbf1e9cd6013d57d39fff9e9f8dcb1ffffff' +
+    'fdfdfdce7c47edbf66e4ab69cd671cf2ca7dcf7a3aebb75ff5e1d8ffffff' +
+    '28527dcfc9c8e2c9b4fdf7f5faf0eafffdfcfcf5f4ead3c4fffbfbffffff'
+};
+
+// ---------------------------------------------------------------------------
 // Waiting for an animation to end, instead of guessing how long it takes.
 //
 // The game animates on a frame counter, not a clock -- the same reason
@@ -3179,7 +3741,9 @@ var NavPlans: NavPlanMap = {
     }
   },
   GamePlaying: {
-    times: 2,
+    // One pass: the second only re-looked 100ms later, every mover on the way
+    // here settles after its tap, and `drive` re-confirms the arrival.
+    times: 1,
     timeout: 2000,
     holdMs: 0,
     // No `settleMaxMs`: a board is moving for the whole round, so it never goes
@@ -3316,6 +3880,10 @@ var AnchorRoutes: { [anchor: string]: PageRoute } = {
  * indistinguishable from a measured one at exactly the moment it mattered.
  */
 var PageRoutes: PageRouteMap = {
+  // nav.move.titleStart: TAP TO START, onto the loading title.
+  TitleStart: [
+    { via: PageAnchor.Next, to: PageName.TitleWait, source: RouteSource.Handler }
+  ],
   // nav.move.friendToGame: Play, from the hub.
   FriendPage: [
     { via: PageAnchor.Next, to: PageName.StartPage, source: RouteSource.Handler }
@@ -3369,11 +3937,22 @@ var PageRoutes: PageRouteMap = {
   EventCardReveal: [
     { via: PageAnchor.Back, to: PageName.EventGift, source: RouteSource.Handler }
   ],
-  // Two destinations for one Close, by what raised it: the event's card reveal
-  // leads back to the event, the Pick-Up Capsule's item prize to the store.
+  // The bingo card: a tap plays the next cleared mission, raises a line's
+  // reward, or ends on the card with its buttons out.
+  BingoCard: [
+    { via: PageAnchor.Back, to: PageName.EventGift, source: RouteSource.Handler },
+    { via: PageAnchor.Back, to: PageName.EventMain, source: RouteSource.Handler }
+  ],
+  // By what raised it: the event's card reveal leads back to the event, a bingo
+  // line to its card, the Pick-Up Capsule's item prize to the store.
   EventGift: [
     { via: PageAnchor.Back, to: PageName.EventMain, source: RouteSource.Handler },
+    { via: PageAnchor.Back, to: PageName.BingoCard, source: RouteSource.Handler },
     { via: PageAnchor.Back, to: PageName.TsumTsumStorePage, source: RouteSource.Declared }
+  ],
+  // The tip card is drawn over the event page; Close leaves that behind.
+  EventTip: [
+    { via: PageAnchor.Back, to: PageName.EventMain, source: RouteSource.Handler }
   ],
   // Declared, not implemented: `nav.move.back` is what closes it, and the tally
   // is what `record.baseCoins` and `finishRoundStats` expect behind it.
@@ -3433,6 +4012,17 @@ var PageRoutes: PageRouteMap = {
   // The 10-Time refusal toast: a tap anywhere drops it back onto the store.
   BoxTenTimeRefused: [
     { via: PageAnchor.Back, to: PageName.TsumTsumStorePage, source: RouteSource.Declared }
+  ],
+  // The Buy 5▸4 Tickets chore's, `Declared` for the reason the box edges are.
+  // Back on the Item Store leaves to the collection, as the other tab's does.
+  ItemStorePage: [
+    { via: PageAnchor.Back, to: PageName.TsumsPage, source: RouteSource.Declared }
+  ],
+  ItemPurchaseConfirm: [
+    { via: PageAnchor.Back, to: PageName.ItemStorePage, source: RouteSource.Declared }
+  ],
+  ItemPurchased: [
+    { via: PageAnchor.Back, to: PageName.ItemStorePage, source: RouteSource.Declared }
   ],
 
   // --- Exits: pages whose `back` is a way out, and nothing more is known ---
@@ -3515,5 +4105,13 @@ var PageRoutes: PageRouteMap = {
   ],
   NetworkTimeout: [
     { via: PageAnchor.Back, source: RouteSource.Declared }
+  ],
+  // dismiss.errorToTitle: Close, onto the title screen.
+  ErrorToTitle: [
+    { via: PageAnchor.Back, to: PageName.TitleWait, source: RouteSource.Handler }
+  ],
+  // dismiss.loginBonus: Close, onto the month's login calendar.
+  LoginBonus: [
+    { via: PageAnchor.Back, source: RouteSource.Handler }
   ],
 };

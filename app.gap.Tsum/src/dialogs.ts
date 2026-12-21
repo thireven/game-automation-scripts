@@ -361,9 +361,34 @@ Tsum.prototype.tapDialogButtonViaUi = function(box) {
   }
   logInfo(Log.Dialog.TapViaUi, 'Tapping a dialog button found by uiautomator',
     { label: target.text, x: target.x, y: target.y });
-  tap(target.x, target.y, 60);
+  tap(target.x, target.y, 60, TapHoldMs);
   return true;
 };
+
+/**
+ * Whether the UI tree has an Android view inside `box`. A native dialog is made
+ * of views; the game draws its own popups on one full-screen surface, so a
+ * white game card (an event mission) has none. Null when the dump is unavailable.
+ */
+function uiHasViewIn(xml: string, box: DialogBox, margin: number): boolean | null {
+  if (xml === '') {
+    return null;
+  }
+  const re = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(xml)) !== null) {
+    const l = +m[1], t = +m[2], r = +m[3], b = +m[4];
+    if (r > l && b > t && l >= box.dx0 - margin && r <= box.dx1 + margin
+        && t >= box.dy0 - margin && b <= box.dy1 + margin) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Last time a light game panel was logged as not native (`Log.Dialog.NotNative`), to log it once a while. */
+let gDialogNotNativeLoggedAt = 0;
+const DialogNotNativeLogEveryMs = 10 * 60 * 1000;
 
 /** Wait out the dismiss animation, then report whether that dialog is gone (or was replaced by a different one). */
 Tsum.prototype.dialogChanged = function(box) {
@@ -384,24 +409,32 @@ Tsum.prototype.dialogChanged = function(box) {
  * dpi, so it is worth a try, but only after the two self-calibrating paths.
  */
 Tsum.prototype.tryDismissDialog = function(box, hint) {
+  // Nothing to press: the dpad and blind taps below only waste a minute.
+  if (this.restartOnBlankDialog()) {
+    return true;
+  }
   const btn = this.findDialogButton(box);
+  let hasButton = btn !== null;
   if (btn !== null) {
     logInfo(Log.Dialog.TapRightmostLabel, 'Tapping the rightmost label in the dialog button row',
       { x: btn.x, y: btn.y });
-    tap(btn.x, btn.y, 60);
+    tap(btn.x, btn.y, 60, TapHoldMs);
     if (this.dialogChanged(box)) {
       return true;
     }
   } else {
     logWarn(Log.Dialog.NoButtonRow, 'No button row found in the dialog panel');
   }
-  if (this.tapDialogButtonViaUi(box) && this.dialogChanged(box)) {
-    return true;
+  if (this.tapDialogButtonViaUi(box)) {
+    hasButton = true;
+    if (this.dialogChanged(box)) {
+      return true;
+    }
   }
   if (hint !== undefined && hint !== null) {
     logInfo(Log.Dialog.TapPageHint, 'Trying the coordinates recorded for the matched page variant',
       { x: hint.x, y: hint.y });
-    this.tap(hint);
+    this.tapButton(hint);
     if (this.dialogChanged(box)) {
       return true;
     }
@@ -424,7 +457,42 @@ Tsum.prototype.tryDismissDialog = function(box, hint) {
   logError(Log.Dialog.DismissFailed,
     'Could not dismiss the dialog -- send the saved screenshot if this keeps happening');
   this.saveDebugScreenshot('dialog');
+  // A blank, buttonless box over the splash is the game hung while starting
+  // (its loading box never drew). Nothing closes it; a fresh launch does.
+  if (!hasButton && this.inBoot() && this.blankDialogRestarts < BlankDialogMaxRestarts) {
+    this.blankDialogRestarts++;
+    logWarn(Log.Dialog.RestartingBlank, 'A dialog with no buttons during startup; restarting the game',
+      { restarts: this.blankDialogRestarts, maxRestarts: BlankDialogMaxRestarts });
+    return this.forceRestartApp();
+  }
   return false;
+};
+
+/** Restarts per boot for a buttonless dialog before falling back to asking the user. */
+const BlankDialogMaxRestarts = 2;
+
+/**
+ * Whether the UI tree is an empty native dialog: an AlertDialog panel with no
+ * text and nothing to tap. The game leaves one over its splash when it hangs
+ * starting up (its loading box never draws); only a fresh launch clears it.
+ */
+function isBlankNativeDialog(xml: string): boolean {
+  return xml.indexOf(':id/parentPanel"') !== -1
+    && !/ text="[^"]/.test(xml)
+    && xml.indexOf('clickable="true"') === -1;
+}
+
+Tsum.prototype.restartOnBlankDialog = function() {
+  if (!this.autoLaunch || this.blankDialogRestarts >= BlankDialogMaxRestarts) {
+    return false;
+  }
+  if (!isBlankNativeDialog(this.dumpUiXml())) {
+    return false;
+  }
+  this.blankDialogRestarts++;
+  logWarn(Log.Dialog.RestartingBlank, 'An empty dialog over the game; restarting it',
+    { restarts: this.blankDialogRestarts, maxRestarts: BlankDialogMaxRestarts });
+  return this.forceRestartApp();
 };
 
 /**
@@ -439,6 +507,21 @@ Tsum.prototype.dismissSystemDialog = function(hint) {
     const box = this.findSystemDialog();
     if (box === null) {
       return dismissed;
+    }
+    // Past the boot, and with no fingerprint saying it is the root warning, a
+    // light panel may be the game's own popup: its blind taps and dpad Enter
+    // then went to the game every look (41 min on an event mission card).
+    // Only a dump showing no view in the panel rules it out; no dump, go on.
+    if (hint === undefined && !this.inBoot()) {
+      const margin = Math.max(8, Math.round(this.originScreenHeight * 0.01));
+      if (uiHasViewIn(this.dumpUiXml(), box, margin) === false) {
+        if (Date.now() - gDialogNotNativeLoggedAt >= DialogNotNativeLogEveryMs) {
+          gDialogNotNativeLoggedAt = Date.now();
+          logInfo(Log.Dialog.NotNative, 'A light panel on screen is the game\'s own, not a native dialog',
+            { x: box.dx0, y: box.dy0, width: box.dx1 - box.dx0, height: box.dy1 - box.dy0, units: 'devicePx' });
+        }
+        return dismissed;
+      }
     }
     logInfo(Log.Dialog.Detected, 'Native dialog on screen', {
       x: box.dx0,
@@ -494,18 +577,47 @@ Tsum.prototype.saveDebugScreenshot = function(tag) {
 const StallDialogAfter = 12;   // ~15s stuck: look for a modal dialog
 const StallRestartAfter = 30;  // ~40s stuck: bounce the game app
 const StallMaxRestarts = 3;
+// A bingo card with many cleared missions takes a tap for each, so the same
+// page coming back is progress: its looks count for a quarter.
+const StallBingoLook = 0.25;
 
 Tsum.prototype.newStallGuard = function(where) {
-  return {where: where, page: '', repeats: 0, rounds: 0, dialogTried: false, restarts: 0, noRoute: ''};
+  return {where: where, page: '', repeats: 0, rounds: 0, dialogTried: false, restarts: 0, noRoute: '',
+    resets: this.stallResets, notified: false};
 };
 
 Tsum.prototype.checkStall = function(guard, page) {
-  guard.rounds++;
+  // A user direction request waited on the user, not on a stuck screen: start over.
+  if (guard.resets !== this.stallResets) {
+    guard.resets = this.stallResets;
+    guard.page = '';
+    guard.repeats = 0;
+    guard.rounds = 0;
+    guard.dialogTried = false;
+  }
+  // The startup screens are meant to sit there while the game loads -- on a slow
+  // network for a minute. The boot budget is the backstop instead (appLifecycle.ts).
+  if (this.inBoot() && (page === PageName.Unknown || pagesWithRole(PageRole.Boot).indexOf(page) !== -1)) {
+    guard.page = '';
+    guard.repeats = 0;
+    guard.rounds = 0;
+    return;
+  }
+  // Nothing is tapped while the game area is pending (`holdBlindInput`): a still
+  // screen is waiting on the measurement, and a restart only delays it.
+  if (!this.gameAreaKnown()) {
+    guard.page = '';
+    guard.repeats = 0;
+    guard.rounds = 0;
+    return;
+  }
+  const look = page === PageName.BingoCard ? StallBingoLook : 1;
+  guard.rounds += look;
   if (page !== guard.page) {
     guard.page = page;
     guard.repeats = 0;
   } else {
-    guard.repeats++;
+    guard.repeats += look;
   }
   // Two signals: the same screen coming back (the common case) and the loop
   // simply never reaching its target, which also covers a screen that flickers
@@ -527,6 +639,15 @@ Tsum.prototype.checkStall = function(guard, page) {
   guard.repeats = 0;
   guard.rounds = 0;
   guard.dialogTried = false;
+  // Stuck means a screen the script can't handle (often a new one read as an
+  // old page): ask the user before restarting the game. Continue or a stop handled it.
+  if (userDirectionAvailable()) {
+    const what = page === PageName.Unknown ? 'an unfamiliar screen' : 'the ' + page + ' screen';
+    const outcome = requestUserDirection({ body: 'Stuck on ' + what + '.' });
+    if (outcome === 'continue' || outcome === 'stopped') {
+      return;
+    }
+  }
   if (guard.restarts >= StallMaxRestarts || !this.autoLaunch) {
     logError(Log.Stall.GivingUp, this.autoLaunch
       ? 'Still stuck after restarting the game; waiting before trying again'
@@ -538,6 +659,23 @@ Tsum.prototype.checkStall = function(guard, page) {
       autoLaunch: this.autoLaunch,
       waitMs: 30000,
     });
+    // Without a director nothing else tells the phone; with one, its request
+    // timed out. Either way the user has to look: say so once per stall.
+    if (!guard.notified) {
+      guard.notified = true;
+      const what = page === PageName.Unknown ? 'an unfamiliar screen' : 'the ' + page + ' screen';
+      gapNotify({
+        title: 'Stuck',
+        body: 'Stuck on ' + what + (this.autoLaunch
+          ? '; restarting the game ' + guard.restarts + ' times did not help. '
+          : '; turn on Auto launch app to let the script restart the game. ')
+          + (userDirectionAvailable() ? '' : 'No add-on to ask you for direction is installed. ')
+          + 'The script keeps trying; check the device.',
+        category: 'alert',
+        tag: 'stall',
+      });
+      logInfo(Log.Stall.Notified, 'Told the phone the run is stuck', { where: guard.where, page: page });
+    }
     this.saveDebugScreenshot('stall');
     // A screen the loop cannot leave is worth keeping whether or not the table
     // recognised it: either the fingerprint is wrong, or the handling is.

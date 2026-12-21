@@ -644,6 +644,8 @@ Tsum.prototype.raiseSelectedLevelCap = function(fields) {
     return false;
   }
   logInfo(Log.Unlock.Raised, fields);
+  // The panel still shows the raised tsum: keep the Tsum List's level chips current.
+  this.noteRaisedLevelCap();
   return true;
 }
 
@@ -664,13 +666,21 @@ Tsum.prototype.taskAutoUnlockLevel = function() {
   if (previous === null) {
     logInfo(Log.Unlock.End);
     this.lastChore = { raised: 0, reason: 'sort failed' };
+    // A stop during the sort reads as a failed sort too.
+    if (this.isRunning) {
+      gapAddonsChoreDone(this, TaskName.UnlockLevel);
+    }
     return true;
   }
   const outcome = this.raiseCappedCards();
   this.lastChore = outcome;
   this.restoreCollectionSort(previous, CollectionSort.LevelLock);
+  // null: the run stopped under it. A stop can also end it with a reason ('raise failed').
   if (outcome !== null) {
     logInfo(Log.Unlock.End, outcome);
+    if (this.isRunning) {
+      gapAddonsChoreDone(this, TaskName.UnlockLevel);
+    }
   }
   return true;
 }
@@ -787,6 +797,7 @@ Tsum.prototype.readLevelUpMyTsumCap = function() {
     column.push({x: t.gutterX, y: y});
   }
   let capped: boolean | null = null;
+  const runs: {top: number, bottom: number}[] = [];
   const cards: {top: number, bottom: number}[] = [];
   let barY = 0;
   const lock: number[][] = [];
@@ -805,30 +816,79 @@ Tsum.prototype.readLevelUpMyTsumCap = function() {
       if (top < 0) {
         top = y;
       } else if (y - last > t.mergeGapY) {
-        if (last - top >= t.minRunY) {
-          cards.push({top: top, bottom: last});
-        }
+        runs.push({top: top, bottom: last});
         top = y;
       }
       last = y;
     }
-    if (top >= 0 && last - top >= t.minRunY) {
-      cards.push({top: top, bottom: last});
+    if (top >= 0) {
+      runs.push({top: top, bottom: last});
     }
-    if (cards.length > 0) {
-      const card = cards[0];
-      const height = card.bottom - card.top;
-      if (cards.length === 1 && card.top >= t.singleMinTopY) {
-        barY = card.top + t.singleBarFromTopY;
-      } else if (height >= t.cardMinY && height <= t.cardMaxY) {
-        barY = Math.floor((card.top + card.bottom) / 2);
+    for (let i = 0; i < runs.length; i++) {
+      if (runs[i].bottom - runs[i].top >= t.minRunY) {
+        cards.push(runs[i]);
+      }
+    }
+    // A lone card's run is cut short by its Score row; a whole one is a card
+    // of a bigger stack whose others are hidden, which the mirror below finds.
+    if (cards.length === 1 && cards[0].top >= t.singleMinTopY
+        && cards[0].bottom - cards[0].top < t.cardMinY) {
+      barY = cards[0].top + t.singleBarFromTopY;
+    } else {
+      // The first and last whole cards, each stepped outwards a card at a time
+      // while there is blue beyond it: an icon's ears or a "Level Up" glow can
+      // break a card's run, which would otherwise make the next card look like
+      // the first.
+      let first = -1;
+      let last = -1;
+      for (let i = 0; i < runs.length; i++) {
+        const height = runs[i].bottom - runs[i].top;
+        if (height >= t.cardMinY && height <= t.cardMaxY) {
+          if (first < 0) {
+            first = i;
+          }
+          last = i;
+        }
+      }
+      // Any run overlapping (y0, y1). The gap between cards is ~30px, so a
+      // card's own rim never reaches past `mergeGapY` into the next slot.
+      const blueBetween = function(y0: number, y1: number): boolean {
+        for (let i = 0; i < runs.length; i++) {
+          if (runs[i].bottom > y0 && runs[i].top < y1) {
+            return true;
+          }
+        }
+        return false;
+      };
+      if (first >= 0) {
+        let top = runs[first].top;
+        let mid = Math.floor((top + runs[first].bottom) / 2);
+        while (blueBetween(top - t.cardPitchY, top - t.mergeGapY)) {
+          mid -= t.cardPitchY;
+          top -= t.cardPitchY;
+        }
+        let bottom = runs[last].bottom;
+        let lastMid = Math.floor((runs[last].top + bottom) / 2);
+        while (blueBetween(bottom + t.mergeGapY, bottom + t.cardPitchY)) {
+          lastMid += t.cardPitchY;
+          bottom += t.cardPitchY;
+        }
+        // A first card hidden whole leaves no blue to step to, but the stack is
+        // centred on `stackMidY`: each card missing at the top puts the middle
+        // of what is seen half a card low. Missing at the bottom is ignored.
+        const missing = Math.round(((mid + lastMid) / 2 - t.stackMidY) / (t.cardPitchY / 2));
+        if (missing > 0) {
+          mid -= missing * t.cardPitchY;
+        }
+        barY = mid;
       }
     }
     if (barY > 0) {
+      const lockX = this.gameBuild() === GameBuild.Japan ? t.lockXJapan : t.lockX;
       const points: Coord[] = [];
-      for (let i = 0; i < t.lockX.length; i++) {
+      for (let i = 0; i < lockX.length; i++) {
         for (let j = 0; j < t.lockDy.length; j++) {
-          points.push({x: t.lockX[i], y: barY + t.lockDy[j]});
+          points.push({x: lockX[i], y: barY + t.lockDy[j]});
         }
       }
       const glyph = this.getColors(img, points);

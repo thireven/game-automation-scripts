@@ -37,11 +37,6 @@ declare const enum SkillType {
   Donald = 'donald',
   HolidayDonald = 'donaldx',
   JediLuke = 'lukej',
-  Moana = 'moana',
-  Marie = 'marie',
-  MissBunny = 'missbunny',
-  Rabbit = 'rabbit',
-  HornHatMickey = 'mickeyh2015',
   SnowWhite = 'snowwhite',
   Cinderella = 'cinderella',
   SheriffWoody = 'woody2',
@@ -61,11 +56,7 @@ declare const enum SkillType {
    */
   FormalBeast = 'beastda',
   TiaraMinniePlus = 'minnie12thplus',
-  /**
-   * Coronation Day Elsa. Her activation opens a timed freeze window rather than
-   * a burst: chains linked while it is open freeze lines of tsums, and one tap
-   * on a frozen tsum spends the lot -- see `src/skills/coronationElsa.ts`.
-   */
+  /** Coronation Day Elsa. Plays as Burst (`src/skills/burst.ts`). */
   CoronationElsa = 'elsa_coronation',
   /**
    * Rapunzel+. Her activation makes the board colour-blind for a moment: one
@@ -73,6 +64,12 @@ declare const enum SkillType {
    * see `src/skills/rapunzelPlus.ts`.
    */
   RapunzelPlus = 'rapunzelplus',
+  /**
+   * Sorcerer Mickey+. His activation turns 2-4 tsums into magic bubbles to drag
+   * and drop; each drop blasts round every spot dropped on so far, so the drops
+   * are spread out -- see `src/skills/sorcererMickeyPlus.ts`.
+   */
+  SorcererMickeyPlus = 'mickeysplus',
   /**
    * Gaston. His activation makes every tsum that *drops* a Gaston for a window
    * his skill level sets, so the choreography plays it: chain every Gaston and
@@ -102,7 +99,31 @@ declare const enum SkillType {
    * `src/skills/villainsSet.ts`.
    */
   VillainsSet = 'villains_set',
+  /**
+   * Colorful Mickey (Set). Plays as a burst, but for a while after it the game
+   * links tsums from most of the board apart, so the chains are planned at that
+   * reach -- see `src/skills/colorfulMickeySet.ts`.
+   */
+  ColorfulMickeySet = 'colorful_mickey_set',
+  /**
+   * Magic Wand Minnie, Daisy and Clarice (Change). Plays as a burst, pops the
+   * heart bubble each activation leaves, and taps the locket (the event's
+   * magical jewel) the moment it holds the board -- see
+   * `src/skills/magicWandChange.ts`.
+   */
+  MagicWandChange = 'magic_wand_change',
+  /**
+   * KH2 Cloud (Cloud KH2ver.). His gauge charges twice and the second charge
+   * is much stronger, so his own gauge read waits for it -- see
+   * `src/skills/kh2Cloud.ts`.
+   */
+  KH2Cloud = 'cloud',
   PairTsum = 'pair_tsum',
+  /**
+   * Alice & Cheshire (Pair). Plays as Pair Tsum, and taps the faces Cheshire's
+   * skill leaves on the board -- see `src/skills/aliceCheshire.ts`.
+   */
+  AliceCheshire = 'alice_cheshire',
   /** Offered in the dropdown; short-circuited in useSkill, so it has no handler. */
   NoSkill = 'nokill',
   /** Not offered: what the Tsum constructor holds until start() reads the setting. */
@@ -316,7 +337,6 @@ declare const enum SettingKey {
   DebugGame = 'debugGame',
   CollectUnknownScreens = 'collectUnknownScreens',
   Walkthrough = 'walkthrough',
-  SpecialScreenRatio = 'specialScreenRatio',
   DeviceFps = 'deviceFps',
   PageHistoryDepth = 'pageHistoryDepth',
   Locale = 'locale',
@@ -333,6 +353,8 @@ declare const enum SettingKey {
   StopAfterAction = 'stopAfterAction',
   BubbleStrategy = 'bubbleStrategy',
   HoldBubblesLastFeverSec = 'holdBubblesLastFeverSec',
+  CoinTarget = 'coinTarget',
+  CoinTargetAlwaysSkill = 'coinTargetAlwaysSkill',
   UseFan = 'useFan',
   MaxChainsPerScan = 'maxChainsPerScan',
   MaxChain = 'maxChain',
@@ -349,6 +371,7 @@ declare const enum SettingKey {
   SkillSettleMs = 'skillSettleMs',
   SkillReactivationTenths = 'skillReactivationTenths',
   SkillLevel = 'skillLevel',
+  AutoSkillLevel = 'autoSkillLevel',
   SkillType = 'skillType',
   SkillAutoTap = 'skillAutoTap',
   LorcanaCard = 'lorcanaCard',
@@ -364,6 +387,9 @@ declare const enum SettingKey {
   BuyBoxesFirst = 'buyBoxesFirst',
   TsumListOnly = 'tsumListOnly',
   BuyOpenCapsuleOnly = 'buyOpenCapsuleOnly',
+  BuyOpenTenOnly = 'buyOpenTenOnly',
+  Buy5to4Count = 'buy5to4Count',
+  Buy5to4Only = 'buy5to4Only',
   ReceiveAllHearts = 'receiveAllHearts',
   ReceiveAllHeartsMinWait = 'receiveAllHeartsMinWait',
   ReceiveHeartsOneByOne = 'receiveHeartsOneByOne',
@@ -401,7 +427,6 @@ interface Settings {
    * what followed. Exclusive -- no other task is registered while it is on.
    */
   [SettingKey.Walkthrough]: boolean;
-  [SettingKey.SpecialScreenRatio]: boolean;
   /**
    * The device's frame rate. Scales the transient windows in `PageProfiles`,
    * which are quoted at `PageBaselineFps` because the game counts them in
@@ -451,6 +476,10 @@ interface Settings {
    * its clear short, which is what refills the gauge fastest. 0 never holds.
    */
   [SettingKey.HoldBubblesLastFeverSec]: number;
+  /** Base coins a round plays to and then stops earning; 0 is off. See src/coinTarget.ts. */
+  [SettingKey.CoinTarget]: number;
+  /** Coin Target: fire the skill whenever it is ready, near the target too. */
+  [SettingKey.CoinTargetAlwaysSkill]: boolean;
   [SettingKey.UseFan]: boolean;
   [SettingKey.MaxChainsPerScan]: number;
   [SettingKey.MaxChain]: number;
@@ -482,6 +511,12 @@ interface Settings {
    */
   [SettingKey.SkillReactivationTenths]?: number;
   [SettingKey.SkillLevel]: number;
+  /**
+   * Take the skill level from the Tsum List, for whichever MyTsum the pre-round
+   * screen shows selected, instead of from `skillLevel`. That one stays as the
+   * fallback for a tsum the list does not hold.
+   */
+  [SettingKey.AutoSkillLevel]: boolean;
   [SettingKey.SkillType]: SkillType;
   [SettingKey.SkillAutoTap]: boolean;
   /**
@@ -539,6 +574,12 @@ interface Settings {
    * until sold out and stops. Not a schema entry; `buyOpenCapsuleNow()` sets it.
    */
   [SettingKey.BuyOpenCapsuleOnly]?: boolean;
+  /** As `BuyOpenCapsuleOnly`, for Buy Open Box 10-Time; `buyOpenTenNow()` sets it. */
+  [SettingKey.BuyOpenTenOnly]?: boolean;
+  /** How many 5▸4 Ticket ×1 the Buy 5▸4 Tickets Now button buys from the Item Store. */
+  [SettingKey.Buy5to4Count]: number;
+  /** A run started by that Now button: it buys and stops. Not a schema entry; `buy5to4Now()` sets it. */
+  [SettingKey.Buy5to4Only]?: boolean;
   [SettingKey.ReceiveAllHearts]: boolean;
   [SettingKey.ReceiveAllHeartsMinWait]: number;
   [SettingKey.ReceiveHeartsOneByOne]: boolean;

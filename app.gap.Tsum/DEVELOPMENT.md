@@ -218,8 +218,8 @@ changed setting look like it needed the whole script reloaded.
 ## File map
 
 Which file owns what is
-[CODEMAP.md § Source map](../CODEMAP.md#source-map--src), checked against the
-tree by `npm run map:check`; the depth behind any one row is that file's own
+[SOURCEMAP.md § Source map](SOURCEMAP.md#source-map--src), the detail half of
+`CODEMAP.md`, checked against the tree by `npm run map:check`; the depth behind any one row is that file's own
 header comment. This section used to hold a second copy of that table and
 drifted out of date against it — it still placed `TiaraLayouts` in `data.ts` a
 release after that table moved into `skills/tiaraMinniePlus.ts` — so there is
@@ -412,8 +412,8 @@ Three things about it are deliberate:
   feature-detected.
 
 There is a second topic, and it exists because one of the three copies can move
-without the run. `PageMessage.Presets` means *a preset was saved, deleted or
-loaded* — and a preset is a whole form, most of which no run can take live, so
+without the run. `PageMessage.Presets` means *a preset was saved, renamed,
+deleted, synced or loaded* — and a preset is a whole form, most of which no run can take live, so
 what it moved is the **store**. The settings page therefore answers it with
 `takeStoredSettings()` before `pullLiveSettings(true)`: the store for everything,
 then the run for the rows it clamps. `LiveSettings` alone would have the panel
@@ -424,8 +424,26 @@ There is no socket and no port in any of this. Everything it needs was already
 there — two WebViews in one process, a bridge object each — so the host side is
 a fan-out that skips the sender (`broadcastToPages`, `FloatingWindowService`).
 
+**The settings page writes only what it changed, and catches up before it
+starts anything.** Its form can be behind the other two copies, so a save never
+sends or stores it whole:
+
+- `saveSettings(settings, keys)` names the rows that changed (`saveDirty`); the
+  flush pushes only those to the run, and `recordSettings` merges only those
+  (plus rows the store lacks) into the store. A preset or share code names all
+  its rows, so it still lands whole.
+- An incoming value skips a row only while that row is a number or text field
+  being typed in (`isBeingTyped`). Skipping any focused control left a tapped
+  dropdown or switch stale until GAP restarted, and the next save wrote it back
+  (6.0b23 reports: the skill chip showing KH2 Cloud mid-run, and Play starting on
+  Burst). The page blurs on hide, and the take logs say what they skipped.
+- Play, the Now buttons and Detect build their command through
+  `syncFormForStart`: flush, then the phone's edits, the store, and the run (if
+  one is going) onto the form, then the command. 1.5 s without an answer goes on
+  the store.
+
 **The engine owns the list of what is live.** `applyLiveSettings` is handed the
-whole form and takes only the keys `quickBarApplyOne` (`src/quickbar.ts`) knows
+rows a save changed and takes only the keys `quickBarApplyOne` (`src/quickbar.ts`) knows
 — the same switch the strip's own changes go through — ignoring the rest in
 silence, which is most of the form: a run reads it once in `buildRun` and only a
 fresh `start()` can change it. Nothing on the page keeps a second list to fall
@@ -449,13 +467,18 @@ So `LiveWhen.NextRound` is what a setting gets unless it argues otherwise:
 the pre-round screen. `LiveWhen.Now` is earned by being **read fresh, during
 play, by the pass that wants it** — so a board already dealt is not being
 reinterpreted, it is simply played differently from the next scan on. Of the
-twenty-five rows a preset carries:
+twenty-four rows a preset carries (`SHARE_SLOTS`):
 
 | | Rows | Why |
 |:--|:--|:--|
-| `Now` (13) | `maxChain`, `maxChainsPerScan`, `linkReachPercent`, `prioritizeMyTsum`, `useFan`, `bubbleStrategy`, `holdBubblesLastFeverSec`, `skillWaitingTime`, `skillSettleMs`, `skillAutoTap`, `noSkillLastFeverSec`, `skillLevel`, `roundDelayMinutes` | each has a read site inside the play loop, per scan, per pop or per activation. `LiveSettings` names them one by one. `roundDelayMinutes` is the odd one — it governs the gap, so there is no round to be halfway through, and `quickBarSetRoundDelay` deliberately re-bases a rest already running |
-| `NextRound` (10) | `skillType`, `lorcanaCard`, `bonus5to4`, the five other bonus items, `trackRoundStats` | the round committed to all of them before it began. The items are read only by `openRound`'s item screen, which is the next round's; `skillType` and `lorcanaCard` are the tsum on the board; `bonus5to4` is an item *and* `uniqueTsumCount`; and a stats row is opened at the whistle, so flipping the flag mid-round writes a partial row or drops a begun one |
-| `Restart` (2) | `autoPlayGame`, `clickAssist` | they decide which tasks a run registers |
+| `Now` (14) | `maxChain`, `maxChainsPerScan`, `linkReachPercent`, `prioritizeMyTsum`, `useFan`, `bubbleStrategy`, `holdBubblesLastFeverSec`, `skillWaitingTime`, `skillSettleMs`, `skillReactivationTenths`, `skillAutoTap`, `noSkillLastFeverSec`, `skillLevel`, `autoSkillLevel` | each has a read site inside the play loop, per scan, per pop or per activation. `LiveSettings` names them one by one |
+| `NextRound` (9) | `skillType`, `lorcanaCard`, `bonus5to4`, the six other bonus items | the round committed to all of them before it began. The items are read only by `openRound`'s item screen, which is the next round's; `skillType` and `lorcanaCard` are the tsum on the board; `bonus5to4` is an item *and* `uniqueTsumCount` |
+| `Restart` (1) | `clickAssist` | it decides which tasks a run registers |
+
+The run-shaping rows beside them (`autoPlayGame`, `roundDelayMinutes`,
+`trackRoundStats`, the Max Round Duration and Stop after games pairs) are
+`neverShared`, so no preset carries them; `LiveSettings` still says when each
+reaches a run.
 
 The three Box Buying rows are `Now` and are not preset rows: the sweep re-reads
 them when it runs, which is between rounds by definition.
@@ -468,7 +491,7 @@ Two consequences worth knowing:
   banners *"Applies at the next round"*, because otherwise a round carrying on
   under the old skill looks like the pick having been dropped.
 - **The value is recorded on `ts.settings` when it is set aside**, not when it
-  lands. Both directions need that: the settings page pushes its whole form at
+  lands. Both directions need that: the settings page pushes the rows it changed at
   every save and skips a row already at the run's value, so without it the same
   change would be re-sent forever — and setting the value *back* before the
   round starts would be skipped there too, leaving the first change pending.
@@ -647,8 +670,8 @@ That is also why its answer broadcasts **`PageMessage.Presets`** and not
 `LiveSettings`. `LiveSettings` means "re-read the run", and a settings page that
 only did that would take back every row the run never saw at its next save. The
 `Presets` topic means "re-read the store as well" — and it doubles as "the list
-of presets has changed", which is what the settings page sends when one is saved
-or deleted.
+of presets has changed", which is what either page sends when it writes the
+preset cache (`presetsTake`, `src/presets.ts`).
 
 A preset is **how a round is played and nothing else** — the same set
 `SHARE_SLOTS` names, so the export is one settings code per preset and a line of
@@ -656,12 +679,25 @@ it pasted into the share box is the way back in. It is stored as values rather
 than as that code only because decoding one needs the settings schema, which the
 strip's compilation does not have.
 
-Which preset is loaded is **matched, not remembered** (`presetMatchName`,
-`src/presets.ts`). Nothing has to invalidate a label when a stepper moves: the
-strip and the panel each compare the stored form against every preset when they
-redraw, and the answer stops being a name the moment a value differs. The store
-rather than `quickBarState()`, on both pages, because a preset is the whole form
-and that reply carries only the live rows.
+Which preset is loaded is **remembered by the engine's store** (`active`, with
+`own`: the rows as they were before it). It used to be matched against the
+form, which a phone preset that leaves rows out matched almost always. Loading
+one sends `use` and writes its full set (every preset row, defaults for the ones
+it leaves out: the strip cannot work those out, so the engine answers with
+them); the sheets' **No preset** sends `none` and writes `own` back; a preset
+row changed by hand sends `edited` — only from the controls' handlers
+(`presetEdited`, `qbPresetEdited`), never from a value taken off the run, the
+store or the phone. Both labels draw from the cached reply (`presetActive`).
+
+**The list itself is the engine's** (`src/gapPresets.ts`), one file per device,
+synced both ways with GAP Companion. Both pages draw from a localStorage cache of
+it and change it only by sending ops (`presetsSubmit`: put, rename, delete, and use / none / edited), each
+carrying the copy the page saw so the engine can tell an edit of an older one.
+`presetsRefresh` reads it back as each page opens and on each page's poll, so a
+change made on the phone shows within one. A cache the engine did not write (one
+from before sync, a GAP Restore, a 5.0 session on the same device) is merged in
+by name once. `src/presets.ts`'s header and `WORKFLOWS.md` § Presets are the
+long form.
 
 #### Seeing it without a device
 
@@ -888,7 +924,9 @@ Tsum's two halves), `bareTapActivates` (burst skills, where a tap is the whole
 activation — this is what lets the play loop fire them blind between chains) and
 `sweepsBubbles` (the choreography ends on `clearAllBubbles`, as Moana's above
 does). Returning `false` from `afterActivate` reports "did not fire" to the
-caller.
+caller. A bare-tap skill with no `afterActivate` gets a 10ms tap and only the
+"Skill Waiting time" settle after it; leave it out unless the skill has
+something to do after the tap.
 
 `sweepsBubbles` is the one declaration that overrides a *setting*. The play loop
 hoards bubbles for chains — a bubble popped while a chain is clearing takes a
@@ -904,9 +942,20 @@ symbols, and it is reached only through `SkillHandlers[skillType]` at runtime.
 An unregistered `skillType` falls back to `skillRandomizeAndWait`; `SkillType.NoSkill`
 short-circuits before dispatch.
 
-**To add a skill:** create `src/skills/<name>.ts` with a `registerSkill` call,
-add it to the `files` list in `tsconfig.json` (after `skillCore.ts`), and add the
-matching dropdown entry in `settings.ts`.
+**To add a skill:**
+
+1. Create `src/skills/<name>.ts` with a `registerSkill` call, and add it to the
+   `files` list in `tsconfig.json` (after `skillCore.ts`).
+2. Add its id to `SkillType` (`src/shared.d.ts`). The id is what a round records.
+3. Add its dropdown entry to `src/skillOptions.ts` (group, a free `share`
+   letter, `status`), with its name as a `UiText` key (`src/strings.d.ts`,
+   `src/uiEn.ts`) and in `WorkflowSkillLabels` (`src/workflow.ts`).
+4. Add rows for the new file in `CODEMAP.md` and `SOURCEMAP.md`.
+5. On the stats sites (the sibling `tsum-stats` checkout; the global site builds
+   from the same UI), add the id's name to `SKILLS` in `ui/src/lib/util.js`, or
+   its rounds show the raw id. After a script build, run
+   `node tools/sync-share-codes.js` there, or a preset naming the skill is
+   refused at submit. Commit there; the sites get it on their next deploy.
 
 ## How the layers fit together
 
@@ -1008,7 +1057,11 @@ shell starts it.
 **The archive is named from `config.json` and `package.json`**, not `index.zip`:
 the channel's `Archive` and the `version` the package is on, so
 `TsumTsum-Alpha-0.1.zip`. The channel is `build.sh -c Beta`, `build.ps1 -Channel
-Beta` or `--channel Beta`, and the default channel when none says. A downloaded
+Beta` or `--channel Beta`. When none says, it is the version line's, from the
+suffix of `package.json`'s version (`6.0a12` Alpha, `6.0b34` Beta, `5.8`
+Production; `config.json`'s `DefaultChannel` only for anything else), so a
+local build is the channel the next release will be: on a Beta line it offers
+no Alpha-status skill or setting until built with `--channel Alpha`. A downloaded
 archive therefore says which release it is, and [Releasing](#releasing) below
 cannot publish an entry describing a different build.
 
@@ -1020,6 +1073,15 @@ push all of `dist/`, because a listed file missing on the device fails the
 check. Without the key the build is unsigned and the companion skips it;
 `release.js` warns loudly. GAP Devkit sets the key for DEV builds. Format: the
 host's `cloud/adapters/README.md` § Script signatures.
+
+**Script add-ons compile against `build/index.d.ts`.** `tsconfig.json` has
+`declaration` on, so `tsc:game` also writes the bundle's declarations, and the
+build prepends `src/shared.d.ts` and `src/globals.d.ts` so the file stands
+alone. An add-on is code GAP evaluates into the script's global scope after the
+bundle; it registers through `gapAddonRegister` (`src/addons.ts`) and calls any
+other base global by name. `const enum`s (`JobPriority`, `Log.*`) inline from
+the declarations, so changing one an add-on uses bumps `GAP_ADDON_API`.
+Private add-ons are not in this tree.
 
 `<archive>.zip.sha256` is written straight after the archive, so the two always
 describe the same bytes, and it says whether a copy that has travelled to a
@@ -1135,7 +1197,7 @@ npm run prerelease:alpha -- --keep-old # don't delete zips past HistoryLimit fro
 source. `tools/release/prerelease.js` publishes to `<Prerelease.BaseUrl>/alpha/`
 (config.json) instead. That folder is listed in `Prerelease.Private`, so it is
 served only through the tester gate, at `<BaseUrl>/t/<token>/alpha/`, one token
-per tester (`GAP/tools/tester-gate`; the deploy dashboard's Testers panel hands
+per tester (`GAP/tools/tester-gate`; the GAP Devkit's Release → Testers panel hands
 them out). It reviews the note and builds like `release:*`, then reads the
 folder's catalogue from R2 to keep its `Versions` history, uploads the zip,
 checks the served zip hashes to `Hash`, uploads the catalogue last and checks it
@@ -1147,7 +1209,7 @@ opt-in: `release:beta`. The app side of the folder (APKs, starter) is in
 Each one builds its channel and writes three files into the catalogue repository:
 
 ```
-../general-automation-catalogue/Official/LineTsumTsum/<Alpha|Beta|Production>/
+../tsum-tsum-catalogue/LineTsumTsum/<Alpha|Beta|Production>/
 ├── TsumTsum-Alpha-0.2.zip     the build, named from config.json + package.json
 ├── TsumTsum-Alpha-0.1.zip     and the ones before it, up to HistoryLimit
 ├── metadata.json              the entry that describes the newest, and lists the rest
@@ -1156,8 +1218,8 @@ Each one builds its channel and writes three files into the catalogue repository
 
 That path is the whole point of the exercise — it is what the catalogue's own
 `build-catalogue.sh` scans to regenerate `catalogue.json`, the index the app
-fetches. **Run that script in the catalogue, then commit and push there**;
-nothing on this side touches it.
+fetches. **Publish it with the GAP Devkit's Tsum Tsum catalogue card**
+(`../tools/DEPLOYMENTS.md`); nothing on this side touches it.
 
 `config.json`, beside the build scripts, is the release identity — the one place
 the game name and the channels live. **The version is not there: it is
@@ -1267,7 +1329,7 @@ Two paths onto a device, and they are not the same thing:
 | A skill misfires | `src/skills/<name>.ts`, then `useSkill` in `skillCore.ts` |
 | A chore taps the wrong thing in the store, or buys nothing | `BoxStore` in `data.ts` first -- the tab row and the purchase buttons both move, and it says how each is read -- then `taskBuyBoxes` and its helpers in `boxes.ts` |
 | Bubbles are tapped too eagerly, or not at all | `Tsum.bubbleTapBudget` / `bubblePopChainLength` / `popGameBubbles` in `board.ts` and the Bubble Strategy setting; `ripeGameBubbles` with `GameBubbleConfig.minTsumsInBlast` for a bubble popped in the hole a burst left and `minAgeMs` for one popped the moment it appears (`bubble.unripe` in the log, with each bubble's `near` and `age`), `GameBubbleConfig.holdAfterSkillMs` for the hold after any activation (`bubble.heldAfterSkill`, and `skill.blindTapFired` for a blind-tapped burst); `clearAllBubbles` and `sweepsBubbles` for the skills that override it |
-| Add a new skill | `src/skills/`, `tsconfig.json`, `settings.ts` dropdown |
+| Add a new skill | the **To add a skill** steps above: `src/skills/`, `tsconfig.json`, `SkillType`, `skillOptions.ts`, and the stats sites' skill names |
 | Add a setting | `settings.ts` (`settings` array) **and** `index.ts` (`start`) |
 | Add a background job | `index.ts` → `gTaskController.newTask` in `buildRun`, task body in its own `src/` file (see `mail.ts`, `boxes.ts`) |
 | A changed setting does not take, or the script misbehaves after a stop | `index.ts` → the run lifecycle: `gRunActive`, `endRun`, the wait in `stop()` |

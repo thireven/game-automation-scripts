@@ -91,7 +91,7 @@ line said `roundId` or `round_id` is a viewer you cannot filter.
 `unlock` · `box` (buying boxes in the store) · `tsumList` · `stats` · `dialog` · `stall` ·
 `corpus` · `report` (the folder a player sends in) · `walk` · `assist` · `log` ·
 `settings` (the settings page) · `quickBar` · `workflow` (a GAP Companion workflow run,
-`WORKFLOWS.md`) · `host` (the host app's own lines).
+`WORKFLOWS.md`) · `addon` (script add-ons, `src/addons.ts`; an add-on's own events are `addon.<name>.*`, named in the add-on) · `direct` (user direction requests, `src/companion.ts`) · `host` (the host app's own lines).
 
 One `const enum` per component in [`src/logEvents.ts`](src/logEvents.ts), in
 this order, and the enums are the only place an event name is spelled out:
@@ -271,7 +271,7 @@ While one is connected:
   was read from (`frame`). Nothing here asks for them except the board scan, which
   forces its own frame past the host's rate limit.
 
-The GAP Devkit's **Live debug** tab (host repo, `tools/gap-devkit`) draws all of
+The GAP Devkit's **Live debug** tab (Local side, `GAP/tools/devkit`) draws all of
 it: the board scan over its frame with a slider back through earlier scans, and
 the screen with its taps and marks. Frames are ~250 KB/s, so its recordings leave
 them out unless asked.

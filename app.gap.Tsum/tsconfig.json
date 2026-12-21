@@ -22,6 +22,10 @@
     // on the way into dist/ anyway; taking them out here means build/index.js and
     // the shipped file differ in one thing only, which is the mangling.
     "removeComments": true,
+    // build/index.d.ts: every global this bundle declares, which is what an
+    // add-on (src/addons.ts) compiles against. tools/build/build.js prepends the
+    // ambient .d.ts files so it stands alone.
+    "declaration": true,
     "newLine": "lf",
     "strict": true,
     "skipLibCheck": true,
@@ -83,6 +87,7 @@
     "src/tsum.ts",
     "src/waits.ts",
     "src/appLifecycle.ts",
+    "src/gameHealth.ts",
     "src/board.ts",
     "src/play.ts",
     "src/mail.ts",
@@ -92,6 +97,8 @@
     "src/boxes.ts",
     // Walks the collection with levelCap.ts's helpers, so it follows it too.
     "src/tsumList.ts",
+    // The Item Store chore; beside the box one.
+    "src/itemStore.ts",
     // Attaches to Tsum.prototype and constructs its singleton (`gFever`) at
     // load time, so it follows tsum.ts and precedes pageHandlers.ts, whose
     // observe.feverTime feeds it.
@@ -105,16 +112,17 @@
     // here for reading order, before the drags that read it (board.ts is the
     // play loop's, gaston.ts the window's).
     "src/chainCounter.ts",
+    // The Coin Target setting's play: plain functions and tables the play loop
+    // and skillCore.ts call at run time.
+    "src/coinTarget.ts",
     // skillCore.ts declares the registry the skill files register into at load
     // time, so it has to be concatenated ahead of them.
     "src/skills/skillCore.ts",
     "src/skills/burst.ts",
     "src/skills/pairTsum.ts",
+    "src/skills/aliceCheshire.ts",
     "src/skills/donald.ts",
     "src/skills/lukeJ.ts",
-    "src/skills/marie.ts",
-    "src/skills/moana.ts",
-    "src/skills/mickeyH2015.ts",
     "src/skills/snowWhite.ts",
     "src/skills/cinderella.ts",
     "src/skills/woody2.ts",
@@ -123,10 +131,13 @@
     "src/skills/lightningMcQueenPlus.ts",
     "src/skills/nbcSet.ts",
     "src/skills/villainsSet.ts",
+    "src/skills/colorfulMickeySet.ts",
+    "src/skills/magicWandChange.ts",
+    "src/skills/kh2Cloud.ts",
     "src/skills/formalBeast.ts",
     "src/skills/tiaraMinniePlus.ts",
-    "src/skills/coronationElsa.ts",
     "src/skills/rapunzelPlus.ts",
+    "src/skills/sorcererMickeyPlus.ts",
     "src/skills/lorcanaAurora.ts",
     "src/skills/gaston.ts",
     "src/clickAssist.ts",
@@ -152,10 +163,16 @@
     // file whose methods its handlers call -- and before index.ts, which is
     // what starts anything running.
     "src/pageHandlers.ts",
+    // Script add-ons' hook API (gapAddonRegister) and the registries the
+    // companion globals, the screens and buildRun/endRun read. Before them all.
+    "src/addons.ts",
     // The GAP Companion workflow runner: generic and vendored verbatim by other
     // scripts, so it references nothing above. Before workflow.ts, which
     // registers Tsum's nodes into it at load.
     "src/gapWorkflow.ts",
+    // The GAP Companion preset store, generic and vendored the same way; set up
+    // by workflow.ts at load.
+    "src/gapPresets.ts",
     "src/index.ts",
     // GAP Companion's screens (gapScreens): data only, read by the adapter.
     "src/companionScreens.ts",
@@ -165,7 +182,7 @@
     // everything else it touches (index.ts, quickbar.ts) only at run time.
     "src/workflow.ts",
     // The engine half of the Quick Bar. Reads `gRunActive` (index.ts) and taps
-    // through `ts`, so it is last; nothing calls into it from the bundle -- the
+    // through `ts`, so it follows them; nothing calls into it from the bundle -- the
     // host's WebView and its pause hook are the only callers.
     "src/quickbar.ts"
   ]

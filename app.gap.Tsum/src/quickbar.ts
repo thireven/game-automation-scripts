@@ -115,6 +115,7 @@ function quickBarState(): string {
     // The `Now` settings: the world is the answer, because the world already
     // has them.
     state[SettingKey.SkillLevel] = ts.skillLevel;
+    state[SettingKey.AutoSkillLevel] = ts.autoSkillLevel;
     state[SettingKey.MaxChainsPerScan] = ts.maxChainsPerScan;
     state[SettingKey.MaxChain] = Config.maxChain;
     state[SettingKey.SkillWaitingTime] = Math.round(ts.skillInterval / 1000);
@@ -126,6 +127,8 @@ function quickBarState(): string {
     state[SettingKey.UseFan] = ts.useFan;
     state[SettingKey.BubbleStrategy] = ts.bubbleStrategy;
     state[SettingKey.HoldBubblesLastFeverSec] = ts.holdBubblesLastFeverSec;
+    state[SettingKey.CoinTarget] = ts.coinTarget;
+    state[SettingKey.CoinTargetAlwaysSkill] = ts.coinTargetAlwaysSkill;
     state[SettingKey.LinkReachPercent] = Math.round(Config.linkReach * 100);
     // The Box Buying rows are the settings panel's, and they are reported for
     // the reason above: the panel is the only thing that changes them, and it
@@ -137,6 +140,7 @@ function quickBarState(): string {
     // reporting the raw value would move it to the row's minimum instead.
     state[SettingKey.BuyBoxMaxPurchases] = ts.buyBoxMaxPurchases > 0
       ? ts.buyBoxMaxPurchases : BuyBoxDefaultMax;
+    state[SettingKey.Buy5to4Count] = ts.buy5to4Count;
     state[SettingKey.AutoUnlockMyTsumLevel] = ts.autoUnlockMyTsumLevel;
     state[SettingKey.ShareRoundStats] = ts.sendRoundStats;
     state[SettingKey.SendHeartsAuto] = ts.sendHearts;
@@ -187,6 +191,14 @@ function quickBarState(): string {
     // identified it ('' until then, or when the match was unsure). The
     // companion app shows it.
     state.myTsum = ts.myTsumName;
+    // Its English name on a JP build ('' when the same), for the phone's Names setting.
+    state.myTsumEn = tsumListEnglish(ts.myTsum, ts.myTsumName) || '';
+    // An icon the library could not name, for the strip to ask about
+    // (`myTsumPick`). JSON text: the state's values are scalars.
+    const ask = ts.myTsumAsk;
+    if (ask !== null) {
+      state.myTsumAsk = JSON.stringify({ id: ask.id, seen: ask.seen, candidates: ask.candidates });
+    }
 
     const coins = ts.runCoins;
     state.rounds = coins.rounds;
@@ -200,6 +212,8 @@ function quickBarState(): string {
       ? Math.round(coins.finalTotal / coins.finalRounds) : -1;
     // The run's medals; the companion app's Stats tab shows it.
     state.medals = coins.medalTotal;
+    // For the companion app's final coins per second (`gapRemoteState`).
+    state.finalCoinTotal = coins.finalTotal;
     // Nothing on the strip draws these five: they are what the readout chip
     // copies to the clipboard when it is tapped (`qbCopyStats`). Base coins,
     // not final: the copy's coin line is the figure the board earned.
@@ -221,8 +235,72 @@ function quickBarState(): string {
     // The copy's shortest and longest round, drawn nowhere.
     state.minRoundSec = clock.minSec;
     state.maxRoundSec = clock.maxSec;
+    // The brief notices for the strip to draw over itself (`quickBarNotice`), oldest
+    // first, as JSON text: the state's values are scalars.
+    const notices = quickBarNoticesKept();
+    if (notices.length > 0) {
+      state.notices = JSON.stringify(notices);
+    }
   }
   return JSON.stringify(state);
+}
+
+// --- A brief notice over the strip ---------------------------------------------
+//
+// Something the script did by itself that the player should see (a setting it
+// changed before a round, say): the strip draws it over its own controls for a
+// moment, then goes back to them. A tap on it dismisses it while the strip takes
+// taps (paused, stopped, or the column it keeps live mid-run); it is opaque, so a
+// tap never reaches a control under it. The strip learns of notices on its next
+// read of `quickBarState()` (it polls every 3 s while up) and shows each once, in
+// order, so each is kept for its own showing, those queued before it, and a poll.
+// The strip is below everything the script reads on screen, so nothing waits for
+// it. A hidden strip draws nothing, so the banner under the floating bar says it too.
+// Notices belong to the run they were posted in: a new run starts with none.
+
+/** What `quickBarNotice` takes: a small heading, the main line, and an optional detail. */
+interface QuickBarNoticeText {
+  kicker: string;
+  title: string;
+  sub?: string;
+  /** How long the strip shows it, in ms (default 2500). */
+  ms?: number;
+}
+
+/** How long a notice stays readable after it is posted, past its own showing: the strip's poll and a margin. */
+const QuickBarNoticeKeepMs = 4000;
+const QuickBarNoticeDefaultMs = 2500;
+
+/** A posted notice. `id` is unique across script loads (the strip outlives them), so it draws each once. */
+interface QuickBarNoticeKept { id: number; kicker: string; title: string; sub: string; ms: number; keepUntil: number; run: Tsum }
+/** The notices still kept, oldest first; a few at most. */
+let gQuickBarNotices: QuickBarNoticeKept[] = [];
+let gQuickBarNoticeId = 0;
+
+/** The current run's notices still kept, as the strip reads them. */
+function quickBarNoticesKept(): { id: number; kicker: string; title: string; sub: string; ms: number }[] {
+  const now = Date.now();
+  gQuickBarNotices = gQuickBarNotices.filter((n) => now < n.keepUntil && n.run === ts);
+  return gQuickBarNotices.map((n) => ({ id: n.id, kicker: n.kicker, title: n.title, sub: n.sub, ms: n.ms }));
+}
+
+/** Posts a notice over the Quick Bar strip, and the same words to the banner. Never throws. */
+function quickBarNotice(text: QuickBarNoticeText): void {
+  const ms = typeof text.ms === 'number' && text.ms > 0 ? Math.min(text.ms, 8000) : QuickBarNoticeDefaultMs;
+  const sub = typeof text.sub === 'string' ? text.sub : '';
+  if (ts === undefined) {
+    return;
+  }
+  // Behind the ones still kept: the strip shows them in turn.
+  const queued = quickBarNoticesKept().reduce((sum, n) => sum + n.ms, 0);
+  // From the clock, so a new script load never repeats an id the strip has drawn.
+  gQuickBarNoticeId = Math.max(gQuickBarNoticeId + 1, Date.now());
+  gQuickBarNotices.push({
+    id: gQuickBarNoticeId, kicker: String(text.kicker), title: String(text.title), sub: sub, ms: ms,
+    keepUntil: Date.now() + queued + ms + QuickBarNoticeKeepMs, run: ts,
+  });
+  gQuickBarNotices = gQuickBarNotices.slice(-3);
+  ts.banner(String(text.kicker) + ': ' + String(text.title) + (sub === '' ? '' : ' · ' + sub), ms);
 }
 
 /**
@@ -363,12 +441,17 @@ function quickBarApplyOne(tsum: Tsum, key: SettingKey,
       applied = quickBarClamp(value, 1, 6);
       tsum.skillLevel = applied as number;
       break;
+    // Read by `identifyMyTsum` at each pre-round screen, so it lands there.
+    case SettingKey.AutoSkillLevel:
+      applied = !!value;
+      tsum.autoSkillLevel = applied;
+      break;
     case SettingKey.MaxChainsPerScan:
       applied = quickBarClamp(value, 1, 12);
       tsum.maxChainsPerScan = applied as number;
       break;
     case SettingKey.MaxChain:
-      applied = quickBarClamp(value, 3, 15);
+      applied = maxChainSnap(value, Config.maxChain);
       Config.maxChain = applied as number;
       break;
     // The six bonus items. Only `openRound`'s item screen reads them, which is
@@ -449,6 +532,14 @@ function quickBarApplyOne(tsum: Tsum, key: SettingKey,
       applied = quickBarClamp(value, 0, 10);
       tsum.holdBubblesLastFeverSec = applied as number;
       break;
+    case SettingKey.CoinTarget:
+      applied = quickBarClamp(value, 0, CoinTargetMax);
+      tsum.coinTarget = applied as number;
+      break;
+    case SettingKey.CoinTargetAlwaysSkill:
+      applied = !!value;
+      tsum.coinTargetAlwaysSkill = applied;
+      break;
     case SettingKey.SkillWaitingTime:
       applied = quickBarClamp(value, 0, 15);
       tsum.skillInterval = (applied as number) * 1000;
@@ -500,6 +591,11 @@ function quickBarApplyOne(tsum: Tsum, key: SettingKey,
       applied = quickBarClamp(value, 1, BuyBoxMaxPurchases);
       tsum.buyBoxMaxPurchases = applied as number;
       break;
+    // Read when Buy 5▸4 Tickets runs, so the Now pressed after a change uses it.
+    case SettingKey.Buy5to4Count:
+      applied = quickBarClamp(value, 1, Buy5to4Max);
+      tsum.buy5to4Count = applied as number;
+      break;
     case SettingKey.AutoUnlockMyTsumLevel:
       applied = !!value;
       tsum.autoUnlockMyTsumLevel = applied;
@@ -509,7 +605,7 @@ function quickBarApplyOne(tsum: Tsum, key: SettingKey,
       quickBarSetRoundDelay(tsum, (applied as number) * 60 * 1000);
       break;
     case SettingKey.MaxRoundMinutes:
-      applied = quickBarClamp(value, 0, 60);
+      applied = quickBarClamp(value, 0, 1440);
       tsum.maxRoundMs = (applied as number) * 60 * 1000;
       break;
     // Anything unrecognised lands on Coast, the way `buildRun` defaults it: the
@@ -541,7 +637,7 @@ function quickBarApplyOne(tsum: Tsum, key: SettingKey,
       break;
     // Not a live setting -- most of the form is not. The caller decides whether
     // that is worth a word: from the strip it is a wiring bug, and from the
-    // settings page, which sends the whole form, it is the ordinary case.
+    // settings page, which sends every row it changed, it is the ordinary case.
     default:
       return undefined;
   }
@@ -549,6 +645,36 @@ function quickBarApplyOne(tsum: Tsum, key: SettingKey,
   // and every one of them is, without a second per-key list to keep in step.
   quickBarRecord(tsum.settings, key, applied);
   return applied;
+}
+
+/**
+ * Puts `skill` on the run from the pre-round screen, for the round about to
+ * start. Not a live change: the board is not dealt yet, so this is the skill
+ * the round is set up under, as `quickBarApplyOne` does it at the whistle.
+ * Held settings are left alone (a pick held for the next round still lands at
+ * the whistle). The Lorcana card goes on with Lorcana Aurora, as picking her
+ * does (`SkillOption.enables`); for another skill it is set to `lorcanaCard`
+ * when given, else left as it is. False for a skill this build cannot play
+ * (No skill aside), the run unchanged.
+ */
+function applySkillBeforeRound(tsum: Tsum, skill: string, lorcanaCard?: boolean): boolean {
+  if (skill !== SkillType.NoSkill && SkillHandlers[skill] === undefined) {
+    return false;
+  }
+  const card = skill === SkillType.LorcanaAurora ? true : lorcanaCard;
+  tsum.skillType = skill as SkillType;
+  // As at the whistle: a hold on "Link MyTsum first" belonged to the old skill.
+  tsum.setMyTsumPriority(true);
+  if (tsum.settings !== undefined) {
+    quickBarRecord(tsum.settings, SettingKey.SkillType, skill);
+  }
+  if (card !== undefined) {
+    tsum.lorcanaCard = card;
+    if (tsum.settings !== undefined) {
+      quickBarRecord(tsum.settings, SettingKey.LorcanaCard, card);
+    }
+  }
+  return true;
 }
 
 /**
@@ -632,6 +758,8 @@ const LiveSettings: { [key: string]: LiveWhen } = {
   //   useFan                       play.ts, twice in the play loop
   //   bubbleStrategy               the bubble sweep, per scan
   //   holdBubblesLastFeverSec      bubblesHeldForFever, per pop
+  //   coinTarget                   coinTargetStep, per turn of the play loop
+  //   coinTargetAlwaysSkill        coinTargetHoldsSkill, per activation
   //   skillWaitingTime             ts.skillInterval, per activation
   //   skillSettleMs                useSkill, per activation
   //   skillReactivationTenths      skillStillRunning, per activation
@@ -649,12 +777,16 @@ const LiveSettings: { [key: string]: LiveWhen } = {
   [SettingKey.UseFan]: LiveWhen.Now,
   [SettingKey.BubbleStrategy]: LiveWhen.Now,
   [SettingKey.HoldBubblesLastFeverSec]: LiveWhen.Now,
+  [SettingKey.CoinTarget]: LiveWhen.Now,
+  [SettingKey.CoinTargetAlwaysSkill]: LiveWhen.Now,
   [SettingKey.SkillWaitingTime]: LiveWhen.Now,
   [SettingKey.SkillSettleMs]: LiveWhen.Now,
   [SettingKey.SkillReactivationTenths]: LiveWhen.Now,
   [SettingKey.SkillAutoTap]: LiveWhen.Now,
   [SettingKey.NoSkillLastFeverSec]: LiveWhen.Now,
   [SettingKey.SkillLevel]: LiveWhen.Now,
+  // Read at the next pre-round screen, which is where the level is set.
+  [SettingKey.AutoSkillLevel]: LiveWhen.Now,
   // The gap *between* rounds, so there is no round to be halfway through -- and
   // for that same reason not a row a preset carries. Now rather than at the
   // whistle because `quickBarSetRoundDelay` re-bases a rest that is already
@@ -679,6 +811,8 @@ const LiveSettings: { [key: string]: LiveWhen } = {
   [SettingKey.BuyBoxType]: LiveWhen.Now,
   [SettingKey.BuyBoxSize]: LiveWhen.Now,
   [SettingKey.BuyBoxMaxPurchases]: LiveWhen.Now,
+  // Read when the Now it belongs to runs.
+  [SettingKey.Buy5to4Count]: LiveWhen.Now,
   // Read at the round's end -- by the level-up record handler and then the
   // play task's tail -- so a switch thrown mid-round counts for this round.
   [SettingKey.AutoUnlockMyTsumLevel]: LiveWhen.Now,
@@ -783,8 +917,8 @@ function quickBarHoldsBack(key: SettingKey): boolean {
  * pages were already shown.
  *
  * Recorded onto `tsum.settings` now even though the world has not moved, and
- * both directions need it. The settings page pushes its whole form at every
- * save and skips a row already at the run's value, so without this it would
+ * both directions need it. The settings page pushes the rows it changed at
+ * every save and skips a row already at the run's value, so without this it would
  * re-send the same change forever; and a user who sets the value back before
  * the round starts would be skipped there and left with the first change still
  * pending. The round in progress reads `roundSettings`, its own copy, so the
@@ -907,6 +1041,63 @@ function quickBarClamp(value: string | number | boolean, min: number, max: numbe
 }
 
 /**
+ * "Maximum Chain Number": 0 (no limit) or 3-15. A cap of 1 or 2 would plan no
+ * chain at all, so those snap away from `current` -- to 0 going down, to 3
+ * going up -- which is what lets a stepper moving by one cross the gap.
+ */
+function maxChainSnap(value: string | number | boolean, current: number): number {
+  const n = quickBarClamp(value, 0, 15);
+  return n > 0 && n < 3 ? (current >= 3 ? 0 : 3) : n;
+}
+
+/** GAP's windows are hidden at most this long for one Quick Bar screenshot. */
+const QuickBarShotHideMs = 1500;
+
+/**
+ * The Quick Bar's camera: one full-screen frame with none of GAP's windows in
+ * it, saved as a PNG under the device folder's `screenshots/`. Running, paused
+ * or stopped: GAP 4.17 lets a page's call hide the overlay in any state (4.16
+ * only mid-run). Where it cannot hide, the frame is saved anyway.
+ *
+ * Returns `clean <name>`, `overlay <name>` or `failed <why>` for the page.
+ */
+// noinspection JSUnusedGlobalSymbols
+function quickBarScreenshot(): string {
+  const canHide = typeof hideOverlay === 'function';
+  let img: NativeImage;
+  let hidden = false;
+  try {
+    hidden = canHide && hideOverlay(QuickBarShotHideMs);
+    img = getScreenshot();
+  } catch (e) {
+    return 'failed ' + e;
+  } finally {
+    // Back before the slow PNG write; also after a false, which may have hidden some.
+    if (canHide) {
+      hideOverlay(0);
+    }
+  }
+  const dir = getDevicePath() + '/screenshots';
+  const name = 'tsum-' + quickBarShotStamp(new Date()) + '.png';
+  try {
+    makeDirs(dir);
+    saveImage(img, dir + '/' + name);
+  } catch (e) {
+    return 'failed ' + e;
+  } finally {
+    releaseImage(img);
+  }
+  return (hidden ? 'clean ' : 'overlay ') + name;
+}
+
+/** Local time as `YYYYMMDD-HHMMSS`, so the files sort and read as the clock did. */
+function quickBarShotStamp(d: Date): string {
+  const pad = (n: number) => (n < 10 ? '0' : '') + n;
+  return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate())
+    + '-' + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds());
+}
+
+/**
  * Called by the host once the pause has taken effect, and gated in for it.
  *
  * Presses the game's own Pause button when a round is running, so the round's
@@ -920,6 +1111,17 @@ function quickBarClamp(value: string | number | boolean, min: number, max: numbe
  * case of not being in a round at all.
  */
 function onPause(): string {
+  // A Take over must not open on the host's thread (`takeoverPoint`).
+  gHostHookDepth++;
+  try {
+    return onPauseBody();
+  } finally {
+    gHostHookDepth--;
+  }
+}
+
+/** `onPause`'s work, above. */
+function onPauseBody(): string {
   if (!quickBarRunning()) {
     return 'no run';
   }
@@ -929,56 +1131,92 @@ function onPause(): string {
   // A round with its clock running counts even when the game is not in front
   // (the front watch pauses then): it comes back on the pause menu.
   t.pausedInRound = t.roundStartedAt !== 0;
+  // The code this pause froze resumes with a plan for the board as it was, so
+  // nothing touches the board until a look sees it back (`boardHeld`).
+  t.boardHeld = t.pausedInRound;
+  // Behind another app (the front watch's pause) the screen is that app's:
+  // nothing on it is the game's to read or press.
+  if (!t.gameInFront()) {
+    return 'the game is behind another app';
+  }
   const def = gPages.peek(1, 0);
   if (def === null) {
     return 'nothing recognised on screen';
   }
   if (def.name === PageName.GamePause) {
     t.pausedInRound = true;
+    t.boardHeld = true;
     return 'the round is already paused';
   }
   if (def.name !== PageName.GamePlaying) {
     return 'not in a round (' + def.name + ')';
   }
   t.pausedInRound = true;
+  t.boardHeld = true;
   // `back` and `next` are both the round's Pause button -- see PageRoutes in
   // data.ts, which declares the GamePlaying -> GamePause edge it presses.
-  t.tap(def.back);
+  t.tapButton(def.back);
   logInfo(Log.QuickBar.PausedRound, 'Paused the round so the Quick Bar can be used');
   return 'paused the round';
 }
 
-/** Longest wait for the pause menu once the overlay is gone. */
-const ResumeMenuWaitMs = 1500;
-/** Longest wait for the board after Continue, re-press included. */
-const ResumeBoardWaitMs = 4000;
+/**
+ * Longest wait for the round to be back, Continue presses included. A game
+ * coming back from behind another app can show stale or black frames for a few
+ * seconds first. Bounded because the host runs this on its front-watch thread.
+ */
+const ResumeRoundWaitMs = 6000;
+/**
+ * How long the board must hold before it counts as back. The first frames after
+ * a return can be the board from before the pause, with the menu still to come;
+ * it also covers the game's count-in after Continue.
+ */
+const ResumeBoardHoldMs = 600;
 /** Continue still up this long after a press: the press was missed. */
 const ResumeRepressMs = 1500;
-/** The game counts back in after the menu closes; same as `dismiss.resumeGame`. */
-const ResumeCountInMs = 500;
 const ResumePollMs = 100;
 
-/** Peeks until a page in `names` shows or `ms` runs out; the last look either way. */
-function resumePeek(t: Tsum, names: string[], ms: number): PageDef | null {
-  const deadline = Date.now() + ms;
-  for (;;) {
-    const def = gPages.peek(1, 0);
-    if ((def !== null && names.indexOf(def.name) >= 0) || Date.now() >= deadline) {
-      return def;
-    }
-    t.sleep(ResumePollMs);
+/**
+ * Paused outside a round, the user may have picked another tsum, on a screen
+ * the router never saw leave, so `record.myTsum` (once per arrival) would not
+ * read it again before the round. Read it here when the pre-round screen is up,
+ * which also re-applies Auto Set Skill Level. True when it read.
+ */
+function resumeRereadMyTsum(t: Tsum): boolean {
+  if (!t.gameInFront()) {
+    return false;
   }
+  // The settings panel may only just have closed; the host captures it too.
+  t.sleep(DetectMyTsumSettleMs);
+  const def = gPages.peek(1, 0);
+  if (def === null || def.name !== PageName.StartPage) {
+    return false;
+  }
+  t.identifyMyTsum();
+  return true;
 }
 
 /**
  * Called by the host before the pause lifts, and gated in for it.
  *
- * Puts back the round `onPause` paused: presses Continue (twice if the first
- * press is missed), waits for the board, and credits the paused time to the
- * round's clock so Max Round Duration does not count it. Anything it cannot
- * resolve is left to the play loop, as before. The string goes to the host log.
+ * Puts back the round `onPause` paused: waits for the game to redraw, presses
+ * Continue (again if a press is missed), and waits for the board to hold. Also
+ * credits the paused time to the round's clock so Max Round Duration does not
+ * count it. A round it cannot confirm stays held (`boardHeld`): the play loop
+ * then only looks until it sees the board. The string goes to the host log.
  */
 function onResume(): string {
+  // A Take over must not open on the host's thread (`takeoverPoint`).
+  gHostHookDepth++;
+  try {
+    return onResumeBody();
+  } finally {
+    gHostHookDepth--;
+  }
+}
+
+/** `onResume`'s work, above. */
+function onResumeBody(): string {
   if (!quickBarRunning()) {
     return 'no run';
   }
@@ -988,35 +1226,48 @@ function onResume(): string {
   if (t.roundStartedAt !== 0) {
     t.roundStartedAt += pausedMs;
   }
-  // Only a round we know of is worth waiting for: the menu can take a moment
-  // to show once the overlay has gone.
-  const waitMs = t.pausedInRound ? ResumeMenuWaitMs : 0;
-  let def = resumePeek(t, [PageName.GamePause, PageName.GamePlaying], waitMs);
-  if (def === null || def.name !== PageName.GamePause) {
-    return t.pausedInRound
-      ? 'paused in a round, found ' + (def === null ? 'nothing recognised' : def.name)
-      : 'not in a round';
+  if (!t.pausedInRound) {
+    return resumeRereadMyTsum(t) ? 'not in a round; read the selected tsum again' : 'not in a round';
   }
   const startedAt = Date.now();
   let presses = 0;
-  while (def !== null && def.name === PageName.GamePause
-      && Date.now() - startedAt < ResumeBoardWaitMs) {
-    if (presses === 0 || Date.now() - startedAt >= ResumeRepressMs * presses) {
-      // `next` is Continue -- the menu's only exit (PageRoutes, data.ts).
-      t.tap(def.next);
-      presses++;
+  let pressedAt = 0;
+  let boardSince = 0;
+  let back = false;
+  let def: PageDef | null = null;
+  while (t.isRunning && Date.now() - startedAt < ResumeRoundWaitMs) {
+    def = gPages.peek(1, 0);
+    const now = Date.now();
+    if (def !== null && def.name === PageName.GamePause) {
+      boardSince = 0;
+      if (presses === 0 || now - pressedAt >= ResumeRepressMs) {
+        // `next` is Continue -- the menu's only exit (PageRoutes, data.ts).
+        t.tapButton(def.next);
+        presses++;
+        pressedAt = now;
+      }
+    } else if (def !== null && def.name === PageName.GamePlaying) {
+      if (boardSince === 0) {
+        boardSince = now;
+      } else if (now - boardSince >= ResumeBoardHoldMs) {
+        back = true;
+        break;
+      }
+    } else if (def !== null && isRoundOverPage(def.name)) {
+      // Ended while away: the play loop's look sees it out.
+      break;
+    } else {
+      boardSince = 0;
     }
     t.sleep(ResumePollMs);
-    def = gPages.peek(1, 0);
   }
-  const back = def !== null && def.name === PageName.GamePlaying;
   const detail = { presses: presses, pausedMs: pausedMs, ms: Date.now() - startedAt,
     page: def === null ? '' : def.name };
   if (!back) {
     logWarn(Log.QuickBar.ResumeFailed, detail);
-    return 'pressed Continue ' + presses + 'x, board not back';
+    return 'pressed Continue ' + presses + 'x, board not back; holding it until it is';
   }
-  t.sleep(ResumeCountInMs);
+  t.boardHeld = false;
   logInfo(Log.QuickBar.ResumedRound, detail);
-  return 'pressed Continue, round back';
+  return presses > 0 ? 'pressed Continue, round back' : 'round back';
 }

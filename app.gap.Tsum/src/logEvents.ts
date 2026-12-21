@@ -20,6 +20,8 @@ namespace Log {
   /** One start()..stop(). */
   export const enum Run {
     BundleIncomplete = 'run.bundleIncomplete',
+    /** A run registered no jobs (Auto Play, hearts, Click Assist all off); it idles. */
+    NoJobs           = 'run.noJobs',
     /** `saveLastRunSettings` could not write its file; the run goes on. */
     LastSettingsNotSaved = 'run.lastSettingsNotSaved',
     /** `rememberRemoteSetting` could not write a GAP Companion change. */
@@ -47,26 +49,44 @@ namespace Log {
 
   /** The game app process. */
   export const enum App {
+    /** An unknown screen on a freshly started game process began the boot phase. */
+    BootCaughtUp     = 'app.bootCaughtUp',
+    BootDone         = 'app.bootDone',
     Build            = 'app.build',
     ChosenBuildMissing = 'app.chosenBuildMissing',
+    /** The launched game came up, then its process died before a known screen. */
+    DiedOnLaunch     = 'app.diedOnLaunch',
+    /** Android's record of how the game last exited (`checkGameExit`, src/gameHealth.ts). */
+    Exit             = 'app.exit',
+    /** Once a round: the game's frame rate, memory, threads and CPU share. */
+    Health           = 'app.health',
     Off              = 'app.off',
     OffTimeout       = 'app.offTimeout',
+    /** `startApp` found the game still running: a resume, so no boot phase. */
+    Resumed          = 'app.resumed',
     Restarted        = 'app.restarted',
     Restarting       = 'app.restarting',
     RestartPreparing = 'app.restartPreparing',
     RestartSkipped   = 'app.restartSkipped',
     Start            = 'app.start',
     Started          = 'app.started',
+    TapToStart       = 'app.tapToStart',
     Up               = 'app.up',
     UpTimeout        = 'app.upTimeout',
   }
 
   /** Screen geometry, once per run, and waiting for the screen or the board to stop moving. */
   export const enum Screen {
+    AreaLoaded    = 'screen.areaLoaded',
+    AreaPaused    = 'screen.areaPaused',
+    AreaTrusted   = 'screen.areaTrusted',
+    AreaUnproven  = 'screen.areaUnproven',
+    BlindHeld     = 'screen.blindHeld',
     BoardSettled  = 'screen.boardSettled',
     CalculateSize = 'screen.calculateSize',
     Detect        = 'screen.detect',
     DetectOffset  = 'screen.detectOffset',
+    DetectFailed  = 'screen.detectFailed',
     Offset        = 'screen.offset',
     Settled       = 'screen.settled',
     TallGeometry  = 'screen.tallGeometry',
@@ -78,12 +98,16 @@ namespace Log {
     Current               = 'page.current',
     DispatchReentered     = 'page.dispatchReentered',
     DispatchStopped       = 'page.dispatchStopped',
+    ErrorToTitleClosing   = 'page.errorToTitle.closing',
     EventCardRevealClosing = 'page.eventCardReveal.closing',
     EventGiftClosing      = 'page.eventGift.closing',
     EventMainClosing      = 'page.eventMain.closing',
+    EventTipClosing       = 'page.eventTip.closing',
+    BingoCardTapping      = 'page.bingoCard.tapping',
     Friends               = 'page.friends',
     GameResuming          = 'page.gamePause.resuming',
     HeldOff               = 'page.heldOff',
+    LoginBonusClosing     = 'page.loginBonus.closing',
     HighScoreClosing      = 'page.highScore.closing',
     HistoryFrameFailed    = 'page.historyFrameFailed',
     Matched               = 'page.matched',
@@ -153,12 +177,23 @@ namespace Log {
   /** A round, start to finish. */
   export const enum Play {
     BoardUp               = 'play.boardUp',
+    /** The board seen again after a pause or lost focus; touches resume. */
+    BoardReleased         = 'play.boardReleased',
     BoardUpTimeout        = 'play.boardUpTimeout',
     BonusItemLocked       = 'play.bonusItemLocked',
     BonusItemsHidden      = 'play.bonusItemsHidden',
     BonusItemsToggled     = 'play.bonusItemsToggled',
+    /** The toggles never became readable; the last frame is read as before. */
+    BonusItemsUndrawn     = 'play.bonusItemsUndrawn',
     CheckBonusItems       = 'play.checkBonusItems',
     ConfirmingGameOver    = 'play.confirmingGameOver',
+    /** Mid-round the game lost focus; the board is held until it is back. */
+    GameAway              = 'play.gameAway',
+    /** Still away after the wait, so the script brings it back itself. */
+    GameAwayRelaunch      = 'play.gameAwayRelaunch',
+    GameBack              = 'play.gameBack',
+    /** The game restarted under a running round: the round is dropped and the run goes on from the title. */
+    RoundLost             = 'play.roundLost',
     GameOver              = 'play.gameOver',
     GameOverAssumed       = 'play.gameOverAssumed',
     GameOverConfirmed     = 'play.gameOverConfirmed',
@@ -172,11 +207,24 @@ namespace Log {
     RoundDelayStarted     = 'play.roundDelayStarted',
     RoundDelayWaiting     = 'play.roundDelayWaiting',
     RoundCoasting         = 'play.roundCoasting',
+    /** Time out: asked for, and the loop coasting. */
+    CoastAsked            = 'play.coastAsked',
+    RoundCoastStarted     = 'play.roundCoastStarted',
     RoundTimeUp           = 'play.roundTimeUp',
     /** "Stop after this round": armed, cancelled, and the stop it made. */
     WrapUpArmed           = 'play.wrapUpArmed',
     WrapUpCancelled       = 'play.wrapUpCancelled',
     WrapUpFired           = 'play.wrapUpFired',
+    /** Coin Target (src/coinTarget.ts): the careful band entered, a chain or pop in it, the stop, and a counter it could not read. */
+    CoinTargetCareful     = 'play.coinTargetCareful',
+    CoinTargetChain       = 'play.coinTargetChain',
+    CoinTargetPop         = 'play.coinTargetPop',
+    CoinTargetReached     = 'play.coinTargetReached',
+    CoinTargetUnreadable  = 'play.coinTargetUnreadable',
+    CoinTargetStale       = 'play.coinTargetStale',
+    CoinTargetImplausible = 'play.coinTargetImplausible',
+    CoinTargetSkillPaid   = 'play.coinTargetSkillPaid',
+    CoinTargetResumed     = 'play.coinTargetResumed',
   }
 
   /** Which tsum is selected, off the pre-round icon. */
@@ -186,7 +234,19 @@ namespace Log {
     LibraryLoaded  = 'tsums.libraryLoaded',
     NoBoardColors  = 'tsums.noBoardColors',
     NoLibrary      = 'tsums.noLibrary',
+    /** The pre-round screen draws no MyTsum button (a Point Battle): not read, not asked. */
+    NoButton       = 'tsums.noButton',
+    /** The user named an unrecognised icon on the Quick Bar (`myTsumPick`). */
+    Picked         = 'tsums.picked',
+    /** An icon named on the Quick Bar earlier this run came back. */
+    PickReused     = 'tsums.pickReused',
     ReadFailed     = 'tsums.readFailed',
+    /** The screen of an unrecognised icon went to stats/, for backfilling its rounds. */
+    ShotSaved      = 'tsums.shotSaved',
+    /** `MyTsumMaxShots` reached: later stretches get no shot this run. */
+    ShotsCapped    = 'tsums.shotsCapped',
+    /** The Quick Bar's Undo took a pick back. */
+    Unpicked       = 'tsums.unpicked',
     StaleTemplate  = 'tsums.staleTemplate',
     Unidentified   = 'tsums.unidentified',
     Unreadable     = 'tsums.unreadable',
@@ -200,13 +260,22 @@ namespace Log {
     CabbageMickeyNotFound = 'skill.cabbageMickey.notFound',
     CinderellaStroke      = 'skill.cinderella.stroke',
     CptLyEnteredLate      = 'skill.cptLy.enteredLate',
-    ElsaBurst             = 'skill.elsa.burst',
-    ElsaDone              = 'skill.elsa.done',
-    ElsaIceAlike          = 'skill.elsa.iceAlike',
-    ElsaKind              = 'skill.elsa.kind',
-    ElsaPass              = 'skill.elsa.pass',
-    ElsaSalvo             = 'skill.elsa.salvo',
-    ElsaRoundOver         = 'skill.elsa.roundOver',
+    /** Colorful Mickey Set: its bar came up (long reach on) or went (off). */
+    ColorfulMickeyReach   = 'skill.colorfulMickey.reach',
+    /** Magic Wand Change: the locket was up (Pause lit, Fan dimmed) and was tapped. */
+    MagicWandLocket       = 'skill.magicWand.locket',
+    /** Magic Wand Change: the heart bubble an activation leaves was found and tapped. */
+    MagicWandHeart        = 'skill.magicWand.heart',
+    /** KH2 Cloud: the gauge turned gold (1st charge); waiting for the 2nd. */
+    CloudFirstCharge      = 'skill.cloud.firstCharge',
+    /** KH2 Cloud: the 2nd charge was confirmed (`via` gold seen first, or `held`). */
+    CloudSecondCharge     = 'skill.cloud.secondCharge',
+    /** KH2 Cloud: the round clock is nearly out, so the 1st charge is fired. */
+    CloudOutOfTime        = 'skill.cloud.outOfTime',
+    /** Alice & Cheshire: a Cheshire face was tapped (`from`: scan, or activate). */
+    AliceCheshireFace     = 'skill.aliceCheshire.face',
+    /** Alice & Cheshire: Cheshire's window (the violet forest background) opened or closed. */
+    AliceCheshireWindow   = 'skill.aliceCheshire.window',
     FeverHoldOff          = 'skill.feverHoldOff',
     FormalBeastModeEnd    = 'skill.formalBeast.modeEnd',
     FormalBeastModeStart  = 'skill.formalBeast.modeStart',
@@ -227,13 +296,33 @@ namespace Log {
     NbcDiceUnread         = 'skill.nbc.diceUnread',
     OverloadProbe         = 'skill.overloadProbe',
     RapunzelDone          = 'skill.rapunzel.done',
+    /** Rapunzel+: drag after drag linked only its head; the game is not taking moves. */
+    RapunzelDragIgnored   = 'skill.rapunzel.dragIgnored',
+    /** Sorcerer Mickey+: an activation armed its hats; the chains after it make the magic bubbles. */
+    SorcererArmed         = 'skill.sorcerer.armed',
+    /** Sorcerer Mickey+: one magic bubble dragged to a spot, or left alone after drags that never moved it (`setAside`). */
+    SorcererDrop          = 'skill.sorcerer.drop',
+    /** Sorcerer Mickey+: the hats' window closed (`why`: done, idle, roundOver); `left` hats unused. */
+    SorcererDone          = 'skill.sorcerer.done',
+    /** Sorcerer Mickey+: the drag speed changed -- a bubble lost on the way (slower), or a run carried (`faster`). */
+    SorcererSlower        = 'skill.sorcerer.slower',
+    /** Sorcerer Mickey+: an armed chain handed to the play loop, at rest or after `heldMs` of waiting for it. */
+    SorcererChain         = 'skill.sorcerer.chain',
+    /** Sorcerer Mickey+: the window closed without one magic bubble dropped. */
+    SorcererNone          = 'skill.sorcerer.none',
+    /** Sorcerer Mickey+: the screen saved when the window went idle with hats left; `path` is on the device. */
+    SorcererMissShot      = 'skill.sorcerer.missShot',
     ReadyAgain            = 'skill.readyAgain',
     /** A tap withheld: the skill's last activation is still running. */
     StillRunning          = 'skill.stillRunning',
     TiaraBubbleRead       = 'skill.tiara.bubbleRead',
     TiaraBusy             = 'skill.tiara.busy',
+    /** The cloud never cleared after the bubble read: not a real bubble. */
+    TiaraCloudStayed      = 'skill.tiara.cloudStayed',
     TiaraDimDream         = 'skill.tiara.dimDream',
     TiaraDream            = 'skill.tiara.dream',
+    /** A screen saved for a missed activation; `path` is on the device. */
+    TiaraMissShot         = 'skill.tiara.missShot',
     TiaraNoDream          = 'skill.tiara.noDream',
     TiaraPicked           = 'skill.tiara.picked',
     TiaraSettled          = 'skill.tiara.settled',
@@ -262,6 +351,7 @@ namespace Log {
     GoToSelfStart       = 'hearts.goToSelf.start',
     ListEnd             = 'hearts.listEnd',
     ListEndRecheck      = 'hearts.listEnd.recheck',
+    ListStill           = 'hearts.listStill',
     NetworkDown         = 'hearts.network.down',
     NetworkRetry        = 'hearts.network.retry',
     NoToast             = 'hearts.noToast',
@@ -296,6 +386,8 @@ namespace Log {
     ReceiveOneOk              = 'gifts.receiveOne.ok',
     ReceiveOneProbe           = 'gifts.receiveOne.probe',
     ReceiveOneReceiveAll      = 'gifts.receiveOne.receiveAll',
+    /** `taken` gifts since the mailbox opened: closed and reopened before the game's ~87-mail crash. */
+    ReceiveOneReopen          = 'gifts.receiveOne.reopen',
     ReceiveOneRelaunch        = 'gifts.receiveOne.relaunch',
     ReceiveOneRelaunchLimit   = 'gifts.receiveOne.relaunchLimit',
     ReceiveOneRowUnderBar     = 'gifts.receiveOne.rowUnderBar',
@@ -306,7 +398,8 @@ namespace Log {
     ReceiveOneStuck           = 'gifts.receiveOne.stuck',
     ReceiveOneStuckRetry      = 'gifts.receiveOne.stuckRetry',
     ReceiveOneTimeout         = 'gifts.receiveOne.timeout',
-    ReceiveOneWaiting         = 'gifts.receiveOne.waiting',
+    ReceiveOneTsumCard        = 'gifts.receiveOne.tsumCard',
+    ReceiveOneWaiting        = 'gifts.receiveOne.waiting',
   }
 
   /** Raising tsum level caps -- the collection sweep. */
@@ -349,6 +442,29 @@ namespace Log {
     ToastStuck        = 'unlock.toastStuck',
   }
 
+  /** Buying 5▸4 Tickets in the store's Item Store tab (src/itemStore.ts). */
+  export const enum Item {
+    Bought          = 'item.bought',
+    Buying          = 'item.buying',
+    DialogMissing   = 'item.dialogMissing',
+    End             = 'item.end',
+    Found           = 'item.found',
+    GridEmpty       = 'item.gridEmpty',
+    NoMedals        = 'item.noMedals',
+    NotFound        = 'item.notFound',
+    NowQueued       = 'item.nowQueued',
+    NowRefused      = 'item.nowRefused',
+    NowWaiting      = 'item.nowWaiting',
+    PurchaseLimit   = 'item.purchaseLimit',
+    Retrying        = 'item.retrying',
+    SoldOut         = 'item.soldOut',
+    Start           = 'item.start',
+    StoreMissed     = 'item.storeMissed',
+    TileNotTaken    = 'item.tileNotTaken',
+    TileRead        = 'item.tileRead',
+    ToastStuck      = 'item.toastStuck',
+  }
+
   /** Buying boxes in the Tsum Tsum Store -- the Box Buying chore. */
   export const enum Box {
     Bought           = 'box.bought',
@@ -364,6 +480,9 @@ namespace Log {
     OpenCapsuleNowQueued = 'box.openCapsuleNowQueued',
     OpenCapsuleStart     = 'box.openCapsuleStart',
     OpenCapsuleWrongBox  = 'box.openCapsuleWrongBox',
+    OpenTenNowQueued     = 'box.openTenNowQueued',
+    OpenTenStart         = 'box.openTenStart',
+    OpenTenWrongBox      = 'box.openTenWrongBox',
     PageMissed       = 'box.pageMissed',
     PurchaseLimit    = 'box.purchaseLimit',
     RevealsStuck     = 'box.revealsStuck',
@@ -398,6 +517,16 @@ namespace Log {
     WriteFailed     = 'tsumList.writeFailed',
     /** `tsum_list_<device id>.json`, the workflow's `tsums` list, was written. */
     FileWritten     = 'tsumList.fileWritten',
+    /** A level-cap raise updated its tsum's level and cap in the list file. */
+    RaiseNoted      = 'tsumList.raiseNoted',
+    /** A level-cap raise left the list file alone: tsum unnamed or not listed, or the cap unread. */
+    RaiseSkipped    = 'tsumList.raiseSkipped',
+    /** Auto Set Skill Level took the level from the list. */
+    SkillApplied    = 'tsumList.skillApplied',
+    /** Auto Set Skill Level found no level for the selected tsum and kept the typed one. */
+    SkillMissing    = 'tsumList.skillMissing',
+    /** A run started with Auto Set Skill Level on and no usable (or an old) list. */
+    AutoSkillNoList = 'tsumList.autoSkillNoList',
   }
 
   /** A GAP Companion workflow run (src/workflow.ts). */
@@ -406,7 +535,9 @@ namespace Log {
     Loop            = 'workflow.loop',
     Node            = 'workflow.node',
     NodeFailed      = 'workflow.nodeFailed',
-    /** `presetsMirror` could not write the presets file. */
+    /** A restart step restarted the device, skipped it, or found the script not slow. */
+    Restart         = 'workflow.restart',
+    /** The preset store (src/gapPresets.ts) could not write its file. */
     PresetsNotSaved = 'workflow.presetsNotSaved',
     /** A setting the workflow owns (`stopAfterGames`) was refused. */
     SettingRefused  = 'workflow.settingRefused',
@@ -417,6 +548,8 @@ namespace Log {
   export const enum Stats {
     ClippedGlyph    = 'stats.clippedGlyph',
     CoinCounter     = 'stats.coinCounter',
+    /** A round played to a Coin Target: no row written. */
+    SkippedCoinTarget = 'stats.skippedCoinTarget',
     DeviceIdUnsaved = 'stats.deviceIdUnsaved',
     JoinedGlyphsCut = 'stats.joinedGlyphsCut',
     NeverRead       = 'stats.neverRead',
@@ -429,6 +562,9 @@ namespace Log {
     /** Share round stats: a batch was refused or failed; backing off. */
     ShareFailed     = 'stats.shareFailed',
     ShotSaveFailed  = 'stats.shotSaveFailed',
+    /** A past day's screenshots went into its zip (`statsZipOldShots`). */
+    ShotsZipped     = 'stats.shotsZipped',
+    ShotsNotZipped  = 'stats.shotsNotZipped',
     TallyCovered    = 'stats.tallyCovered',
     TallySkipped    = 'stats.tallySkipped',
     TooManyGlyphs   = 'stats.tooManyGlyphs',
@@ -443,6 +579,10 @@ namespace Log {
     DismissFailed     = 'dialog.dismissFailed',
     DpadFallback      = 'dialog.dpadFallback',
     NoButtonRow       = 'dialog.noButtonRow',
+    /** A light panel passed the pixel test but the UI tree has no view in it: the game's own popup. */
+    NotNative         = 'dialog.notNative',
+    /** An empty dialog (no text, no buttons): the game hung on its splash. `restarts` so far this boot. */
+    RestartingBlank   = 'dialog.restartingBlank',
     ScreenSaved       = 'dialog.screenSaved',
     ScreenSaveFailed  = 'dialog.screenSaveFailed',
     TapPageHint       = 'dialog.tapPageHint',
@@ -455,6 +595,8 @@ namespace Log {
   export const enum Stall {
     CheckingDialog = 'stall.checkingDialog',
     GivingUp       = 'stall.givingUp',
+    /** The phone was told the run is stuck (once per stall, at its first give-up). */
+    Notified       = 'stall.notified',
     RestartingApp  = 'stall.restartingApp',
   }
 
@@ -513,6 +655,7 @@ namespace Log {
     ClipboardSetFailed         = 'settings.clipboardSetFailed',
     ClipboardWriteFailed       = 'settings.clipboardWriteFailed',
     DetectMyTsumAsked          = 'settings.detectMyTsumAsked',
+    DirectNowAsked             = 'settings.directNowAsked',
     Enabled                    = 'settings.enabled',
     EnableUnknown              = 'settings.enableUnknown',
     LiveApplied                = 'settings.liveApplied',
@@ -523,6 +666,9 @@ namespace Log {
     PresetDeleted              = 'settings.presetDeleted',
     PresetExported             = 'settings.presetExported',
     PresetImported             = 'settings.presetImported',
+    /** No preset: the settings from before the first preset were put back. */
+    PresetOwnRestored          = 'settings.presetOwnRestored',
+    PresetRenamed              = 'settings.presetRenamed',
     PresetSaved                = 'settings.presetSaved',
     PresetStoreFailed          = 'settings.presetStoreFailed',
     ReportAsked                = 'settings.reportAsked',
@@ -530,7 +676,10 @@ namespace Log {
     UnlockLevelsNowAsked       = 'settings.unlockLevelsNowAsked',
     BuyBoxesNowAsked           = 'settings.buyBoxesNowAsked',
     ExportTsumListAsked        = 'settings.exportTsumListAsked',
+    AutoSkillPrompted          = 'settings.autoSkillPrompted',
     BuyOpenCapsuleNowAsked     = 'settings.buyOpenCapsuleNowAsked',
+    BuyOpenTenNowAsked         = 'settings.buyOpenTenNowAsked',
+    Buy5to4NowAsked            = 'settings.buy5to4NowAsked',
     Saved                      = 'settings.saved',
     ShareCodeUndecodable       = 'settings.shareCodeUndecodable',
     ShareFieldIgnored          = 'settings.shareFieldIgnored',
@@ -564,13 +713,52 @@ namespace Log {
     /** The whistle: what a round in progress could not take is on now. */
     PendingApplied = 'quickBar.pendingApplied',
     PresetApplied  = 'quickBar.presetApplied',
+    /** No preset from the strip: the settings from before the first preset were put back. */
+    PresetOwnRestored = 'quickBar.presetOwnRestored',
     UnlockNowAsked = 'quickBar.unlockNowAsked',
     WrapUpAsked    = 'quickBar.wrapUpAsked',
+    CoastAsked     = 'quickBar.coastAsked',
+    /** A tsum picked for an unrecognised icon; `answer` is `myTsumPick`'s. */
+    TsumPicked     = 'quickBar.tsumPicked',
     CopyShareAsked = 'quickBar.copyShareAsked',
+    /** The camera chip; `answer` is `quickBarScreenshot`'s. */
+    ScreenshotTaken = 'quickBar.screenshotTaken',
     /** The readout chip was tapped: the run's figures went to the clipboard. */
     StatsCopied    = 'quickBar.statsCopied',
     UnknownSetting = 'quickBar.unknownSetting',
     /** An enum setting sent a value it does not have; refused. */
     InvalidValue   = 'quickBar.invalidValue',
+  }
+
+  /** Script add-ons (src/addons.ts). */
+  export const enum Addon {
+    /** `gapAddonRegister` took an add-on (debug). */
+    Registered = 'addon.registered',
+    /** `gapAddonRegister` refused one: another API version, or the id is taken. */
+    Refused    = 'addon.refused',
+    /** An add-on's install, hook or action threw; the base carried on. */
+    Failed     = 'addon.failed',
+  }
+
+  /** User direction requests (`requestUserDirection`, src/companion.ts). */
+  export const enum Direct {
+    /** A request opened: the phone shows the screen and waits for the user. */
+    Asked = 'direct.asked',
+    /** It ended: `outcome` continue, timeout or stopped; `ms` how long it took. */
+    Ended = 'direct.ended',
+    /** An unknown screen was not asked about: `reason` boot, moving or no-director. */
+    Skipped = 'direct.skipped',
+    /** Still unknown right after a timed-out request: the game is restarted instead of asking again. */
+    RestartingApp = 'direct.restartingApp',
+    /** The Debug tab's Direct queued a request on the run (`directNow`). */
+    NowQueued = 'direct.nowQueued',
+    /** `directNow` refused: `reason` no director or walkthrough. */
+    NowRefused = 'direct.nowRefused',
+    /** The phone's Take over was asked; the run takes over at its next wait or screen read. */
+    TakeoverAsked = 'direct.takeoverAsked',
+    /** The run took over: a request opens where it was. `inRound` when a round was on. */
+    Takeover = 'direct.takeover',
+    /** Take over on a stopped script: armed for the phone's start, a run for that request alone. */
+    TakeoverStarting = 'direct.takeoverStarting',
   }
 }

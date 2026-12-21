@@ -77,6 +77,8 @@ const enum PageRole {
   PreTally = 'preTally',
   /** Only exists once the game is fully up, so seeing it ends the startup phase. */
   GameUp = 'gameUp',
+  /** Only shown while the game is starting -- the title and logo screens (`Tsum#inBoot`). */
+  Boot = 'boot',
   /** A screen the heart sweep branches on. */
   HeartSweep = 'heartSweep',
   /**
@@ -289,6 +291,34 @@ function pagesWithRole(role: PageRole): PageName[] {
 }
 
 /**
+ * The pages that prove where the game is on a tall screen (`trustGameArea`),
+ * and the only ones `sweep` may answer with while it is pending. Rich, lit
+ * fingerprints that no wrong offset has passed: an 85 px miss on a Pixel 11
+ * Pro matched `EventCardReveal`, `ClosePage`, `TsumLevelUp` and the native
+ * dialogs, never one of these. Not `TsumsPage`: the opening video passes it.
+ */
+function gameAreaAnchorPages(): PageName[] {
+  return pageSet('gameAreaAnchor', function() {
+    return [PageName.FriendPage, PageName.SquarePage, PageName.ProfilePage, PageName.StartPage,
+      PageName.ScorePage, PageName.TitleStart, PageName.GamePlaying];
+  });
+}
+
+/**
+ * The screens a boot ends on: the hub's tabs, and the `GameUp` pages that are
+ * only reachable from it. A short list rather than "anything in game", because
+ * the startup screens pass entries they have nothing to do with: the splash
+ * and the video's letterbox are black, which `EventCardReveal` accepts, and the
+ * video's grass passes `ClosePage` and, now and then, `TsumsPage`.
+ */
+function bootEndPages(): PageName[] {
+  return pageSet('bootEnd', function() {
+    return [PageName.FriendPage, PageName.SquarePage, PageName.ProfilePage]
+      .concat(pagesWithRole(PageRole.GameUp));
+  });
+}
+
+/**
  * The screens a round can end on: the tally, and the panels that come before
  * it. What `confirmGameOver` takes as proof the round is over, and what the
  * play loop's liveness check refuses to read the board as anything else -- see
@@ -297,6 +327,19 @@ function pagesWithRole(role: PageRole): PageName[] {
 function roundOverPages(): PageName[] {
   return pageSet('roundOver', function() {
     return pagesWithRole(PageRole.Tally).concat(pagesWithRole(PageRole.PreTally));
+  });
+}
+
+/**
+ * Screens a running round can only be on if the game restarted (or fell back
+ * to its title) under it.
+ */
+function gameRestartedPages(): PageName[] {
+  return pageSet('gameRestarted', function() {
+    // Not RootDetection: its few probes can pass mid-round, and it guards a
+    // native dialog that `dismissSystemDialog` checks for itself.
+    return [PageName.ExtraUpdate, PageName.ErrorToTitle]
+      .concat(pagesWithRole(PageRole.Boot));
   });
 }
 
@@ -402,6 +445,32 @@ function pagesWithAnchor(anchor: PageAnchor): PageName[] {
   });
 }
 
+/**
+ * Each table entry's probes in capture space, by the entry's own `colors` array.
+ * The same conversion `Tsum.getColors` makes, done once per geometry rather
+ * than on every score: a full sweep scores 75 entries, several times a second.
+ */
+const ScoreProbeCache = new WeakMap<PageColor[], {
+  owner: Tsum, ratio: number, offsetX: number, offsetY: number, resize: number, pts: Point[]
+}>();
+
+function scoreProbePoints(tsum: Tsum, colors: PageColor[]): Point[] {
+  const hit = ScoreProbeCache.get(colors);
+  if (hit !== undefined && hit.owner === tsum && hit.ratio === tsum.captureGameRatio
+      && hit.offsetX === tsum.gameOffsetX && hit.offsetY === tsum.gameOffsetY
+      && hit.resize === tsum.resizeRatio) {
+    return hit.pts;
+  }
+  const pts: Point[] = [];
+  for (let i = 0; i < colors.length; i++) {
+    const rxy = tsum.toResizeXYs(colors[i]);
+    pts.push({x: Math.max(rxy.x, 0), y: Math.max(rxy.y, 0)});
+  }
+  ScoreProbeCache.set(colors, { owner: tsum, ratio: tsum.captureGameRatio,
+    offsetX: tsum.gameOffsetX, offsetY: tsum.gameOffsetY, resize: tsum.resizeRatio, pts: pts });
+  return pts;
+}
+
 class PageRouter {
   // --- configuration -------------------------------------------------------
 
@@ -464,6 +533,21 @@ class PageRouter {
   private dispatching: boolean;
   private shotSeq: number;
   private shotDirReady: boolean;
+  /**
+   * The frame the look in progress answered from, held through its `react` so
+   * the record band reads the same moment (`untouchedFrame`) instead of taking
+   * its own capture. Released when the look ends, unless `detectWithFrame`
+   * hands it to its caller -- nothing is held between looks.
+   */
+  private frame: NativeImage | null;
+  /** `detectObject` calls in progress; a sweep keeps its frame only inside one. */
+  private holdDepth: number;
+  /** The last sweep: when its final pass captured, what it answered, and the set it scored (undefined: the whole table). */
+  private lookAt: number;
+  private lookPage: PageName;
+  private lookExpect: PageName[] | undefined;
+  /** An acting handler has run since that capture, so the screen may have changed. */
+  private lookActed: boolean;
 
   constructor() {
     this.historyDepth = 20;
@@ -484,6 +568,12 @@ class PageRouter {
     this.dispatching = false;
     this.shotSeq = 0;
     this.shotDirReady = false;
+    this.frame = null;
+    this.holdDepth = 0;
+    this.lookAt = 0;
+    this.lookPage = PageName.Unknown;
+    this.lookExpect = undefined;
+    this.lookActed = true;
   }
 
   // --- wiring --------------------------------------------------------------
@@ -505,9 +595,13 @@ class PageRouter {
     this.seenAt = 0;
     this.history = [];
     this.shotSeq = 0;
+    this.dropFrame();
+    this.lookAt = 0;
+    this.lookActed = true;
   }
 
   detach(): void {
+    this.dropFrame();
     this.tsum = undefined;
   }
 
@@ -769,7 +863,7 @@ class PageRouter {
     const blocks: Color[][] = colors.length === 0 ? []
         : Config.pageShiftTolerance
             ? tsum.getColorBlocks(img, colors)
-            : tsum.getColors(img, colors).map(function(c) { return [c]; });
+            : getImageColors(img, scoreProbePoints(tsum, colors)).map(function(c) { return [c]; });
     const shifts = blocks.length > 0 ? blocks[0].length : 0;
     let shift = 0;
     for (let k = 0; k < shifts; k++) {
@@ -885,6 +979,11 @@ class PageRouter {
             if (def.targeted) {
               continue;
             }
+            // Probes placed off a guessed game area pass by chance; only an
+            // anchor may answer until it is measured.
+            if (!tsum.gameAreaKnown() && gameAreaAnchorPages().indexOf(def.name) === -1) {
+              continue;
+            }
             const match = this.score(tsum, img, key, def);
             scored++;
             if (!match.pass) {
@@ -902,7 +1001,16 @@ class PageRouter {
           }
         } finally {
           scoreMs += Date.now() - t1;
-          releaseImage(img);
+          this.lookAt = t0;
+          this.lookPage = PageName.Unknown;
+          this.lookExpect = expect;
+          this.lookActed = false;
+          if (this.holdDepth > 0 && t === times - 1) {
+            this.dropFrame();
+            this.frame = img;
+          } else {
+            releaseImage(img);
+          }
         }
         // No early exit: `times` sweeps always run and the last one is the
         // answer. The sweeps are a debounce, not a vote -- a screen mid-animation
@@ -957,6 +1065,8 @@ class PageRouter {
             scored: scored,
             narrowed: expect !== undefined,
           });
+          this.lookPage = best.page.name;
+          tsum.trustGameArea(best.page.name);
           return best;
         }
       }
@@ -1001,8 +1111,71 @@ class PageRouter {
    * one of the pages I asked about" rather than "not a page".
    */
   detectObject(times?: number, timeout?: number, expect?: PageName[], goal?: PageName | ''): PageDef | null {
-    this.react(this.observe(times, timeout, expect, goal));
+    this.holdDepth++;
+    try {
+      this.react(this.observe(times, timeout, expect, goal));
+    } finally {
+      this.holdDepth--;
+      if (this.holdDepth === 0) {
+        this.dropFrame();
+      }
+    }
     return this.def;
+  }
+
+  /**
+   * As `detect`, also handing over the frame it answered from when no handler
+   * has touched the screen since -- null otherwise. The caller releases it.
+   */
+  detectWithFrame(times?: number, timeout?: number, expect?: PageName[]): { page: PageName, frame: NativeImage | null } {
+    this.holdDepth++;
+    let frame: NativeImage | null = null;
+    try {
+      this.react(this.observe(times, timeout, expect));
+      frame = this.untouchedFrame();
+      if (frame !== null) {
+        this.frame = null;
+      }
+    } finally {
+      this.holdDepth--;
+      if (this.holdDepth === 0) {
+        this.dropFrame();
+      }
+    }
+    return { page: this.page, frame: frame };
+  }
+
+  /**
+   * The frame the look in progress answered from, while it still shows the
+   * screen: no acting handler has run and no touch wrapper has touched since.
+   * Null outside a look (see `frame`). The router owns it -- never release it.
+   */
+  untouchedFrame(): NativeImage | null {
+    if (this.frame === null || this.lookActed || this.owner().touchedAt >= this.lookAt) {
+      return null;
+    }
+    return this.frame;
+  }
+
+  /**
+   * What the last look saw, when it can stand in for a new look over `expect`
+   * (undefined: the whole table): it scored the whole table or that same set, is
+   * at most `maxAgeMs` old, and nothing has touched the screen since. Null otherwise.
+   */
+  freshPage(maxAgeMs: number, expect?: PageName[]): PageName | null {
+    if ((this.lookExpect !== undefined && this.lookExpect !== expect)
+        || this.lookActed || this.owner().touchedAt >= this.lookAt
+        || Date.now() - this.lookAt > maxAgeMs) {
+      return null;
+    }
+    return this.lookPage;
+  }
+
+  private dropFrame(): void {
+    if (this.frame !== null) {
+      releaseImage(this.frame);
+      this.frame = null;
+    }
   }
 
   /** As `detectObject`, but the page's name -- `PageName.Unknown` when nothing matched. */
@@ -1203,11 +1376,12 @@ class PageRouter {
             throw new Error(sub.id + ' presses `' + step.anchor + '`, which entry '
               + (event.key === '' ? '(none)' : event.key) + ' does not carry');
           }
-          tsum.tap(at);
+          // A button this look found, so it lands even while the board is held.
+          tsum.tapButton(at);
           break;
         }
         case 'tapAt':
-          tsum.tap(step.at);
+          tsum.tapButton(step.at);
           break;
         case 'settle':
           tsum.settleScreen(step.ms);
@@ -1295,6 +1469,7 @@ class PageRouter {
         }
         if (acted) {
           stopped = true;
+          this.lookActed = true;
           event.stoppedBy = sub.id;
           logDebug(Log.Page.DispatchStopped, { page: event.page, stoppedBy: sub.id });
         }
@@ -1422,6 +1597,14 @@ class PageRouter {
   }
 
   /**
+   * `navigate` to a screen the caller taps straight off again: a waypoint, so
+   * none of an arrival's hold, settle or rest -- see `drive`.
+   */
+  navigateThrough(goal: PageName, abort?: () => boolean): boolean {
+    return this.drive(goal, true, abort);
+  }
+
+  /**
    * `navigate`, told whether this screen is the destination or only on the way.
    *
    * A waypoint is one the caller taps straight off again, so the ceremony that
@@ -1446,15 +1629,18 @@ class PageRouter {
 
     const guard = tsum.newStallGuard('navigate:' + goal);
     while (tsum.isRunning) {
+      const passAt = Date.now();
       if (!tsum.isAppOn()) {
         tsum.startApp();
       }
-      if (tsum.isStartupPhase && plan.startupWaitMs > 0) {
+      if (tsum.isStartupPhase && plan.startupWaitMs > 0 && !tsum.inBoot()) {
         // A budget, not a rest: a new event window still loading is moving,
         // and reading it mid-fade as whatever half-drawn thing it looks like is
         // what this guards against. Once it holds still the look below can be
         // trusted, however long that took -- the flat five seconds used to sit
         // on top of `startApp`'s own wait, every pass.
+        // Not while booting: those windows land on the hub, after the title,
+        // and the opening video never holds still, so it paid the full budget.
         tsum.settleScreen(plan.startupWaitMs);
       }
       // The one kind of look made with a goal: this is what offers the navigate
@@ -1504,7 +1690,11 @@ class PageRouter {
           { page: page, goal: goal });
       }
       tsum.checkStall(guard, this.page);
-      if (!waypoint && plan.restMs > 0) {
+      // The rest paces a pass that moved nothing. A mover that tapped this pass
+      // and then saw the screen hold still has waited already: in an hour on two
+      // emulators, all 14 friend-page rests came after one.
+      const settledMove = tsum.touchedAt >= passAt && tsum.stillSinceTouch(StillFreshMs);
+      if (!waypoint && plan.restMs > 0 && !settledMove) {
         tsum.sleep(plan.restMs);
       }
     }

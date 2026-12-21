@@ -47,6 +47,11 @@ interface ListSample {
   threshold: number;
   /** How many of the points must change before the list has moved. */
   minMoved: number;
+  /**
+   * When set, `dragList` also re-reads these points this far apart until two
+   * reads agree, so a list still bouncing at an end is not read as moved.
+   */
+  pollMs?: number;
 }
 
 /** A BGRA colour sample as returned by the image/colour APIs. */
@@ -207,6 +212,31 @@ type BoxDialog = 'confirm' | 'refused' | 'missed';
  */
 type BoxPurchaseOutcome = 'bought' | 'stuck' | 'soldOut' | 'noCoins' | 'tenRefused'
   | 'unavailable' | 'missed';
+
+/** The Item Store grid as drawn (`Tsum.readItemGrid`, src/itemStore.ts). */
+interface ItemGrid {
+  /** Eight per page, row by row. */
+  tiles: ItemTile[];
+  /** The gold tile's index, or -1. */
+  selected: number;
+  /** A page arrow is drawn that way. */
+  prev: boolean;
+  next: boolean;
+}
+
+/** The Item Store's detail panel (`Tsum.readItemDetail`). */
+interface ItemDetail {
+  /** One ticket drawn, not a stack. */
+  single: boolean;
+  /** Mean channel distance from the 5▸4 badge; at most `ItemStore.badgeMaxDistance` is a match. */
+  badge: number;
+}
+
+/**
+ * How one Item Store purchase went. `stuck` was paid for but the store did not
+ * come back; `missed` was not seen through (no confirmation, or no toast).
+ */
+type ItemPurchaseOutcome = 'bought' | 'stuck' | 'soldOut' | 'noMedals' | 'missed';
 
 /** One reference pixel used to fingerprint a page. */
 interface PageColor {
@@ -695,13 +725,6 @@ interface TsumPoint extends TsumTexture {
   b: number;
   g: number;
   r: number;
-  /**
-   * The centre's own colour, HSV off a light blur: what this tsum looks like
-   * with its neighbours kept out, where `b`/`g`/`r` above is the board-wide
-   * smear the clustering wants. Read per tsum by whatever must tell an
-   * overlay on one tsum from the tsum beside it (Elsa's ice).
-   */
-  local: Color;
   /** A large tsum's size against a normal one; absent on a normal tsum. */
   grow?: number;
 }
@@ -735,8 +758,6 @@ interface BoardPoint {
   tsumIdx: string;
   x: number;
   y: number;
-  /** `TsumPoint.local`, carried for per-tsum reads; absent on synthetic points. */
-  local?: Color;
   /** `TsumTexture.contrast`, likewise. */
   contrast?: number;
   /**
@@ -833,6 +854,10 @@ interface StatsRegion {
   /** Inclusive colour bounds as [r, g, b] -- reversed when handed to inRange. */
   lo: [number, number, number];
   hi: [number, number, number];
+  /** A stricter `lo`, tried on the same crop when `lo` reads nothing (see `baseCounters`). */
+  themedLo?: [number, number, number];
+  /** A floor under a themed band's own colour, for the last past-art retry (see `baseCounters`). */
+  bandLo?: [number, number, number];
   /** A '/' ends one number and starts the next ("5/10" reads [5, 10]). */
   slash?: boolean;
   /** Read the crop this many times the 540-wide template space, for small text. */
@@ -899,6 +924,8 @@ interface MyTsumEntry {
    * borrows the other's, or falls back to `short`, so every key reads.
    */
   names: {[build in GameBuild]: string};
+  /** The global build's own name, else our English one; '' when neither (then `names` borrows one). */
+  english: string;
   /** The signature through `myTsumPrepare`: centred, unit length, ready to dot. */
   vec: number[];
   /**
@@ -947,6 +974,13 @@ interface MyTsumMatch {
   score: number;
   /** `score` itself when the library holds one entry: there is no rival to beat. */
   margin: number;
+  /** The runner-up's id; '' when the library holds one entry. */
+  rival: string;
+  /**
+   * How far apart the winner and runner-up are in the library itself (1 minus
+   * their similarity): the most `margin` can be. 2 with no runner-up.
+   */
+  rivalGap: number;
 }
 
 /**
@@ -954,8 +988,40 @@ interface MyTsumMatch {
  * for the icon on it, plus whether that match may be believed.
  */
 interface MyTsumSelection extends MyTsumMatch {
-  /** Both `MyTsumPortrait.minScore` and `.minMargin` cleared. */
+  /** The match may be believed; `myTsumConfident` decides it for the pre-round icon. */
   confident: boolean;
+}
+
+/** A library tsum offered to the user for an icon the library could not name. */
+interface MyTsumCandidate {
+  short: string;
+  /** As the build in front prints it. */
+  name: string;
+}
+
+/**
+ * One pre-round icon the library could not name (`identifyMyTsum`), kept for
+ * the run so the same icon is asked about, and shot, once.
+ */
+interface MyTsumUnknown {
+  /** Run-unique, so the Quick Bar can tell one ask from the next. */
+  id: number;
+  /** The icon's signature through `myTsumPrepare`. */
+  vec: number[];
+  /** The library tsum nearest it; a read with another nearest is another icon. */
+  best: string;
+  /** When it was first seen (ms). */
+  since: number;
+  /** Its latest full-screen shot in stats/, '' when none was saved. */
+  shot: string;
+  /** The library's nearest tsums, best first: what the strip offers. */
+  candidates: MyTsumCandidate[];
+  /** What the user picked for it on the Quick Bar; '' until then. */
+  pick: string;
+  /** The user said it is none of the library's: not asked again this run. */
+  declined: boolean;
+  /** Pre-round arrivals while unnamed; a ✕ on the strip lasts until the next one. */
+  seen: number;
 }
 
 // --- Records (the heart-sender history) ---
@@ -1071,6 +1137,10 @@ interface StallGuard {
   restarts: number;
   /** The page `nav.noRoute` was last reported for, so a stall on one page says so once. */
   noRoute: PageName | '';
+  /** `Tsum#stallResets` when last checked: a direction request since starts the count over. */
+  resets: number;
+  /** The phone was told this stall gave up (`gapNotify`), so it is not told again every few minutes. */
+  notified: boolean;
 }
 
 // --- Click Assist (clickAssist.ts) ---
@@ -1262,7 +1332,19 @@ interface TsumConfig {
 
 interface Tsum {
   // --- tsum.ts ---------------------------------------------------------
-  init(detect: boolean): void;
+  init(): void;
+  placeGame(): void;
+  measureGameArea(): void;
+  gameAreaKnown(): boolean;
+  startGameAreaMeasure(): void;
+  gameAreaUnready(): string;
+  pauseForGameArea(): void;
+  readGameTop(): number;
+  trustGameArea(page: PageName): void;
+  loadGameArea(): boolean;
+  saveGameArea(): void;
+  holdBlindInput(where: string): void;
+  releaseBanners(): void;
   screenshot(): NativeImage;
   playScreenshotSquare(): NativeImage;
   toResizeXY(x: number, y: number): Point;
@@ -1273,7 +1355,10 @@ interface Tsum {
   getColorBlocks(img: NativeImage, xys: Coord[]): Color[][];
   toRealXY(x: number, y: number): Point;
   toRealXYs(xy: Coord): Point;
+  /** A board move: dropped while the board is held after a pause (`boardIsHeld`). */
   tap(xy: Coord, during?: number): void;
+  /** A press on a button a look has just found; lands even while the board is held. */
+  tapButton(xy: Coord, during?: number): void;
   tapDown(xy: Coord, during?: number): void;
   /** `wait` is the native `moveTo`'s: return once the game has taken the move. */
   moveTo(xy: Coord, during?: number, wait?: boolean): void;
@@ -1283,7 +1368,7 @@ interface Tsum {
    * drag changed. Shared by the friend list and the mailbox: both need "did it
    * actually move?", which is also both lists' end-of-list test.
    */
-  dragList(x: number, path: number[], settleMs: number, sample: ListSample): number;
+  dragList(x: number, path: number[], settleMs: number, sample: ListSample, leadMs?: number): number;
   /**
    * Blind escape from a screen nothing fingerprinted: cancel buttons, close
    * buttons, dpad + enter. Detection and the reaction to it live in
@@ -1291,6 +1376,13 @@ interface Tsum {
    * `nav.move.unknown` subscription calls and a few tasks call directly.
    */
   exitUnknownPage(): void;
+  /**
+   * Asks the user to direct the device off an unknown screen: not while the
+   * game starts up, and only once the screen has stayed unknown 10s and holds
+   * still. True when the screen is handled or given more time (Continue, the
+   * run stopped, a wait, a native dialog dismissed); false runs `exitUnknownPage`.
+   */
+  directUnknownPage(): boolean;
   isOnScreenshot(img: NativeImage, pageObject: Coord, colorDiff?: number): boolean;
   /**
    * Queue one line for the floating window's banner. See `showBanner`.
@@ -1320,6 +1412,8 @@ interface Tsum {
    * the new screen arrive.
    */
   settleScreen(maxMs?: number, leadMs?: number, spacingMs?: number): boolean;
+  /** `settleScreen` saw the screen move and then stop within `withinMs`, and no touch wrapper has touched it since. */
+  stillSinceTouch(withinMs: number): boolean;
   /**
    * Wait for the tsums to stop moving, up to `maxMs` (`BoardSettle.maxMs` when
    * omitted) and not before `minMs` (`BoardSettle.minMs`): `settleScreen`'s
@@ -1330,6 +1424,10 @@ interface Tsum {
   settleBoard(maxMs?: number, minMs?: number, onMoving?: () => void): boolean;
   /** `isRunning`, and no level-cap sweep waiting to take the screen (`yieldAsked`). */
   mayContinue(): boolean;
+  /** A round's board went out of sight and no look has seen it back yet. */
+  boardIsHeld(): boolean;
+  /** `isRunning` and the board not held: the rule every raw board touch checks first. */
+  mayTouchBoard(): boolean;
 
   // --- appLifecycle.ts -------------------------------------------------
   isAppOn(): boolean;
@@ -1344,6 +1442,28 @@ interface Tsum {
   awaitAppOff(): boolean;
   forceRestartApp(): boolean;
   taskTsumAppRestart(): void;
+  /** Whether the game (or GAP's own overlay) has focus, read now; true when it cannot tell. */
+  gameInFront(): boolean;
+  /** Start the boot phase (a launch, or a startup screen seen); a phase already running keeps its clock. */
+  beginBoot(): void;
+  /** The game is between launch and the hub, inside the budget. */
+  inBoot(): boolean;
+  /** In the boot phase, starting it if the game's process is younger than the budget (a restart this script did not make). */
+  catchUpBoot(): boolean;
+  /** End the boot phase on `page` (`bootEndPages`), and log how long it took. */
+  endBoot(page: PageName): void;
+
+  // --- gameHealth.ts ---------------------------------------------------
+  /** Log the game's newest exit record once (`app.exit`); `seen` is where the script noticed. */
+  checkGameExit(seen: string): void;
+  /** At round start: clear the round's health sample and take the CPU baseline. */
+  resetRoundHealth(): void;
+  /** Each play-loop turn: sample the frame rate and CPU share once, mid-round. */
+  sampleRoundHealth(): void;
+  /** At game over: log the round's `app.health` line. */
+  logRoundHealth(): void;
+  /** One tap through a startup screen nothing fingerprinted: a native dialog first, else TAP TO START. */
+  tapThroughBoot(): void;
 
   // --- board.ts --------------------------------------------------------
   linkTsums(path: Point[]): void;
@@ -1405,6 +1525,14 @@ interface Tsum {
   boardScaleTrend: number;
   /** Until when `waitOutEdgeWash` skips waiting, after a wait that ran out. */
   edgeWashBackoffUntil: number;
+  /** Bumped after each user direction request; the stall guard starts over on it. */
+  stallResets: number;
+  /** An unknown screen found no director this run (logged once). */
+  directNoneLogged: boolean;
+  /** When the last direction request on an unknown screen timed out; 0 when none is pending. */
+  directTimedOutAt: number;
+  /** Game restarts this boot for a dialog with no buttons (`tryDismissDialog`). */
+  blankDialogRestarts: number;
   updateBoardScale(grayImg: NativeImage): void;
   waitOutEdgeWash(grayImg: NativeImage): boolean;
   scanBoardQuick(): BoardPoint[];
@@ -1422,14 +1550,25 @@ interface Tsum {
    * announces. See `openRound` in play.ts.
    */
   openRound(): void;
-  confirmGameOver(): boolean;
+  /** Over, Playing (the board came back) or Lost (the game restarted). */
+  confirmGameOver(): RoundLook;
   /**
    * One liveness look at the round, carrying the debounce in `hud`. Stamps
-   * `roundEndedAt` and emits `round.over` on the turn it answers `Over`.
+   * `roundEndedAt` and emits `round.over` on the turn it answers `Over`;
+   * `Lost` stamps nothing.
    */
   watchRoundEnd(hud: HudWatch): RoundLook;
+  /** Whether the game has left the front; reads focus at most once a second. */
+  gameAway(): boolean;
+  /** Mid-round, the game is not in front: hold the board and wait for it to come back. True if it came back as a new process. */
+  awaitGameBack(): boolean;
+  /** Whether the game is a different process from the round's own; false when unknown. */
+  gameProcessChanged(): boolean;
+  /** The game restarted under the round: log it and drop the round (no stats row). */
+  loseRound(by: string, page: PageName | null): RoundLook;
   /** What is left of the between-rounds delay, in ms; 0 when none is running. */
   roundDelayRemainingMs(): number;
+  roundPlayedUntil(): number;
   /**
    * At a round's tail: ends the run if "Stop after this round" is armed, else
    * counts the round toward "Stop after games". True if either fired.
@@ -1502,6 +1641,8 @@ interface Tsum {
   waitOutHeartNetwork(ms: number): void;
   /** Recheck a drag that did not move; true when the list moved after all. */
   friendListMovesAfterAll(down: boolean, sendFailed: boolean): boolean;
+  /** Whether the end the sweep is heading for is on screen: the invite banner, or rank 1. */
+  friendListEndInView(down: boolean): boolean;
   /** Tap one heart and see it through the gift dialog and the toast. */
   sendOneHeart(heart: Point): boolean;
   /** Tap the "Heart sent!" toast away, again if the first tap was lost. */
@@ -1577,6 +1718,8 @@ interface Tsum {
   readTsumFavorite(): boolean;
   /** The Tsum List export. False only when it stood aside for a round. */
   taskExportTsumList(): boolean;
+  /** After a level-cap raise: write the panel's tsum's new level and cap into the list file. */
+  noteRaisedLevelCap(): void;
   /** How many of the eight cards are still loading placeholders. */
   collectionLoadingCards(): number;
   /** Wait for the grid's placeholder cards to load; false when they did not in time. */
@@ -1640,10 +1783,36 @@ interface Tsum {
   buyBoxes(box: BoxType, size: BoxPurchaseSize, maxPurchases: number): LogFields | null;
   /** True once the sweep has run; false when it stood aside for a round in progress. */
   taskBuyBoxes(): boolean;
-  /** Buy Open Capsule's loop. The fields for `Log.Box.End`, or null when the run stopped. */
-  buyOpenCapsule(): LogFields | null;
+  /** Buy Open Capsule's loop (`tenTimes`: Buy Open Box 10-Time's). The fields for `Log.Box.End`, or null when the run stopped. */
+  buyOpenCapsule(tenTimes: boolean): LogFields | null;
   /** True once it has run; false when it stood aside for a round in progress. */
-  taskBuyOpenCapsule(): boolean;
+  taskBuyOpenCapsule(tenTimes: boolean): boolean;
+
+  // --- itemStore.ts ----------------------------------------------------
+  /** The Item Store grid: each tile's state, the selected one (-1: none), and the paging arrows. Captures when `img` is omitted. */
+  readItemGrid(img?: NativeImage): ItemGrid;
+  /** The detail panel: one ticket or not, and the badge's distance from the 5▸4 one. */
+  readItemDetail(img: NativeImage): ItemDetail;
+  /** Does the detail panel on `img` show the 5▸4 Ticket ×1? */
+  readItemIs5to4(img: NativeImage): boolean;
+  /** Which paging arrows are drawn, looked for over about a second. */
+  readItemArrows(): {prev: boolean; next: boolean};
+  /** Wait for the grid's tiles to be drawn. */
+  awaitItemGrid(timeoutMs: number): boolean;
+  /** Put the store on its Item Store tab, items drawn. False when it would not open. */
+  openItemStore(): boolean;
+  /** Tap tile `index` of the page in front; true when the panel then shows the 5▸4 Ticket ×1. */
+  selectItemTile(page: number, index: number): boolean;
+  /** Select the 5▸4 Ticket ×1, walking the grid if it is not already selected. */
+  selectItem5to4(): boolean;
+  /** After OK: tap the "Purchase complete" toast away. */
+  leaveItemToast(): ItemPurchaseOutcome;
+  /** Buy the selected 5▸4 Ticket ×1 once. `purchase` / `limit` are log fields. */
+  buyOneItem(purchase: number, limit: number): ItemPurchaseOutcome;
+  /** The Buy 5▸4 Tickets loop. The fields for `Log.Item.End`, or null when the run stopped. */
+  buy5to4(count: number): LogFields | null;
+  /** True once it has run; false when it stood aside for a round in progress. */
+  taskBuy5to4(): boolean;
 
   // --- fever.ts --------------------------------------------------------
   /**
@@ -1714,6 +1883,8 @@ interface Tsum {
   tapDialogButtonViaUi(box: DialogBox): boolean;
   dialogChanged(box: DialogBox): boolean;
   tryDismissDialog(box: DialogBox, hint?: Coord): boolean;
+  /** Force-restart the game if an empty native dialog (no text, no buttons) is up. */
+  restartOnBlankDialog(): boolean;
   dismissSystemDialog(hint?: Coord): boolean;
   saveDebugScreenshot(tag: string): void;
   newStallGuard(where: string): StallGuard;
@@ -1727,8 +1898,8 @@ interface Tsum {
    * Never an empty array -- an empty region reads as null.
    */
   readStatsNumbers(region: StatsRegion): number[] | null;
-  /** As readStatsNumber, but re-reads until the same value comes back twice. */
-  readSettledStatsNumber(region: StatsRegion): number | null;
+  /** As readStatsNumber for several fields, re-reading each until the same value comes back twice. */
+  readSettledStatsNumbers(regions: StatsRegion[]): (number | null)[];
   beginRoundStats(): void;
   /** Read the coin counter off the level-up screen; see `record.baseCoins`. */
   sampleBaseCoins(): void;
@@ -1756,6 +1927,7 @@ interface Tsum {
   selectedTsum(): MyTsumSelection | null;
   /** Read the pre-round button icon and set `myTsum`; see `record.myTsum`. */
   identifyMyTsum(): void;
+  applyAutoSkillLevel(short: string): void;
 
   // --- clickAssist.ts --------------------------------------------------
   findTouchDevice(): TouchDevice | null;
@@ -1767,25 +1939,6 @@ interface Tsum {
   useCinderellaSkill(activatedAt?: number): void;
   /** `timing` defaults to the 60fps table; see CptLyTiming in skills/cptLy.ts. */
   useCptLySkill(activatedAt?: number, timing?: CptLyTiming): void;
-
-  // --- skills/coronationElsa.ts ----------------------------------------
-  /** Set off the pile: aimed taps down the sorted pile, then its bubbles. */
-  elsaBurstFrozen(frozen: BoardPoint[]): number;
-  /**
-   * One settled capture (a mid-fall or bubbled ice-free look is retaken, a
-   * bounded number of times), split into free tsums and ice, plus what a drag
-   * must keep away from. `expected` is the settle gate's board population.
-   */
-  elsaLook(closesAt: number, expected?: number):
-    { free: BoardPoint[], iced: BoardPoint[], obstacles: {x: number, y: number, pad?: number}[],
-      waits: number, pops: number, popped: number };
-  /**
-   * Play the freeze window as a sweep: chain after chain on the lowest free
-   * row, one look per chain, until the window is nearly out; then one break
-   * and the bomb it leaves popped. `expectTsums` seeds the settle gate with
-   * the pre-activation board's size.
-   */
-  useCoronationElsaSkill(activatedAt?: number, expectTsums?: number): void;
 
   // --- skills/formalBeast.ts -------------------------------------------
   /**
@@ -1812,6 +1965,7 @@ interface Tsum {
   /** The sampled bubble template, or null if no bubble appeared in time. */
   tiaraWaitForDream(timeoutMs: number): number[] | null;
   tiaraPick(scan: TiaraScan): TiaraMatch | null;
+  tiaraSaveMissFrame(why: string): void;
   useTiaraMinniePlusSkill(): number;
 }
 
@@ -1827,7 +1981,8 @@ declare const enum KeyCode {
 // no native behind it typechecks and throws ReferenceError at run time: the
 // old API's getImageWidth/Height did, mid-drag, on 2026-09-23.
 declare function sleep(ms: number): void;
-declare function tap(x: number, y: number, during?: number): void;
+/** `holdMs`: how long the finger stays down (GAP 4.0+; default 40, an older host ignores it). */
+declare function tap(x: number, y: number, during?: number, holdMs?: number): void;
 declare function tapDown(x: number, y: number, during?: number): void;
 declare function tapUp(x: number, y: number, during?: number): void;
 /**
@@ -1902,6 +2057,14 @@ declare function getDeviceName(): string;
  */
 declare function setReadTop(y: number): void;
 /**
+ * Hides every window GAP draws over the game for at most `ms` (the host caps
+ * it at 3000), returning once a frame without them is on screen; false when it
+ * could not. `0` brings them back. The host restores them by itself at the cap
+ * and when the run ends. GAP 4.16: reach for it behind
+ * `typeof hideOverlay === 'function'`. `Tsum.prototype.readGameTop` is the one caller.
+ */
+declare function hideOverlay(ms: number): boolean;
+/**
  * Shell as uid 2000. Prefer the named calls below: the host composes the
  * command, which is steadier across devices, and GAP may gate this.
  */
@@ -1918,6 +2081,13 @@ declare function listDir(path: string): string[];
 declare function removeFile(path: string, recursive: boolean): boolean;
 /** Creates `to`'s parents; overwrites. */
 declare function copyFile(from: string, to: string): boolean;
+/**
+ * Writes `paths` into a new zip, each entry named by its basename: how many, or
+ * -1 with nothing written (the zip exists, a file is missing, a name repeats).
+ * `level` is zlib's 0-9, default 6. GAP 4.15+: reach it behind
+ * `typeof zipFiles === 'function'`.
+ */
+declare function zipFiles(zipPath: string, paths: string[], level?: number): number;
 
 /**
  * This device's own folder under the storage root, created on demand:
@@ -2068,6 +2238,26 @@ declare function showBanner(message: string, duration?: number, plays?: number):
  * `typeof pauseScript === 'function'`.
  */
 declare function pauseScript(): void;
+
+/**
+ * Asks the engine to restart the device (GAP Companion's Restart device).
+ * `optsJson`: `{reason: "workflow"|"slow", minUptimeMin?, workflow?: {id, rev,
+ * at: {loop, index}}}`; `workflow.at` is where the workflow resumes afterwards.
+ * Answers JSON `{ok: true, comesBack: "boot"|"host"}` (the engine then stops
+ * the run and reboots) or `{ok: false, error: "restart-…"}`. Same gate as
+ * `execute()`. Newer than the rest: the workflow runner (src/gapWorkflow.ts)
+ * reaches it through `globalThis`, only when it is there.
+ */
+declare function gapRestartDevice(optsJson: string): string;
+
+/**
+ * The engine's speed check: frames per second and capture time since
+ * `sinceMs`, against the baseline taken after the last restart. `optsJson`:
+ * `{sinceMs?, fpsDropPct?, captureRisePct?, minFps?, maxCaptureMs?, sustainMin?}`
+ * (missing = the device's restart-rules.json). Answers JSON `{ok, slow, why,
+ * fps, captureMs, minutes, base}`. Newer than the rest, like `gapRestartDevice`.
+ */
+declare function gapPerf(optsJson: string): string;
 
 /**
  * Broadcast one of this script's own events to tooling outside the device.

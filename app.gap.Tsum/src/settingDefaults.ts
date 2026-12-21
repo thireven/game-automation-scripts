@@ -8,6 +8,7 @@
 var SettingDefaults: Readonly<Settings> = {
   [SettingKey.SkillType]: SkillType.Burst,
   [SettingKey.SkillLevel]: 6,
+  [SettingKey.AutoSkillLevel]: true,
   [SettingKey.LorcanaCard]: false,
   [SettingKey.SkillAutoTap]: true,
   [SettingKey.SkillSettleMs]: 0,
@@ -39,6 +40,8 @@ var SettingDefaults: Readonly<Settings> = {
   [SettingKey.PrioritizeMyTsum]: true,
   [SettingKey.BubbleStrategy]: BubbleStrategy.OneMidChain,
   [SettingKey.HoldBubblesLastFeverSec]: 0,
+  [SettingKey.CoinTarget]: 0,
+  [SettingKey.CoinTargetAlwaysSkill]: false,
   [SettingKey.UseFan]: false,
   [SettingKey.UnlockLevelHoursWait]: 0,
   [SettingKey.AutoUnlockMyTsumLevel]: false,
@@ -46,7 +49,7 @@ var SettingDefaults: Readonly<Settings> = {
   [SettingKey.BuyBoxType]: BoxType.Premium,
   [SettingKey.BuyBoxSize]: BoxPurchaseSize.One,
   [SettingKey.BuyBoxMaxPurchases]: 10,
-  [SettingKey.SpecialScreenRatio]: false,
+  [SettingKey.Buy5to4Count]: 50,
   [SettingKey.DeviceFps]: 60,
   [SettingKey.AutoLaunchApp]: true,
   [SettingKey.GameRegion]: GameRegion.Auto,
@@ -66,3 +69,9 @@ var SettingDefaults: Readonly<Settings> = {
   [SettingKey.CollectUnknownScreens]: false,
   [SettingKey.PageHistoryDepth]: 20,
 };
+
+/** The Coin Target row's ceiling, shared by the page and the Quick Bar's clamp. */
+var CoinTargetMax = 99999;
+
+/** Most 5▸4 Tickets one Buy 5▸4 Tickets run buys: the row's ceiling, the clamp's and the flow's. */
+var Buy5to4Max = 500;

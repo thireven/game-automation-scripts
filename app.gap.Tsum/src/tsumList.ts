@@ -26,6 +26,8 @@
 // GAP Companion workflow's `tsums` option list reads (src/workflow.ts). Keyed by the
 // device id rather than the name in the CSV's `device` column, because names
 // need not be unique and the storage folder may be seen by more than one install.
+// A level-cap raise (levelCap.ts) updates that tsum's level and cap in it
+// (`noteRaisedLevelCap`).
 // ---------------------------------------------------------------------------
 
 /** 797 tsums is 100 pages; a runaway guard. */
@@ -133,13 +135,17 @@ function tsumListReadPair(ts: Tsum, region: StatsRegion): number[] | null {
   return null;
 }
 
-/** The detail panel's level and skill, each `[now, max]` or null. */
-Tsum.prototype.readTsumDetail = function() {
+/** The detail panel's level `[now, cap]`, or null. */
+function tsumListReadLevel(ts: Tsum): number[] | null {
   const r = TsumListRegions;
   // The level row moves right to make room for the raise-cap padlock.
-  const dx = this.collectionOffersRaise() ? r.levelCappedDx : 0;
-  const level = Object.assign({}, r.level, {x: r.level.x + dx});
-  return {level: tsumListReadPair(this, level), skill: tsumListReadPair(this, r.skill)};
+  const dx = ts.collectionOffersRaise() ? r.levelCappedDx : 0;
+  return tsumListReadPair(ts, Object.assign({}, r.level, {x: r.level.x + dx}));
+}
+
+/** The detail panel's level and skill, each `[now, max]` or null. */
+Tsum.prototype.readTsumDetail = function() {
+  return {level: tsumListReadLevel(this), skill: tsumListReadPair(this, TsumListRegions.skill)};
 }
 
 /**
@@ -159,6 +165,8 @@ Tsum.prototype.identifyCollectionTsum = function() {
     build: match.build,
     score: match.score,
     margin: match.margin,
+    rival: match.rival,
+    rivalGap: match.rivalGap,
     confident: match.score >= TsumListPortrait.minScore && match.margin >= TsumListPortrait.minMargin
   };
   if (byPortrait !== null && byPortrait.confident) {
@@ -251,7 +259,8 @@ function tsumListMatchName(ts: Tsum, build: GameBuild): MyTsumSelection | null {
   const vec = tsumListNamePrepare(read.sig);
   let best = -2;
   let second = -2;
-  let winner = '';
+  let winner = -1;
+  let runnerUp = -1;
   for (let i = 0; i < lib.length; i++) {
     if (lib[i].build !== build) {
       continue;
@@ -262,22 +271,27 @@ function tsumListMatchName(ts: Tsum, build: GameBuild): MyTsumSelection | null {
     }
     if (dot > best) {
       second = best;
+      runnerUp = winner;
       best = dot;
-      winner = lib[i].short;
+      winner = i;
     } else if (dot > second) {
       second = dot;
+      runnerUp = i;
     }
   }
-  if (winner === '') {
+  if (winner < 0) {
     return null;
   }
+  const short = lib[winner].short;
   const margin = second < -1 ? best : best - second;
   return {
-    short: winner,
-    full: tsumListDisplayName(winner, build),
+    short: short,
+    full: tsumListDisplayName(short, build),
     build: build,
     score: best,
     margin: margin,
+    rival: runnerUp < 0 ? '' : lib[runnerUp].short,
+    rivalGap: runnerUp < 0 ? 2 : 1 - myTsumSimilarity(lib[winner].vec, lib[runnerUp].vec),
     confident: best >= TsumListName.minScore && margin >= TsumListName.minMargin
   };
 }
@@ -291,6 +305,28 @@ function tsumListDisplayName(short: string, build: GameBuild): string {
     }
   }
   return short;
+}
+
+/** English names by id, off the pre-round library; built on first use. */
+var tsumListEnglishCache: { [short: string]: string } | null = null;
+
+/**
+ * `short`'s English name for the companion app, beside `shown` (the name the
+ * build prints). Null when it has none or it is the same, as on the global build.
+ */
+function tsumListEnglish(short: string, shown: string): string | null {
+  if (tsumListEnglishCache === null) {
+    const cache: { [short: string]: string } = {};
+    const lib = myTsumLibrary();
+    for (let i = 0; i < lib.length; i++) {
+      if (lib[i].english !== '') {
+        cache[lib[i].short] = lib[i].english;
+      }
+    }
+    tsumListEnglishCache = cache;
+  }
+  const en = short !== '' ? tsumListEnglishCache[short] : undefined;
+  return en !== undefined && en !== shown ? en : null;
 }
 
 /**
@@ -670,6 +706,7 @@ Tsum.prototype.taskExportTsumList = function() {
 /**
  * Tap card `slot` and wait out the portrait's animation. True once the card
  * reads gold (selected); a tap swallowed by an animation is tried again.
+ * Also used by add-ons.
  */
 function tsumListSelectCard(run: Tsum, slot: number): boolean {
   let selected = false;
@@ -685,7 +722,7 @@ function tsumListSelectCard(run: Tsum, slot: number): boolean {
 /**
  * Turn to the next page, or the previous one with `back`. A turn is proved by
  * the first card's portrait changing; a tap that landed mid-animation turns
- * nothing, so it is tried again.
+ * nothing, so it is tried again. Also used by add-ons.
  */
 function tsumListTurnPage(run: Tsum, back?: boolean): boolean {
   const before = run.myTsumSignature(tsumListCellRect(0));
@@ -709,7 +746,9 @@ function tsumListCellRect(slot: number): MyTsumRect {
 interface TsumListFile {
   at: string;
   build: GameBuild;
-  tsums: { order: number; tsum: string; name: string; favorite: boolean }[];
+  /** `level`, `levelCap`, `skillMax`: null in a file from before they were kept, or unread. */
+  tsums: { order: number; tsum: string; name: string; favorite: boolean; level: number | null;
+    levelCap: number | null; skill: number | null; skillMax: number | null }[];
 }
 
 /** Where this device's list file is; '' on a host without the natives. */
@@ -722,20 +761,59 @@ function tsumListFilePath(): string {
 
 /** Writes this device's list file from a whole export. Never throws. */
 function tsumListSaveFile(rows: TsumListRow[], build: GameBuild): void {
-  const path = tsumListFilePath();
-  if (path === '') {
-    return;
-  }
   const file: TsumListFile = { at: new Date().toISOString(), build: build, tsums: [] };
   for (let i = 0; i < rows.length; i++) {
-    file.tsums.push({ order: rows[i].order, tsum: rows[i].tsum, name: rows[i].name, favorite: rows[i].favorite === true });
+    file.tsums.push({ order: rows[i].order, tsum: rows[i].tsum, name: rows[i].name, favorite: rows[i].favorite === true,
+      level: rows[i].level, levelCap: rows[i].levelCap, skill: rows[i].skill, skillMax: rows[i].skillMax });
+  }
+  if (tsumListWriteFile(file)) {
+    logInfo(Log.TsumList.FileWritten, 'Saved the Tsum list for workflows',
+      { file: tsumListFilePath(), tsums: rows.length });
+  }
+}
+
+/** Writes `file` as this device's list file; false (logged) when it could not. */
+function tsumListWriteFile(file: TsumListFile): boolean {
+  const path = tsumListFilePath();
+  if (path === '') {
+    return false;
   }
   try {
     writeFile(path, JSON.stringify(file));
-    logInfo(Log.TsumList.FileWritten, 'Saved the Tsum list for workflows',
-      { file: path, tsums: rows.length });
+    return true;
   } catch (e) {
     logWarn(Log.TsumList.WriteFailed, 'Could not write the Tsum list', { file: path, errorText: String(e) });
+    return false;
+  }
+}
+
+/**
+ * After a level-cap raise, while the detail panel still shows the raised tsum:
+ * write its new level and cap into the list file, so the companion's level
+ * chips need no new export. Reads nothing without a list file that has levels.
+ * Skips a tsum it cannot name, one not listed exactly once, and a cap read
+ * lower than the list's (a misread or the wrong tsum). `at` keeps the export's date.
+ */
+Tsum.prototype.noteRaisedLevelCap = function() {
+  const file = tsumListLoadFile();
+  if (file === null || file.build !== this.gameBuild() || !file.tsums.some((r) => r.level !== null)) {
+    return;
+  }
+  const id = this.identifyCollectionTsum();
+  const level = tsumListReadLevel(this);
+  const rows = id === null || !id.confident ? [] : file.tsums.filter((r) => r.tsum === id.short);
+  const row = rows.length === 1 ? rows[0] : null;
+  if (row === null || level === null || (row.levelCap !== null && level[1] < row.levelCap)) {
+    logDebug(Log.TsumList.RaiseSkipped, {tsum: id === null ? null : id.short, confident: id !== null && id.confident,
+      rows: rows.length, read: level, listedCap: row === null ? null : row.levelCap});
+    return;
+  }
+  const was = [row.level, row.levelCap];
+  row.level = level[0];
+  row.levelCap = level[1];
+  if (tsumListWriteFile(file)) {
+    logInfo(Log.TsumList.RaiseNoted, 'Updated the Tsum List with the raised level cap',
+      {tsum: row.tsum, level: row.level, levelCap: row.levelCap, was: was});
   }
 }
 
@@ -752,16 +830,98 @@ function tsumListLoadFile(): TsumListFile | null {
       return null;
     }
     const tsums: TsumListFile['tsums'] = [];
+    const num = (v: unknown) => typeof v === 'number' ? v : null;
     for (let i = 0; i < parsed.tsums.length; i++) {
       const row = parsed.tsums[i];
       if (row !== null && typeof row === 'object' && typeof row.order === 'number'
           && typeof row.tsum === 'string') {
         tsums.push({ order: row.order, tsum: row.tsum, name: typeof row.name === 'string' ? row.name : '',
-          favorite: row.favorite === true });
+          favorite: row.favorite === true, level: num(row.level), levelCap: num(row.levelCap),
+          skill: num(row.skill), skillMax: num(row.skillMax) });
       }
     }
     return { at: String(parsed.at || ''), build: parsed.build, tsums: tsums };
   } catch (e) {
     return null;
   }
+}
+
+// --- Auto Set Skill Level --------------------------------------------------
+//
+// The skill level of the MyTsum the pre-round screen shows selected, read from
+// the list file instead of typed. Only a whole export writes the file, and a
+// file from before it held levels has none -- `tsumListStatus` calls that
+// `Old`, and asks for an export just as a missing file does.
+
+/** A list older than this gets a suggestion to export again. */
+const TsumListStaleMs = 7 * 24 * 60 * 60 * 1000;
+
+/** What `tsumListStatus` says about the list file. `Old` = exported before levels were kept. */
+const enum TsumListState {
+  Missing = 'missing',
+  Old = 'old',
+  Stale = 'stale',
+  Fresh = 'fresh'
+}
+
+/** The list file's state and age in whole days (0 when missing). */
+function tsumListHealth(): { state: TsumListState; days: number } {
+  const file = tsumListLoadFile();
+  if (file === null) {
+    return { state: TsumListState.Missing, days: 0 };
+  }
+  let hasLevels = false;
+  for (let i = 0; i < file.tsums.length && !hasLevels; i++) {
+    hasLevels = file.tsums[i].skill !== null;
+  }
+  const at = Date.parse(file.at);
+  const days = isNaN(at) ? 0 : Math.floor((Date.now() - at) / 86400000);
+  if (!hasLevels) {
+    return { state: TsumListState.Old, days: days };
+  }
+  return { state: !isNaN(at) && Date.now() - at > TsumListStaleMs ? TsumListState.Stale : TsumListState.Fresh, days: days };
+}
+
+/**
+ * A global the settings page asks (through `runScriptCallback`) before it
+ * starts a run with Auto Set Skill Level on. Returns JSON `{state, days}`.
+ */
+// noinspection JSUnusedGlobalSymbols
+function tsumListStatus(): string {
+  return JSON.stringify(tsumListHealth());
+}
+
+/** The list's skill level for tsum `short`, or null when it is not listed or its level was unread. */
+function tsumListSkillOf(short: string): number | null {
+  const file = tsumListLoadFile();
+  let best: number | null = null;
+  for (let i = 0; file !== null && i < file.tsums.length; i++) {
+    const row = file.tsums[i];
+    if (row.tsum === short && row.skill !== null && (best === null || row.skill > best)) {
+      best = row.skill;
+    }
+  }
+  return best;
+}
+
+/**
+ * Sets the skill level from the list for the tsum `short` that was just
+ * identified. The run's settings object takes it too, because the round's stats
+ * are copied from that and the level recorded there matters. A tsum the list
+ * lacks keeps the level already in force.
+ */
+Tsum.prototype.applyAutoSkillLevel = function(short) {
+  if (!this.autoSkillLevel) {
+    return;
+  }
+  const level = tsumListSkillOf(short);
+  if (level === null) {
+    logWarn(Log.TsumList.SkillMissing, 'The Tsum List has no skill level for this tsum', {tsum: short, keptLevel: this.skillLevel});
+    return;
+  }
+  this.skillLevel = Math.max(1, Math.min(6, level));
+  if (this.settings !== undefined) {
+    quickBarRecord(this.settings, SettingKey.SkillLevel, this.skillLevel);
+  }
+  logInfo(Log.TsumList.SkillApplied, {tsum: short, skillLevel: this.skillLevel});
 }

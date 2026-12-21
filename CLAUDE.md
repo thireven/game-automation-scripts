@@ -2,7 +2,9 @@
 index: which file owns what, which document already answers a question, where a
 given name is defined, and what the invariants are. One read of it replaces most
 of a scan, and it is checked against the tree by `npm run map:check`, so it is
-current. Anything it does not cover is worth adding to it once found.
+current. Its per-file detail is `app.gap.Tsum/SOURCEMAP.md`: grep that for the
+row you need rather than reading it whole. Anything neither covers is worth
+adding once found.
 
 These scripts target **General Automation Platform** (source at `../general-automation-app`),
 and only that. Feel free to perform updates in that folder as needed.
@@ -70,6 +72,16 @@ half of that in `findLargeTsums`, and about 30% of a single-pass page sweep's
 own time. A JIT engine runs this code ~10× faster but would save only a few
 percent, so a hot kernel moves to a host native rather than the engine changing.
 
+**Work for one tsum's skill stays inside that skill until it is proven
+harmless everywhere else.** If a new mechanism is added for one skill, any
+shared code it touches (play loop, `linkTsums`, scans, bubble taps,
+`skillCore`) runs it only while that skill is in play, behind a flag or check
+that is off for every other tsum. Make it general only after long runs on other
+tsums show no drop in coins. Why: 6.0a21's clearing ledger was built for
+Rapunzel+ but recorded on every drag for every tsum, nothing pruned it, and
+every long run lost coins hour by hour until restart (up to 75% by the end).
+Isolated, the same bug would have hurt only Rapunzel+.
+
 **This is a Windows checkout, so do file work with the Read/Edit/Write/Grep
 tools, not with `cat`, `sed`, heredocs or `grep` through Bash.** Those tools
 talk to the filesystem directly, with no shell quoting layer in between. Three
@@ -92,10 +104,10 @@ not renormalize a file whose committed blob already has CRLF — that is git's
 anti-churn guard, and clearing it needs the working tree converted by hand.
 
 Automatically commit changed files with a succinct message.
-**Version branches merge forward.** Release branches are named for their version
-(`4.0`, `5.0`, `6.0`, ...). A commit to one also belongs in every higher one: merge
-it up a step at a time (`5.0` into `6.0`, then `6.0` into the next), fixing any
-conflict on the higher branch, and push them together. Never merge a higher
+**All work goes on `6.0`; `5.0` is frozen.** Never commit to `5.0`, merge it into
+or out of anything, or cut it: leave it alone. Release branches are named for their
+version (`4.0`, `5.0`, `6.0`, ...); when a later one opens, merge `6.0` forward into
+it a step at a time, fixing any conflict on the higher branch. Never merge a higher
 branch down. A lower version's changelog entry stays in its own section.
 Only code moves up: a version bump (the `package.json` version and the changelog
 section it opens) stays on its own branch. Mark it merged on the higher branch
@@ -115,4 +127,7 @@ machinery all go in the sections below it. Lay the Summary out as `**Additions**
 (bullets under an italic `*Area*` line each) then `**Fixes**` (flat bullets):
 the release note and the Discord post render it as written.
 For new skills and settings, a running list of things added should be kept and marked as used or not so that a cleanup step at the end can remove all things that were added that are no longer needed in the final product.
+A new skill also goes on the stats sites, or they show its raw id: its name in
+`../tsum-stats/ui/src/lib/util.js` (`SKILLS`) and a share-code sync there. The
+steps are under **To add a skill** in `app.gap.Tsum/DEVELOPMENT.md`.
 **Deployments** (local, testers, production, any repo): read `../tools/DEPLOYMENTS.md` first.

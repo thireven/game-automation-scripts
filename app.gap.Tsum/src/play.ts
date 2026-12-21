@@ -51,7 +51,8 @@ Tsum.prototype.checkGameItem = function() {
     try {
       for (let i = 0; i < Button.outGameItems.length; i++) {
         const c = this.getColor(img, Button.outGameItems[i]);
-        if (c.b > 128) { // off
+        const state = bonusToggleState(c);
+        if (state === null ? c.b > 128 : !state) { // off
           if (isItemsOn[i]) {
             this.tap(Button.outGameItems[i]);
             isChange = true;
@@ -84,32 +85,72 @@ Tsum.prototype.checkGameItem = function() {
 
 /** The toggle's cost pill has become the pink free-item badge. */
 Tsum.prototype.isBonusItemLocked = function(img, index) {
-  const c = this.getColor(img, Button.outGameItemBadges[index]);
-  return c.r > 170 && c.g < 110;
+  const isPink = (c: Color) => c.r > 170 && c.g < 110;
+  return isPink(this.getColor(img, Button.outGameItemBadges[index]))
+    || isPink(this.getColor(img, Button.outGameItemBadgeTops[index]));
+}
+
+/**
+ * A toggle's state off its colour: gold is on, blue is off. Null for anything
+ * else -- the grey "Coming Soon" placeholder the slots show for ~350ms while the
+ * item list loads (the page fingerprint already passes then), or the "Loading"
+ * bubble drifting over them.
+ */
+function bonusToggleState(c: Color): boolean | null {
+  if (c.r > 200 && c.b < 110) {
+    return true;
+  }
+  if (c.r < 120 && c.b > 165) {
+    return false;
+  }
+  return null;
 }
 
 /** How long the free-item popup gets to clear before it is tapped away. */
 const BonusPopupWaitMs = 1500;
 
 /**
- * A frame of the pre-round screen with nothing over it, or null if it does not
- * come back. The free-item popup dims the whole screen for about a second; it
- * is waited out, then tapped away once on the caption box.
+ * A frame of the pre-round screen with nothing over it and every toggle drawn,
+ * or null if it does not come back. The free-item popup dims the whole screen
+ * for about a second; it is waited out, then tapped away once on the caption
+ * box. A screen that stays up with a toggle unreadable for the whole wait
+ * returns its last frame, read as before.
  */
 Tsum.prototype.awaitBonusItems = function() {
   const pages = Page as PageMap;
   for (let attempt = 0; attempt < 2; attempt++) {
     const deadline = Date.now() + BonusPopupWaitMs;
+    let undrawn: NativeImage | null = null;
     do {
       const img = this.screenshot();
+      let isStart = false;
       for (const key in pages) {
         if (pages[key].name === PageName.StartPage && gPages.score(this, img, key, pages[key]).pass) {
-          return img;
+          isStart = true;
+          break;
         }
       }
-      releaseImage(img);
-      this.sleep(250);
+      if (isStart && this.getColors(img, Button.outGameItems).every(c => bonusToggleState(c) !== null)) {
+        if (undrawn !== null) {
+          releaseImage(undrawn);
+        }
+        return img;
+      }
+      if (undrawn !== null) {
+        releaseImage(undrawn);
+        undrawn = null;
+      }
+      if (isStart) {
+        undrawn = img;
+      } else {
+        releaseImage(img);
+      }
+      this.sleep(150);
     } while (this.isRunning && Date.now() < deadline);
+    if (undrawn !== null) {
+      logDebug(Log.Play.BonusItemsUndrawn, {});
+      return undrawn;
+    }
     if (attempt === 0) {
       logDebug(Log.Play.BonusItemsHidden, {});
       this.tap(Button.outGameItemsCaption);
@@ -177,6 +218,8 @@ Tsum.prototype.awaitRoundStart = function() {
 // out-of-game page (the score tally lands on ScorePage). Poll until the HUD
 // comes back (still playing), a known page shows up (game over), or the
 // grace window runs out (assume over — the old behavior, just later).
+// Dapper Hat Mickey's cutscene can outlast the grace window, so it is read as
+// the board itself (`Page.GamePlayingFanDisabled`) and never reaches here.
 // The screens a round can actually end on.
 //
 // A round that really finished lands on the score tally, by way of the
@@ -224,7 +267,8 @@ function isRoundOverPage(page: PageName): boolean {
   return roundOverPages().indexOf(page) !== -1;
 }
 
-// Watch until the round is proven over, or the board comes back.
+// Watch until the round is proven over, or the board comes back: `Over`,
+// `Playing`, or `Lost` when the game restarted under the round.
 //
 // Nothing plays while this runs: the loop below neither scans nor taps, so
 // every millisecond spent here is a millisecond of a round that may still be
@@ -235,7 +279,13 @@ Tsum.prototype.confirmGameOver = function() {
   const startedAt = Date.now();
   const deadline = startedAt + this.gameOverGraceMs;
   let looks = 0;
+  // Looks in a row on a title screen. `TitleWait` is only "white here", which a
+  // white flash over the board can pass, so one look proves nothing.
+  let titleLooks = 0;
   while (this.isRunning) {
+    // A popup of the skill's own can hide the HUD (Magic Wand Change's
+    // locket); the skill taps it away here and the HUD comes back.
+    skillWatchHudLost(this);
     // One look, no retry budget. `detect`'s timeout is spent only when *nothing*
     // fingerprints -- which is this function's entire situation, since it is
     // only ever called after the board stopped fingerprinting. So the 1500ms
@@ -253,30 +303,55 @@ Tsum.prototype.confirmGameOver = function() {
     if (page === PageName.GamePlaying || page === PageName.GamePause) {
       // Still playing after all. `idleMs` is what this cost the round.
       logDebug(Log.Play.HudBack, { page: page, looks: looks, idleMs: Date.now() - startedAt });
-      return false;
+      return RoundLook.Playing;
+    }
+    // A title screen: the game restarted, the round is gone. Proven by a new
+    // process, or (shell unknown) a second look in a row. Back at the title in
+    // the same process is only `ErrorToTitle`/`ExtraUpdate`, both specific.
+    if (gameRestartedPages().indexOf(page) !== -1) {
+      titleLooks++;
+      if (page === PageName.ErrorToTitle || page === PageName.ExtraUpdate
+          || this.gameProcessChanged()
+          || (this.roundGameProcess === '' && titleLooks >= 2)) {
+        return this.loseRound('title', page);
+      }
+    } else {
+      titleLooks = 0;
     }
     if (isRoundOverPage(page)) {
       // A screen the round can genuinely end on. If it was the Magical Time
       // offer, `dismiss.magicalTime` has already cancelled it inside the
       // detection above -- which is the earliest point on this path that the
       // dialog can be seen, and used to be a branch here.
+      // The splash's black frames can pass a round-over page too.
+      if (this.gameProcessChanged()) {
+        return this.loseRound('process', page);
+      }
       logInfo(Log.Play.GameOverConfirmed, 'Game over confirmed by a round-over page',
         { page: page, looks: looks, idleMs: Date.now() - startedAt });
-      return true;
+      return RoundLook.Over;
+    }
+    // Not an ending either: the game went from the front. Wait for it, then
+    // let the board look decide.
+    if (this.gameAway()) {
+      return this.awaitGameBack() ? RoundLook.Lost : RoundLook.Playing;
     }
     // Everything else -- `Unknown`, or a page the game cannot reach from a
     // running round -- is an animation or a misread, not an ending. Keep
     // polling: either the HUD comes back or the grace window runs out.
     if (Date.now() > deadline) {
+      if (this.gameProcessChanged()) {
+        return this.loseRound('process', page);
+      }
       logWarn(Log.Play.GameOverAssumed,
         'Assumed game over: no recognisable screen within the grace window',
         { graceMs: this.gameOverGraceMs, lastPage: page, looks: looks,
           idleMs: Date.now() - startedAt });
-      return true;
+      return RoundLook.Over;
     }
     this.sleep(250);
   }
-  return true;
+  return RoundLook.Over;
 }
 
 // How long the play loop keeps playing through a screen it cannot read as the
@@ -315,6 +390,109 @@ interface HudWatch {
   firstMissAt: number;
 }
 
+/** Between the looks of a turn whose board is held (`boardIsHeld`). */
+const HeldBoardPollMs = 250;
+/** How often a missed board may pay for a focus read: an animation misses it many turns running. */
+const FrontCheckMs = 1000;
+/** Between focus reads while the game is away. */
+const GameAwayPollMs = 500;
+/**
+ * Away this long and the script brings the game back itself (Auto launch only),
+ * then again at the same interval. Long enough not to fight a quick look at
+ * another app, and well under the host's 30 s stop for a game with no task: at
+ * 30 s the host stopped the run first, every time. A game whose process died
+ * is relaunched sooner, after `GameDeadRelaunchMs`.
+ */
+const GameAwayRelaunchMs = 15000;
+/**
+ * Least time between relaunches of a game whose process is dead. Each one
+ * gets its turn under the host's 30 s stop even if the game dies again at launch.
+ */
+const GameDeadRelaunchMs = 3000;
+
+/** Whether the game has left the front, read at most once per `FrontCheckMs`. */
+Tsum.prototype.gameAway = function() {
+  const now = Date.now();
+  if (now - this._frontCheckedAt < FrontCheckMs) {
+    return false;
+  }
+  this._frontCheckedAt = now;
+  return !this.gameInFront();
+}
+
+/**
+ * Mid-round, the game is not in front. Hold the board, so nothing taps whatever
+ * is showing, and wait for the game to come back -- bringing it back past
+ * `GameAwayRelaunchMs`, or at once if it crashed (no process: it will not come
+ * back by itself). A backgrounded game returns on its pause menu, which the play
+ * loop's held turns press Continue on; a crashed one boots to its title. The
+ * time away is taken off the round's clock.
+ *
+ * True when the game came back as a new process: the round is gone, and
+ * `loseRound` has already dropped it.
+ */
+Tsum.prototype.awaitGameBack = function() {
+  const leftAt = Date.now();
+  const pauses = this.pauses;
+  this.boardHeld = true;
+  logWarn(Log.Play.GameAway, 'The game is not in front; holding the round until it is back');
+  let relaunchAt = leftAt + GameAwayRelaunchMs;
+  let launchedAt = 0;
+  let relaunches = 0;
+  while (this.isRunning && !this.gameInFront()) {
+    // A dead game is relaunched again even when it died at the last launch:
+    // 6.0b42 waited 15 s after one and the host stopped the run first.
+    const crashed = this.autoLaunch && Date.now() - launchedAt >= GameDeadRelaunchMs
+      && !gameRunning(this.gameBuild());
+    if (this.autoLaunch && (Date.now() >= relaunchAt || crashed)) {
+      relaunches++;
+      logInfo(Log.Play.GameAwayRelaunch, 'The game is still not back; bringing it to the front',
+        { awayMs: Date.now() - leftAt, relaunches: relaunches, crashed: crashed });
+      this.startApp();
+      launchedAt = Date.now();
+      relaunchAt = launchedAt + GameAwayRelaunchMs;
+    }
+    this.sleep(GameAwayPollMs);
+  }
+  if (!this.isRunning) {
+    return false;
+  }
+  const awayMs = Date.now() - leftAt;
+  // A host pause in between has had `onResume` credit its share already.
+  if (this.pauses === pauses && this.roundStartedAt !== 0) {
+    this.roundStartedAt += awayMs;
+  }
+  logInfo(Log.Play.GameBack, 'The game is back; waiting for the board',
+    { awayMs: awayMs, relaunches: relaunches });
+  if (this.gameProcessChanged()) {
+    this.loseRound('process', null);
+    return true;
+  }
+  return false;
+}
+
+Tsum.prototype.gameProcessChanged = function() {
+  if (this.roundGameProcess === '') {
+    return false;
+  }
+  const now = gameProcess(this.gameBuild());
+  return now !== '' && now !== this.roundGameProcess;
+}
+
+/**
+ * The game restarted under the round, so there is no round left to play or
+ * score. Dropped like a stopped one: `roundEndedAt` stays 0, so
+ * `finishRoundStats` writes no row, and the next round walks in from the title.
+ */
+Tsum.prototype.loseRound = function(by: string, page: PageName | null) {
+  logWarn(Log.Play.RoundLost, 'The game restarted mid-round; dropping the round',
+    { by: by, page: page, playedMs: Date.now() - this.roundStartedAt });
+  this.checkGameExit('round');
+  this.boardHeld = false;
+  this.roundLost = true;
+  return RoundLook.Lost;
+}
+
 /** What one liveness look says about the round. */
 const enum RoundLook {
   /** The board answered. Carry on. */
@@ -326,7 +504,17 @@ const enum RoundLook {
   Unreadable,
   /** Over: `roundEndedAt` is stamped and `round.over` has gone out. */
   Over,
+  /** The game restarted under the round (`loseRound`): nothing stamped, no stats row. */
+  Lost,
 }
+
+/** Whether the play loop should leave: the round ended or was lost. */
+function roundDone(look: RoundLook): boolean {
+  return look === RoundLook.Over || look === RoundLook.Lost;
+}
+
+/** How old `useSkill`'s look may be and still answer for `watchRoundEnd`. */
+const RoundLookReuseMs = 250;
 
 /**
  * Liveness check: is the board still up?
@@ -363,7 +551,12 @@ const enum RoundLook {
  * to be seen out, and it watches with exactly this.
  */
 Tsum.prototype.watchRoundEnd = function(hud) {
-  const page = gPages.detect(1, 0, inRoundPages());
+  // The board being up is the usual answer, and `useSkill`'s look a moment ago
+  // gave it already when nothing has touched the screen since -- the same
+  // moment, so no second capture. Any other answer is looked at again here.
+  const page = gPages.freshPage(RoundLookReuseMs, inRoundPages()) === PageName.GamePlaying
+    ? PageName.GamePlaying
+    : gPages.detect(1, 0, inRoundPages());
   const stillDebouncing = hud.misses < HudMissesBeforeGameOver
       || Date.now() - hud.firstMissAt < HudMissGraceMs;
   if (page === PageName.GamePlaying || page === PageName.GamePause) {
@@ -372,6 +565,14 @@ Tsum.prototype.watchRoundEnd = function(hud) {
     // standing in the same places, which is the stall's signature without being
     // the stall. The pause handler is already resuming it.
     return page === PageName.GamePause ? RoundLook.Unreadable : RoundLook.Playing;
+  }
+  // A missed board can also be the game gone from the front: the host does not
+  // pause for an overlay in the game's own task, the notification shade, or a
+  // run with "pause when behind" off. Waiting it out beats the debounce below,
+  // which would end the round and play on over whatever is showing.
+  if (!isRoundOverPage(page) && this.gameAway()) {
+    hud.misses = 0;
+    return this.awaitGameBack() ? RoundLook.Lost : RoundLook.Unreadable;
   }
   if (!isRoundOverPage(page) && stillDebouncing) {
     // Nothing matched, or something matched that a running round cannot turn
@@ -399,14 +600,16 @@ Tsum.prototype.watchRoundEnd = function(hud) {
   // `record.baseCoins` waits for the level-up screen, which is the first one
   // that is certainly after the payout, and finishRoundStats' wait for the
   // score page is what polls long enough to see it.
-  if (!this.confirmGameOver()) {
-    // Still playing after all: the screen that looked like an ending was an
-    // animation.
-    return RoundLook.Playing;
+  const confirmed = this.confirmGameOver();
+  if (confirmed !== RoundLook.Over) {
+    // Playing: the screen that looked like an ending was an animation.
+    // Lost: the game restarted; nothing to stamp.
+    return confirmed;
   }
   this.roundEndedAt = endedAt;
   logInfo(Log.Play.GameOver, { chains: this.runTimes,
     hudLostMs: Date.now() - endedAt });
+  this.logRoundHealth();
   // The board is done; the tally has not started. Not the stop signal -- that
   // is round.end, once the figures can be read.
   this.emit(Emit.Round.Over, {
@@ -453,6 +656,16 @@ const DeadScanStillFraction = 0.8;
 const DeadScansBeforeFan = 4;
 /** Budget for the fanned board to land again before it is scanned. */
 const DeadScanFanSettleMs = 1200;
+/**
+ * How long after a chain's release a read showing it still standing counts.
+ *
+ * A read sooner than this can hold a frame from before the game took the
+ * chain. On the emulators (60 fps), 2.7-5.4% of reads under 25ms after the
+ * release found the chain standing, against 0.2-1.3% after, and those false
+ * dead scans set off extra stall rescues. So such a read is taken again once
+ * this has passed, and the second read is judged and planned on.
+ */
+const DeadScanReadAfterMs = 25;
 
 // --- The Max Round Duration cap ---------------------------------------------
 //
@@ -552,6 +765,11 @@ Tsum.prototype.wrapUpIfAsked = function(at: string) {
   return true;
 }
 
+/** Where this round's duration ends: the Time out press, else the game over. */
+Tsum.prototype.roundPlayedUntil = function() {
+  return this.roundCoastedAt !== 0 ? this.roundCoastedAt : this.roundEndedAt;
+}
+
 Tsum.prototype.roundDelayRemainingMs = function() {
   const left = this.nextRoundAt - Date.now();
   return left > 0 ? left : 0;
@@ -597,6 +815,8 @@ Tsum.prototype.openRound = function() {
     myTsum: this.myTsum,
     // The full name, as the build's (INTL/JP) library spells it; `myTsum` is the CSV's short one.
     myTsumName: this.myTsumName,
+    // Its English name on a JP build (null when the same), for the phone's Names setting.
+    myTsumNameEn: tsumListEnglish(this.myTsum, this.myTsumName),
     skill: statsSkillName(this.roundSettings ? this.roundSettings.skillType : this.skillType),
     // The CSV's `build` column: INTL and JP rounds only compare with their own.
     build: this.gameBuild(),
@@ -648,7 +868,8 @@ Tsum.prototype.taskPlayGameQuick = function() {
   // Opens this round's correlation scope: every record until the next round
   // starts carries the same roundId, injected by the logger.
   logBeginRound();
-  logInfo(Log.Play.GameStart);
+  // Versions again on every round: a long run's log rotates past its run.start.
+  logInfo(Log.Play.GameStart, this.versions);
   // This walk is a round starting, which is what lets the pre-round screen open
   // it in front of the bonus items -- see `openRound`.
   this.openingRound = true;
@@ -671,8 +892,18 @@ Tsum.prototype.taskPlayGameQuick = function() {
   // ahead of the tap so `round.start` lands with the items in frame, and
   // `duration_seconds` must still measure play rather than the walk in.
   this.roundStartedAt = Date.now();
+  // Which game process this round is played in; a different one later means
+  // the game restarted under it (`gameProcessChanged`). '' when the shell cannot say.
+  // Its CPU time too, for the round's `app.health` (src/gameHealth.ts).
+  this.resetRoundHealth();
+  const base = this.roundHealth.base;
+  this.roundGameProcess = base !== null ? base.pid + '/' + base.start : '';
+  this.roundLost = false;
+  this.roundPlaying = true;
   // A new round's first activation is never held by the last round's.
   this.skillActivatedAt = 0;
+  // Nor its board by a hold the last round never cleared.
+  this.boardHeld = false;
   // Every round starts with normal-size tsums.
   Config.boardScale = 1;
   this.boardScaleReads = [];
@@ -688,6 +919,8 @@ Tsum.prototype.taskPlayGameQuick = function() {
   // Same reasoning as `gFever.reset()` in buildRun: the transformation belongs
   // to a round, and the round that just ended has nothing to say about this one.
   lorcanaReset();
+  // The HUD's coin counter starts the round at 0.
+  coinTargetReset();
   // Bubbles the last scan saw, before any were popped: a pile this big is what
   // sets off All Bubbles ASAP's blind sweep below.
   let bubblesSeen = 0;
@@ -699,6 +932,8 @@ Tsum.prototype.taskPlayGameQuick = function() {
   // with `nextCoastBeatAt` pacing the heartbeat line. See the cap block above.
   let coastStartedAt = 0;
   let nextCoastBeatAt = 0;
+  // Whether the coast is the Coin Target's, which a raised or cleared target lifts.
+  let coinCoast = false;
   // The chain the last turn certainly drew, and how many scans running have
   // found it still standing afterwards -- the stalled-board check above. Null
   // means the last turn drew nothing, or churned the board by some other means,
@@ -706,6 +941,16 @@ Tsum.prototype.taskPlayGameQuick = function() {
   let drawnChain: BoardPoint[] | null = null;
   let deadScans = 0;
   while(this.isRunning) {
+    // Time out (`coastThisRound`, src/index.ts): the same coast as the cap's,
+    // asked for by hand. Taken first, so the cap cannot then stop the run.
+    if (coastStartedAt === 0 && this.coastAsked) {
+      logInfo(Log.Play.RoundCoastStarted, { ranMs: Date.now() - this.roundStartedAt });
+      coastStartedAt = Date.now();
+      // Where the round's duration stops: the coast is not play, so it must not
+      // dilute coins per second.
+      this.roundCoastedAt = coastStartedAt;
+      nextCoastBeatAt = coastStartedAt + RoundCoastHeartbeatMs;
+    }
     // The Max Round Duration cap. Read off `ts` each turn, which is what lets a
     // Quick Bar change land at once, and measured from `roundStartedAt` -- the
     // board coming up, not the walk in.
@@ -729,6 +974,11 @@ Tsum.prototype.taskPlayGameQuick = function() {
       coastStartedAt = Date.now();
       nextCoastBeatAt = coastStartedAt + RoundCoastHeartbeatMs;
     }
+    if (coinCoast && coinTargetResumes(this)) {
+      logInfo(Log.Play.CoinTargetResumed, { target: this.coinTarget });
+      coastStartedAt = 0;
+      coinCoast = false;
+    }
     if (coastStartedAt !== 0) {
       // Watching, not playing: no scan, no chain, no skill. The liveness check
       // is the whole turn, and the rest is what keeps it cheap. No deadline --
@@ -740,11 +990,26 @@ Tsum.prototype.taskPlayGameQuick = function() {
         nextCoastBeatAt = Date.now() + RoundCoastHeartbeatMs;
       }
       this.sleep(RoundCoastPollMs);
-      if (this.watchRoundEnd(hud) === RoundLook.Over) {
+      if (roundDone(this.watchRoundEnd(hud))) {
         break;
       }
       continue;
     }
+    // Once a round, 20 s in: the frame rate and CPU share for `app.health`.
+    this.sampleRoundHealth();
+    if (this.boardIsHeld()) {
+      // Back from a pause or a lost focus with the board not yet seen: look
+      // only. The look presses Continue on the pause menu (`dismiss.resumeGame`)
+      // and seeing the board lifts the hold (`observe.boardBack`).
+      drawnChain = null;
+      deadScans = 0;
+      this.sleep(HeldBoardPollMs);
+      if (roundDone(this.watchRoundEnd(hud))) {
+        break;
+      }
+      continue;
+    }
+    const readAt = Date.now();
     let board = this.scanBoardQuick();
     if (board == null) {
       break;
@@ -752,7 +1017,18 @@ Tsum.prototype.taskPlayGameQuick = function() {
     // Did the last drag do anything? The chain is gone from a board that took
     // it, and standing on a board that refused it.
     if (drawnChain !== null) {
-      const held = boardStillHolds(board, drawnChain, DeadScanTolerancePx);
+      // The whole read: the ledger leaves the chain's own tsums out of `board`.
+      let held = boardStillHolds(board.concat(this.boardClearing), drawnChain, DeadScanTolerancePx);
+      // Standing on a read too soon to tell: read again (`DeadScanReadAfterMs`).
+      const sureAt = this.dragReleasedAt + DeadScanReadAfterMs;
+      if (held >= drawnChain.length * DeadScanStillFraction && readAt < sureAt) {
+        this.sleepUntil(sureAt);
+        board = this.scanBoardQuick();
+        if (board == null) {
+          break;
+        }
+        held = boardStillHolds(board.concat(this.boardClearing), drawnChain, DeadScanTolerancePx);
+      }
       if (held >= drawnChain.length * DeadScanStillFraction) {
         deadScans++;
         logDebug(Log.Board.DeadScan,
@@ -783,21 +1059,57 @@ Tsum.prototype.taskPlayGameQuick = function() {
         break;
       }
     }
+    // Coin Target (src/coinTarget.ts): Off without the setting. Near the
+    // target the turn is its own -- one bubble or one cut chain, nothing else;
+    // with nothing left that fits, the round coasts like a Time out.
+    const coinStep = coinTargetStep(this);
+    let coinDone = coinStep === CoinStep.Done;
+    if (coinStep === CoinStep.Careful) {
+      const turn = coinTargetCarefulTurn(this, board);
+      coinDone = turn.done;
+      if (!coinDone) {
+        drawnChain = turn.drawn;
+        const carefulLook = this.watchRoundEnd(hud);
+        if (roundDone(carefulLook)) {
+          break;
+        }
+        if (carefulLook === RoundLook.Unreadable) {
+          drawnChain = null;
+          deadScans = 0;
+        }
+        this.runTimes++;
+        continue;
+      }
+    }
+    if (coinDone) {
+      coinTargetFinish(this);
+      coinCoast = true;
+      coastStartedAt = Date.now();
+      nextCoastBeatAt = coastStartedAt + RoundCoastHeartbeatMs;
+      drawnChain = null;
+      continue;
+    }
     // All Bubbles ASAP: spend them where they are, before a chain can earn
     // them. The other two strategies leave the list for `link` to spend on the
     // first long chain of this batch -- less any overflow, popped now (Save
     // One: all but one).
     bubblesSeen = this.gameBubbles.length;
-    if (this.bubbleStrategy === BubbleStrategy.AllAsap) {
+    // Not with the gauge full under `popsAfterActivating`: the activation is a
+    // chain or two away, and this pop's refill would land under its chain.
+    if (skillPopsAfterActivating(this) && this.gameBubbles.length > 0
+        && this.checkSkillReadinessFast() === SkillReadiness.Active) {
+      // Held: the bubbles stay for after the skill's chain.
+    } else if (this.bubbleStrategy === BubbleStrategy.AllAsap) {
       this.popGameBubbles();
     } else {
       this.popBubbleOverflow();
     }
     logDebug(Log.Board.PathStart);
     // The cap is the "Maximum Chain Number" setting unless the selected skill
-    // overrides it (`SkillHandler.chainLimits`).
+    // overrides it (`SkillHandler.chainLimits`); the reach likewise
+    // (`SkillHandler.linkReach`).
     let paths = calculatePaths(board, this.myTsumIdx, skillMyTsumPriority(this),
-      skillMaxChain(this));
+      skillMaxChain(this), false, skillLinkReach(this));
     // The selected skill may have an opinion about which of those to link and
     // in what order -- Formal Suit Beast keeps his two gauges level. Before the
     // cut below, so a skill choosing between colours can reach past the longest
@@ -815,6 +1127,8 @@ Tsum.prototype.taskPlayGameQuick = function() {
     // covered in them -- and fan the tsums away. Gaston's cut is 1.
     const foundPaths = paths.length;
     paths = paths.splice(0, skillMaxChainsPerScan(this));
+    // Coin Target: no batch may pay past what is still wanted.
+    paths = coinTargetFitPaths(this, paths);
     // Catch a gauge that filled during the scan/calculation above before linking.
     this.maybeAutoTapSkill(board);
     const isBubble = this.link(paths, board);
@@ -858,6 +1172,8 @@ Tsum.prototype.taskPlayGameQuick = function() {
     // sweep (and then, for a skill whose beforeActivate swept too, a second
     // one) before its activation tap went out.
     while (this.useSkill(board)) {
+      // Coin Target: the activation may pay for a while yet.
+      coinTargetSkillRan(this);
       // An activation clears most of what it touches, so the chain drawn above
       // is not evidence about the game refusing it either way.
       drawnChain = null;
@@ -928,7 +1244,7 @@ Tsum.prototype.taskPlayGameQuick = function() {
     // Is the board still up? See `watchRoundEnd` -- it owns the debounce and,
     // on the turn the round is proven over, the stamp and `round.over`.
     const look = this.watchRoundEnd(hud);
-    if (look === RoundLook.Over) {
+    if (roundDone(look)) {
       break;
     }
     if (look === RoundLook.Unreadable) {
@@ -939,10 +1255,12 @@ Tsum.prototype.taskPlayGameQuick = function() {
     }
     this.runTimes++;
   }
+  this.coastAsked = false;
+  this.roundPlaying = false;
   // Captured first: finishRoundStats closes the round by zeroing both, and this
   // is the one figure `round.end` must carry even when it read nothing.
   const roundSeconds = this.roundStartedAt && this.roundEndedAt
-    ? Math.round((this.roundEndedAt - this.roundStartedAt) / 1000)
+    ? Math.round((this.roundPlayedUntil() - this.roundStartedAt) / 1000)
     : 0;
   if (roundSeconds > 0) {
     this.runClock.rounds++;
@@ -971,6 +1289,8 @@ Tsum.prototype.taskPlayGameQuick = function() {
     myTsum: this.myTsum,
     // The full name, as the build's (INTL/JP) library spells it; `myTsum` is the CSV's short one.
     myTsumName: this.myTsumName,
+    // Its English name on a JP build (null when the same), for the phone's Names setting.
+    myTsumNameEn: tsumListEnglish(this.myTsum, this.myTsumName),
     skill: statsSkillName(this.roundSettings ? this.roundSettings.skillType : this.skillType),
     build: this.gameBuild(),
     seconds: outcome === null ? roundSeconds : outcome.seconds,
@@ -985,6 +1305,12 @@ Tsum.prototype.taskPlayGameQuick = function() {
   // whatever comes next. Before the delay below, which measures from the game
   // being back between rounds.
   this.raiseMyTsumLevelCapIfPending();
+  // A lost round (the game restarted under it) is no game played and earns no
+  // wait: walk straight back in from the title. "Stop after this round" still holds.
+  if (this.roundLost) {
+    this.roundLost = false;
+    return !this.wrapUpIfAsked('roundEnd');
+  }
   // Not due again at once: a pause lands at the next sleep, not the next walk.
   if (this.countGameTowardStop()) {
     return false;

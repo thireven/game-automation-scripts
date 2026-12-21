@@ -72,7 +72,10 @@ namespace Emit {
    * sets, so the call sites carry these strings rather than the members.
    */
   export const enum Workflow {
-    /** A workflow passed its check and its first node is next. */
+    /**
+     * A workflow passed its check and its first node is next. `resumed`
+     * (`{loop, index}`) when it carries on after a device restart.
+     */
     Start      = 'workflow.start',
     /** A node's first call in this pass (not repeated for again, wait or a retry). */
     Node       = 'workflow.node',
@@ -82,16 +85,33 @@ namespace Emit {
     NodeFailed = 'workflow.nodeFailed',
     /** The workflow is over: `status` is ended, failed or terminated, `reason` why. */
     End        = 'workflow.end',
+    /**
+     * A `restartDevice` / `restartIfSlow` step: `outcome` is restarting, skipped
+     * (`error` says why) or not-slow; `why`, `fps`, `captureMs` from the speed check.
+     */
+    Restart    = 'workflow.restart',
   }
 
   /**
    * GAP Companion's push channel (the app repo's cloud/adapters/README.md §
    * Notifications). The server turns it into a notification on the phones of
    * the device's account and keeps it out of the event history; `gap.*` names
-   * are the platform's. Sent only by `gapNotify` (src/companion.ts).
+   * are the platform's. Sent only by `gapNotify` and `gapDirectEmit` (src/companion.ts)
+   * and the preset store (src/gapPresets.ts).
    */
   export const enum Companion {
     /** A notification: title, body, category, tag, lines, progress, actions. */
     Notify = 'gap.notify',
+    /**
+     * A user direction request's state (`waiting`, `working`, `closed`), sent by
+     * the director add-on. The server takes the screenshot and asks the phones.
+     */
+    Direct = 'gap.direct',
+    /**
+     * A page saved, renamed or deleted a preset on this device: the server runs
+     * a preset sync round. `script` is the script id (the event's own `script`
+     * is the folder).
+     */
+    Presets = 'gap.presets',
   }
 }

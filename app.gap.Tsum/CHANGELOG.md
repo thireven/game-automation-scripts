@@ -45,93 +45,1367 @@ long reasoning belong in the design docs (`OBSCURED_BOARD.md`, `LOGGING.md`,
 while she stays off the production build, so her work does not reach the
 release note; they fold back in here when she ships.
 
-## [5.8]
+## [6.0]
 
 ### Summary
 
 **Additions**
 
-*Tsums*
-- JP-only tsums have English names (Outdoor Mickey, Jim Hawkins, Spider-Man and the rest), shown on the international game until it names them.
-- The four newest JP tsums are recognised before a round and in the Tsum List: Aladdin+, Alice & Cheshire Cat, Doctor Doom and Lady (Charm).
+*Skills*
+- Five new skills: Sorcerer Mickey+, KH2 Cloud, Alice & Cheshire, Magic Wand Change and Colorful Mickey (Set).
+- Auto Set Skill Level takes the skill level from your Tsum List for the tsum you have selected.
+- Rapunzel+ and Cinderella clear more, and Villains Set uses its skill as soon as the gauge is full.
+- Coronation Day Elsa now plays as Burst, which earns about 2.6x the coins of her old skill.
+- Marie, Miss Bunny, Rabbit, Moana and Horn Hat Mickey are now played by Burst+Bubbles. Saved settings switch over by themselves.
+
+*Gameplay*
+- Faster play, with shorter taps, quicker large Tsum detection and less waiting between chains and rounds.
+- Maximum Chain Number can be set to 0 for no limit.
+- Max round duration goes up to 24 hours.
+
+*Quick Bar and presets*
+- New Time out button that stops playing and lets the current round run out.
+- New Screenshot button that saves the game screen without GAP's bar (needs GAP 4.17).
+- Last round can be tapped while the script is running.
+- Presets can be renamed, and No preset brings back your own settings.
+
+*GAP Companion*
+- Take over pauses the script so you can direct the game from your phone, and it can ask you for help on a screen it does not know.
+- Your phone is notified when a run stops, a chore finishes or the script is stuck.
+- Presets sync between your devices and your phone.
+- Chore Now buttons work while the script is stopped, and workflows can restart the device.
+- Tsum pickers show each tsum's level and skill level from your last Tsum List export.
+- Supports GAP Companion add-ons, including one for monthly events.
+
+*Boxes and stats*
+- Buy open box can buy 10 at a time until the box is sold out.
+- Buy 5▸4 Tickets buys as many 5▸4 Ticket ×1 as you set from the Item Store with Medals.
+- When your tsum is not recognised, Which tsum? on the Quick Bar lets you pick it so its rounds are recorded.
+
+*Platform*
+- Requires General Automation Platform 4.0 or newer.
 
 **Fixes**
-- Buzz+, Gary, Judy & Nick, Daruma Minnie and Woody+ show their English names on the international game.
-- Pressing Play twice no longer starts the script twice, which had two copies tapping the board at once so no chains were made.
-- The Tsum List now names the five newest JP tsums (Lorcana Belle, Cruella, Donald and Woody, and Sorcerer's Apprentice Mickey+) instead of leaving them blank.
-- Mocha, Pudding and Souffle are no longer listed as international tsums; they are JP-only.
-- The script starts again after the device loses power mid-run; it had stopped at "Screen offset and size" on every start.
-
-### Added
-
-- **Four JP tsums** in `tsums.dat`, `tsumsCollection.dat` and `tsumNames.dat`:
-  `aladdinplus`, `alicepr`, `drdoom`, `ladycm`. INTL's names for `buzzplus`,
-  `gary`, `judypr`, `minnied`, `woodyplus` replace our own (sixth column).
-
-- **English names for JP-only tsums**: `tsums.dat` and `tsumsCollection.dat`
-  get a sixth column, our own English name for the 86 tsums the global build
-  has not named, in its style. `myTsumLoadLibrary` uses it in place of the
-  global name; the second column still means "the global build prints this",
-  which the stats catalog reads as "INTL has it".
-
-### Fixed
-
-- **JP-only tsums**: Mocha, Pudding and Souffle lose their English name in
-  `tsums.dat` and `tsumsCollection.dat` (INTL ships their art and name strips,
-  but they will never be released there).
-
-- **Tsum List libraries**: `tsumsCollection.dat` and `tsumNames.dat` were not
-  rebuilt when the five JP tsums reached `tsums.dat`. Rebuilt: 807 portraits,
-  1458 name rows, now with the English names given since and three redrawn JP
-  name strips (`idiamd`, `ursular`, `woodyd100`).
-
-- **Double start** (`start()`, `stop()` in `src/index.ts`): two start commands
-  close together both waited out the old run, and the first made native calls
-  in `new Tsum()` (which hand over the interpreter lock) before `buildRun` set
-  `gRunActive`. The second got in, and both runs built and played. The extra
-  loop also survived Stop. `start()` now claims `gRunActive` right after the
-  busy check. A start that finds a newer one arrived while it waited steps
-  aside (`run.startSuperseded`), and `stop()` stops waiting once a newer run
-  holds the slot (`gRunSeq`).
-
-- **Corrupt `hearts.json`** (`readRecord` in `src/hearts.ts`): a battery death
-  mid-write left the file zero-filled, and its bare `JSON.parse` threw in
-  `buildRun` on every start, just after `screen.offset`. Only a record with
-  numeric `hearts_count` counts is kept now; anything else keeps the zeroed
-  record, logs `hearts.recordUnreadable` and rewrites the file.
-
-## [5.7]
-
-### Summary
-
-**Additions**
-
-*Tsums*
-- The five newest JP tsums are recognised before a round: Lorcana Belle, Cruella, Donald and Woody, and Sorcerer's Apprentice Mickey+.
-
-**Fixes**
-- Magic Wand Clarice, Daisy and Minnie, Mabel+ and Mysterious Knight Mickey show their English names on the international game instead of their Japanese ones.
+- The game is reopened after a crash mid-round, and restarted when it is stuck on its startup screen.
+- Bingo cards, the daily Login Bonus and the coloring event's tip no longer leave the script stuck.
+- Sending hearts no longer stops partway down the friend list.
+- Receiving mail one by one no longer crashes the game after 87 gifts or gets stuck on a new-tsum card.
+- Bonus items no longer all flip on and off before a round.
+- A round interrupted by another app picks up where it left off.
+- Chernabog's and Dapper Hat Mickey's skills no longer make the script think the round is over.
+- Auto Unlock MyTsum Level now works for a capped MyTsum on JP.
+- Tall phones and phones with a camera cutout are lined up automatically, so the Special Screen Ratio setting is gone.
 
 ### Changed
 
-- **`src/tsums.dat`**: the five JP rows (`belleink`, `cruellaink`, `donaldink`,
-  `woodyink`, `mickeysplus`), English names for five rows that had only a
-  Japanese one, and a space before `(Change)` to match the other suffixes.
+- First production release of the 6.0 line. The Summary covers everything since 5.8; the detail is in the 6.0a and 6.0b sections below.
+- Alice & Cheshire, Colorful Mickey (Set), Magic Wand Change, KH2 Cloud and Sorcerer Mickey+ are `ReleaseStatus.Production` (`src/skillOptions.ts`). So is the Buy 5▸4 Tickets row (`src/settings.ts`). Coin target stays Alpha, so a Production build hides it.
 
-## [5.6]
+## [6.0b49]
 
 ### Summary
 
 **Fixes**
-- Receiving mail one by one no longer restarts the game over and over on emulators with little free memory.
+- Point Battles no longer ask "Which Tsum?" before every battle.
+- The daily Login Bonus dialog is closed instead of leaving the script stuck on it.
+- Bingo cards no longer get stuck after a round: completed missions are tapped through and every reward is closed.
+
+### Changed
+
+- **Bingo card played through after a round** (`BingoCard`, `EventGiftBingo` in
+  `src/data.ts`, `dismiss.bingoCard` in `src/pageHandlers.ts`). The animating
+  card read as `unknown` and its BINGO! reward as `FriendInfo`, so neither was
+  pressed. The card is tapped until its buttons appear (`EventMain`).
+  Fingerprinted from INTL frames of a red card; the probes avoid the card
+  colour, as the game has seven, and the character drawn across each card's
+  cells. A long card gets 3 minutes before the score read gives up and counts
+  a quarter toward the stall guard. The full-card "BINGO! complete" reward is
+  covered too, from the game's own art rather than a device frame.
+
+- **Login Bonus dialog recognised and closed** (`LoginBonus` in `src/data.ts`,
+  `dismiss.loginBonus` in `src/pageHandlers.ts`). It read as `unknown`, so
+  nothing pressed its Close. Fingerprinted on the cyan bands, the title and
+  Close, from one INTL MuMu frame; `LoginBonusJp` covers the JP build's
+  ログインボーナス! / とじる from one BlueStacks frame.
+
+- **No MyTsum read on a pre-round screen without the button** (`src/roundStats.ts`
+  `myTsumButtonShown`, `MyTsumButton` in `src/data.ts`). As of game 12.12 a Point
+  Battle's pre-round screen has no MyTsum button, so the icon rect read the Start
+  button background and every tsum came out as the same unknown (Woody 0.664).
+  Now a read that is not confident checks the button first and, with none,
+  logs `tsums.noButton` and leaves the tsum empty with no shot and no ask.
+  Confident reads skip the check, so normal rounds are unchanged.
+
+## [6.0b48]
+
+### Summary
+
+**Fixes**
+- Startup no longer stalls on an empty white box over the splash screen: the game is closed and relaunched.
+
+### Changed
+
+- **Empty dialog over the splash restarts the game** (`src/dialogs.ts` `restartOnBlankDialog`).
+  A native dialog with no text and no buttons is caught from the UI dump
+  during `awaitAppUp` (from 8 s, every 5 s), before user direction, and
+  before any dismiss attempt; up to 2 restarts a boot. It used to reach the
+  restart only through the boot taps, so it asked the phone instead.
+
+## [6.0b47]
+
+### Summary
+
+**Fixes**
+- Sorcerer Mickey+ plays like 6.0b30 again: hat chains make big magic bubbles at the default Maximum Chain Number, with no pause before each chain.
+
+### Changed
+
+- **Sorcerer Mickey+ back to 6.0b30's armed chains**
+  (`src/skills/sorcererMickeyPlus.ts`). Three 6.0b31 changes were undone:
+  - `armedUncapped: true`: the default cap of 5 meant no armed chain reached
+    the 7 a big bubble needs.
+  - `chainHoldMs: 0`: the wait for tsums to settle (up to 1s) handed the play
+    loop empty scans, which it counts as barren (and may answer with the Fan).
+  - The chain counter read (60ms plus a capture before each armed release) is gone.
+
+## [6.0b46]
+
+### Summary
+
+**Fixes**
+- A stuck run now tells GAP Companion once restarting the game has not helped, even without the direction add-on.
+- The game's own white popups (an event mission card) are no longer mistaken for Android dialogs.
+
+### Added
+
+- **Add-on hook `onChoreDone`** (`src/addons.ts`): called with the run and the
+  timed job's `TaskName` when receive, send hearts, unlock or buy boxes
+  finishes a turn that counts; not when it stood aside for a round, yielded to
+  a Now sweep, or was stopped. Covers Now sweeps and workflow nodes. Additive,
+  so `GAP_ADDON_API` stays 1.
 
 ### Fixed
 
-- **Mail one by one**: removed the low-memory restart (`MemAvailable` under
-  600 MB every 10 gifts). On emulators that never get above that, it restarted
-  the game every 10 gifts. The relaunch after a crash stays.
+- **Stuck runs notify** (`src/dialogs.ts`, `stall.notified`). The first
+  `stall.givingUp` of a stall sends a `stall`-tagged alert through `gapNotify`.
+  Before, a device without a director add-on gave up silently every 4 min (41
+  min on an event mission card, add-ons gone after a relink).
+- **Native dialog check asks the UI tree** (`src/dialogs.ts`,
+  `dialog.notNative`). Past the boot and without a page hint,
+  `dismissSystemDialog` acts on a light panel only if the uiautomator dump has
+  a view inside it; the game's GL popups have none. No dump: pixels only, as
+  before. Each look on that card had spent ~6 s on taps and a dpad Enter.
 
-## [5.5]
+## [6.0b45]
+
+### Summary
+
+**Additions**
+
+*Starter tool*
+- On Windows the starter can start by itself when you sign in: "Start with Windows" on its page.
+
+**Fixes**
+- A game that restarts mid-round no longer leaves the script playing a round that is gone; it starts over from the title.
+
+### Added
+
+- **Game health in the log** (`src/gameHealth.ts`). `app.exit` logs Android's
+  record of how the game last exited (crash, low-memory kill, force-stop) when
+  it is found dead, with the crash buffer for a crash. `app.health`, once a
+  round: frame rate 20 s in, CPU share, memory (PSS, native, Java, graphics),
+  threads, free device memory and process age, to find what grows as the frame
+  rate sinks over a long run.
+- **Starter: start at sign-in** (`starter/bin/win/gap.ps1 -Autostart on|off`,
+  tsum-stats' "Start with Windows" card). Both write `Tsum Tsum Starter.cmd`
+  in the Startup folder, which runs `Start-Windows.cmd` minimized with
+  `GAP_STARTER_NO_BROWSER=1` (no browser tab). Starter 1.11; the card needs
+  the next tsum-stats release.
+
+### Fixed
+
+- **Game restarted mid-round drops the round** (`src/play.ts`, `play.roundLost`).
+  The round's game process (`gameProcess`: main pid + start time) is recorded
+  at round start. A different process when the game comes back, or on a title
+  screen or a round-over look, loses the round: no stats row, no Stop-after-N
+  count, no between-rounds delay, straight back in from the title. Without the
+  shell, two title looks in a row. Before, it waited 20 s on the title and
+  wrote an empty row.
+
+## [6.0b44]
+
+### Summary
+
+**Fixes**
+- Receiving mail one by one no longer crashes the game after 87 gifts.
+- A game stuck on its startup screen or on an unanswered unfamiliar screen is restarted instead of waiting for hours.
+- A game that crashes again while relaunching mid-round is relaunched again instead of the run stopping.
+
+### Fixed
+
+- **Mail one by one reopens every 80 gifts** (`src/mail.ts`,
+  `gifts.receiveOne.reopen`). The game crashed after the 87th gift in one
+  opening on both builds; closing and reopening the mailbox resets that count.
+- **Buttonless dialog during startup restarts the game** (`src/dialogs.ts`,
+  `dialog.restartingBlank`, at most 2 per boot). A blank box over the splash is
+  the game hung while loading; nothing could close it.
+- **Unanswered direction request restarts the game** (`src/tsum.ts`,
+  `direct.restartingApp`). Asked again within 60 s of a timeout, the game is
+  restarted instead. A JP run re-asked every 10 minutes for 3 hours.
+- **Game dying again at relaunch no longer stops the run** (`src/appLifecycle.ts`,
+  `src/play.ts`). `awaitAppUp` returns as soon as a launched game that came up
+  dies (`app.diedOnLaunch`) instead of waiting its 30 s, and `awaitGameBack`
+  relaunches a dead game every 3 s, not only the first time. Before, the
+  second launch came 45 s in and the host had stopped the run at 30 s.
+  `play.gameBack` is no longer logged when the run stopped instead.
+
+## [6.0b43]
+
+Re-released as 6.0b44; its entries moved there.
+
+## [6.0b42]
+
+### Summary
+
+**Additions**
+
+*Events*
+- Works with the GAP Companion Events add-on: monthly event screens are handled for you (picking a mission and pressing Play), and you are asked on your phone when a mission needs a different My Tsum.
+
+### Added
+
+- **Add-on screen handlers** (`src/addons.ts`, `src/pageHandlers.ts`).
+  `GapAddonHost.addScreenHandler({claims, handle})`: `dismiss.addonScreen`
+  offers each unknown screen, on every look, to add-ons before the score wait's
+  blind taps, the boot taps, user direction and the blind escape;
+  `waitForScorePage` skips its blind tap on a look a handler acted on. Also
+  `addStartCheck`: `nav.move.addonStartCheck` (before `startToGame`) offers the
+  settled pre-round screen to add-ons, and a claim holds Start for that look.
+  No cost without a handler. API stays 1 (additive).
+
+## [6.0b41]
+
+### Summary
+
+**Additions**
+
+*Quick Bar*
+- Screenshot button: saves a clean screenshot of the game with GAP's bar hidden, whether the script is running, paused or stopped (needs GAP 4.17).
+
+*Settings*
+- Max round duration now goes up to 1440 minutes (24 hours), up from 60.
+
+**Fixes**
+- A run with Auto Play Game and every heart setting off now says "Nothing to do" instead of sitting silently after "Task loop started".
+
+### Added
+
+- **Quick Bar screenshot** (`src/quickbar.ts`, `src/quickbarPage.ts`,
+  `src/quickbar.html`). A camera chip on page two calls `quickBarScreenshot`:
+  `hideOverlay`, one `getScreenshot`, restore, then a PNG in the device
+  folder's `screenshots/`. Always enabled and in the mid-run hotspot. Older GAP
+  saves the frame with the overlay in it and says so.
+
+### Fixed
+
+- **Empty run warns** (`src/index.ts`). `buildRun` logs `run.noJobs` and shows a
+  banner when no job was registered; the run stays up so a Now button or a
+  Companion request can still queue work.
+
+### Changed
+
+- **Max Round Duration cap 60 → 1440 min** (`src/settings.ts`,
+  `src/quickbar.ts`): the setting row and the Quick Bar clamp now allow up to 24 hours.
+- **Global stats site's new address** (`gap-env.json`, `src/companion.ts`): the
+  Round stats server default and Companion's "Share codes" link use
+  `https://tsumstats.page`. The old address still takes uploads and redirects the rest.
+
+## [6.0b40]
+
+### Summary
+
+**Fixes**
+- Tall phones (Pixel 11 Pro and others with a letterboxed game) no longer loop tapping buttons on the home screen: the script finds where the game sits before it taps anything.
+
+### Fixed
+
+- **Tall-screen game area** (`src/tsum.ts`, `src/pathfinding.ts`, `src/pages.ts`).
+  A Pixel 11 Pro (1080x2410, game at y 330..2250) never measured its letterbox:
+  GAP's status line, placed off the guessed top, sat in the bar being read. It
+  played on the centred guess (85 px off) or on tops read off boot frames
+  (181, 70), recognised no hub in 20 hours, and its blind taps opened and
+  closed Today's Mission in a loop.
+  - `measureGameTop` counts a column only when its top and bottom bars agree
+    (a run of 0 allowed, for a game flush with one edge), and needs four such
+    columns with GAP's windows in the frame, three with them hidden.
+  - While pending: the status line is withdrawn (`setReadTop(-1)`, first look
+    300 ms later), banners are held, `sweep` answers only with anchor pages
+    (`gameAreaAnchorPages`), the unknown-screen escape, the boot tap and the
+    director ask send nothing (`holdBlindInput`, `screen.blindHeld`), and the
+    stall guard waits.
+  - A look needs the game process up 15 s and in front. GAP 4.16 hides its
+    windows for it (`hideOverlay`, in a run only, backing off 2..16 s, and not
+    again in that spell once a hidden look failed).
+  - A measured top is provisional until an anchor page shows
+    (`screen.areaTrusted`), and measured again after 90 s without one
+    (`screen.areaUnproven`). A confirmed top goes to `game-area.json`; the next
+    run checks it with one look and starts from it (`screen.areaLoaded`).
+  - Past 90 s unmeasured it says so once ("Can't find the game on this screen
+    yet") and looks every 5 s; past 3 min and 60 looks with the game in front
+    it pauses the run with a message (`screen.areaPaused`; stops on a host
+    without `pauseScript`).
+- **`EventCardReveal` no longer matches black frames**: two `match: false`
+  "not black" probes in the card's text box.
+
+## [6.0b39]
+
+### Summary
+
+**Additions**
+
+*Skills*
+- Alice & Cheshire skill added (Beta): plays as Pair Tsum and taps the Cheshire faces as soon as they appear.
+
+### Added
+
+- **Alice & Cheshire skill** (`src/skills/aliceCheshire.ts`, `SkillType.AliceCheshire`,
+  share `A`, Beta). Pair Tsum's two buttons, plus the faces Cheshire's skill
+  leaves: each scan inside her window taps the violet faces it sees, and once
+  more before each activation, whose cut-in took them in the 2026-11-30 JP
+  recording. The window is read off the violet forest background beside the
+  timer. The fuller version (Alice held for Cheshire, colour gauge reads) is on
+  the local branch `alice-cheshire-pickhalves`.
+
+## [6.0b38]
+
+### Summary
+
+**Additions**
+
+*Companion*
+- When the script raises a tsum's level cap, the companion app's tsum pickers show its new level without another Tsum List export.
+
+### Added
+
+- **Level-cap raises update `tsum_list_state.json`.** After each raise (the
+  sweep and Auto Unlock MyTsum Level, via `raiseSelectedLevelCap`),
+  `noteRaisedLevelCap` names the panel's tsum and re-reads its level, then
+  writes that row's `level`/`levelCap`. Skipped with no list (or one without
+  levels, or another build's), an unnamed or unlisted tsum, or a cap read below
+  the list's. `at` keeps the export's date. Logs `tsumList.raiseNoted` /
+  `tsumList.raiseSkipped`.
+
+## [6.0b37]
+
+### Summary
+
+**Additions**
+
+*Companion*
+- The companion app's tsum pickers show each tsum's level and skill level from the last Tsum List export (export again to see them).
+
+### Added
+
+- **Level chips for the companion's tsum pickers.** `tsum_list_state.json` now
+  keeps each tsum's `level`, `levelCap` and `skillMax` too; the `tsums` list
+  sends `tags: [[level, 50], [skill, skillMax]]` (null when unread), and its
+  listInfo `tagLabels: ['Lv', 'SL']` and a `note` dating them. `gapWorkflowDefineList`'s
+  info takes `tagLabels` and a `note()` asked on each catalog.
+
+## [6.0b36]
+
+### Summary
+
+**Fixes**
+- If a sudden device shutdown corrupts the saved heart totals, the script now resets them instead of stopping at "Screen offset and size" on every start (merged up from 5.8).
+
+### Fixed
+
+- **Corrupt `hearts.json`**, merged up from 5.8 (details under [5.8] on 5.0):
+  `readRecord` no longer throws on a file a battery death left zero-filled. It
+  keeps only a record with numeric counts; otherwise it logs
+  `hearts.recordUnreadable` and rewrites the file.
+
+## [6.0b35]
+
+### Summary
+
+**Additions**
+
+*Tsums*
+- The four newest JP tsums are recognised before a round and in the Tsum List: Aladdin+, Alice & Cheshire Cat, Doctor Doom and Lady (Charm) (merged up from 5.8).
+
+**Fixes**
+- Buzz+, Gary, Judy & Nick, Daruma Minnie and Woody+ show their English names on the international game (merged up from 5.8).
+
+### Added
+
+- **Four JP tsums** (merged up from 5.8): `aladdinplus`, `alicepr`, `drdoom`,
+  `ladycm` in `tsums.dat`, `tsumsCollection.dat` and `tsumNames.dat`. INTL's
+  names for `buzzplus`, `gary`, `judypr`, `minnied`, `woodyplus` replace our
+  own (sixth column).
+
+## [6.0b34]
+
+### Summary
+
+**Additions**
+
+*Stats*
+- Which tsum? on the Quick Bar: when the selected tsum is not recognised, pick it from the closest matches and its rounds are recorded under it.
+- An unrecognised tsum's pre-round screen is saved once, so its rounds can be filled in later.
+- Stats screenshots are zipped into one file per day (GAP 4.15 or later).
+
+### Added
+
+- **Unrecognised My Tsum** (`myTsumUnknownSeen`, `src/roundStats.ts`): each
+  unknown icon is kept for the run: ≥ 0.95 alike *and* the same nearest library
+  tsum (art twins read 0.99 alike, so alike alone shared their picks). A stretch
+  takes one `stats/mytsum-unknown-<stamp>.png`; an unreadable or flat icon one
+  `mytsum-unreadable-`. Max 30 a run, only with Record round stats; empty `tsum`
+  rows belong to the last such shot before them.
+- **Quick Bar ask** (`.qb-ask`, `qbRenderAsk`): the 24 nearest tsums two at a
+  time, then None of these; paused, every tsum (`myTsumAskList`). Widens the
+  hotspot so it takes taps mid-run. `myTsumPick` names this round and the icon
+  for the run and applies Auto Set Skill Level; '' declines it. Undo for 5 s
+  (`myTsumUnpick`). ✕ lasts until the next pre-round arrival (`seen`).
+- **Day zips** (`statsZipOldShots`): after a round's row and the add-ons' hook,
+  once a UTC day (3 tries), past days' `unread-*` / `mytsum-*` PNGs go into
+  `stats/screenshots-<day>.zip` (`-2`, `-3` if taken), removed only once zipped.
+  Needs the host's new `zipFiles` (GAP 4.15+: synced before it returns, fails on
+  a short read). Level 1: PNGs shrink ~7% either way, and 1 is faster than 6.
+- **Channel recorded** (`ScriptChannel`, `src/data.ts`): `report.json`'s
+  `script.channel` and `run.started`'s `channel` say `alpha` / `beta` /
+  `production`, since a build can be made for a channel its version suffix
+  does not name. The game bundle gets `$RELEASE_STATUS` stamped like
+  `$VERSION`. The settings page sets `CHANNEL`, which newer GAP builds read to
+  mark the bar's version chip.
+
+### Changed
+
+- **A build with no `--channel` takes the version line's channel**
+  (`defaultChannelName`, `tools/release/config.js`): `6.0b34` builds Beta,
+  `6.0a12` Alpha, `5.8` Production. It was always `config.json`'s
+  `DefaultChannel` (Alpha), so every local build said Alpha on a Beta line. A
+  local build now offers only what the next release will; `--channel Alpha`
+  brings back Alpha-status skills and settings. `debug_deploy.ps1` follows.
+
+- **Lorcana Aurora: two changes tried, neither kept.** Measured on one INTL
+  device (level 6, Coin + 5▸4, base coins, rounds rotated): her play as it
+  was 5,672 (8 rounds); keeping every bubble after the card for her next
+  chain 5,382 (8); that plus a human's pace (one chain per scan, after the
+  board is back) 4,940 (3), which filled her gauge ~36% slower.
+
+## [6.0b33]
+
+### Summary
+
+**Additions**
+
+*Skills*
+- Coronation Day Elsa now plays as Burst, earning about 2.6x the coins of her old skill.
+
+### Changed
+
+- **`SkillType.CoronationElsa` plays as Burst** (`src/skills/burst.ts`), in
+  the Burst group. Id and share letter `e` kept, so saved forms, presets,
+  share codes and the stats sites carry over. Why, measured on one INTL
+  device (level 6, Coin + 5▸4, base coins): her row sweep 3,239; her window
+  handed to the play loop 8,757 at best; Burst 8,538 over 18 rounds. Her sweep
+  slept 275 ms of each ~350 ms chain and held the gauge through the window;
+  played fast, placing the ice and timing the break added nothing measurable.
+
+### Removed
+
+- **`src/skills/coronationElsa.ts`**, its `skill.elsa.*` events, and the
+  per-tsum light-blur colour read only she used (`TsumPoint.local`): one
+  image clone, blur and colour convert plus 5 reads a tsum, off every scan.
+
+## [6.0b32]
+
+### Summary
+
+**Additions**
+
+*Chores*
+- Buy 5▸4 Tickets added (Beta): Now buys as many 5▸4 Ticket ×1 as you set from the Item Store with Medals, finding it wherever it is in the list.
+
+### Added
+
+- **Buy 5▸4 Tickets** (`src/itemStore.ts`, Chores tab → Item Store, Beta, count
+  1-500, ±10 or ±1, default 50): opens the store's Item Store tab, taps each tile
+  until the detail panel shows one ticket and the 5▸4 badge, paging with the
+  arrows, then Buy → OK → "Purchase complete" per ticket. The badge bobs, so it
+  is a 10x11 grid matched at ±4px (5▸4: 3-8, others 27+); the ×3 pack shares
+  the badge but draws a stack. Stops on the count, a blue Buy, `OutOfMedals`,
+  or 3 failures.
+- The store is recognised ~1.5s before its contents load, so the Item Store
+  tab is tapped only once the box row is drawn; the paging arrows are drawn a
+  frame after the tiles (JP), so they are looked for over ~1s.
+- Pages `ItemStorePage`, `ItemPurchaseConfirm` and the targeted
+  `ItemPurchased` (the level-cap toast's sprite), from INTL and JP frames.
+
+## [6.0b31]
+
+### Summary
+
+**Additions**
+
+*Skills*
+- Sorcerer Mickey+ skill improved: drop spots set per skill level, and while the hats are up chains keep to Maximum Chain Number and wait for the board to settle, for more big bubbles.
+
+### Changed
+
+- **Sorcerer Mickey+ drop spots by skill level** (`SorcererMickeyConfig.spots`,
+  `sorcererLayout`): one layout per level, SL1-6, in place of one per hat count.
+  SL1-2 now drop at (370,925) then (770,1255), a diagonal in place of one row;
+  SL5-6's four spots move 5-15 px lower; SL3-4 unchanged. A hat row showing more hats than the level gives takes
+  the nearest level's layout with that many.
+- **Sorcerer Mickey+ chains at rest** (`sorcererSettled`): while armed, the
+  longest chain is drawn only once each of its tsums sat still since the last
+  scan and none is still clearing, or after 1s. On a 6.0b31 test build, 9 scans in hat
+  windows drew a 7+ chain and all 22 bubbles dropped were small. Armed chains
+  also read the game's chain counter (`board.chainDrawn`), and each logs
+  `skill.sorcerer.chain`.
+- **Sorcerer Mickey+ armed chains keep to "Maximum Chain Number"**: the
+  window no longer lifts the cap; it still links one chain a scan.
+  `SorcererMickeyConfig.armedUncapped` brings back the uncapped chains for
+  testing.
+
+## [6.0b30]
+
+### Summary
+
+**Additions**
+
+*Skills*
+- Sorcerer Mickey+ skill added (Beta): while his hats last, each magic bubble comes from the longest chain and is dragged apart, big ones first, so the blasts cover as much of the board as possible.
+
+*Tsums*
+- JP-only tsums have English names (Outdoor Mickey, Jim Hawkins, Spider-Man and the rest), shown in GAP Companion beside the Japanese one, and on the international game until it names them.
+
+*Settings*
+- Picking a skill sets Record round stats: off for an Alpha skill, on for any other.
+
+### Added
+
+- **Record round stats follows the skill pick** (`skillRecordsStats`,
+  `src/skillOptions.ts`): the settings page's Skill Type dropdown and the Quick
+  Bar's skill sheet switch it off for an Alpha skill and on for the rest.
+  Presets, share codes and GAP Companion leave it alone.
+
+- **English names for JP-only tsums** (merged up from 5.8): `tsums.dat` and
+  `tsumsCollection.dat` get a sixth column, our own English name for the 86
+  tsums the global build has not named, in its style. `myTsumLoadLibrary`
+  uses it in place of the global name and as `english` for the companion; the
+  second column still means "the global build prints this", which the stats
+  catalog reads as "INTL has it".
+
+- **Sorcerer Mickey+** (`src/skills/sorcererMickeyPlus.ts`, `mickeysplus`, share `S`, Beta, Unique group): the activation arms the hats; each
+  scan links its longest chain only and drags the magic bubble it made (big first, never tapped) to 2-4 spread spots, top ones first, counted off the hat row; casts are waited out and the board let settle before each next drag.
+
+## [6.0b29]
+
+### Summary
+
+**Additions**
+
+*Gameplay*
+- Coin target (Alpha): play each round to an exact number of coins for bingo missions, holding the skill near the target unless "always use skill" is on; these rounds are left out of round stats.
+
+**Fixes**
+- GAP Companion asks for direction on every unfamiliar screen, including moving ones, popups right after the game starts, and screens the script keeps getting stuck on.
+
+### Added
+
+- **Coin Target** (`src/coinTarget.ts`, `SettingKey.CoinTarget`, Alpha, `neverShared`): reads the live HUD counter
+  each turn (`StatsRegions.liveCounters`; two equal reads, more for a value it cannot plausibly hold), counts chains
+  and bubble pops not yet paid (wiki chart values, moved back by pauses), trims batches to fit, holds the skill within
+  800 or 1.5x the largest measured activation (`CoinTargetAlwaysSkill`: only within 100 of the counter); its rounds
+  write no round-stats row (`coinTargetSkipsStats`), once the counter is within 100 draws up to 3 cut chains a turn while they fit under counter + unpaid + bubbles, waiting on the counter only when nothing fits, then coasts.
+
+### Fixed
+
+- **Direction requests (IUD)** on every unknown screen (`directUnknownPage`): no 30-minute quiet after a timeout;
+  a screen still moving after 30s is asked about; in the boot phase a screen unknown and still for 20s is handed
+  from `nav.move.bootUnknown` to the ask; `catchUpBoot` no longer re-arms the boot for a process whose boot ended
+  (`bootDoneFor`); only a UI-tree-confirmed native dialog is dismissed before asking; the stall guard asks before
+  restarting the game; the gift loops in `mail.ts` ask before their blind escape.
+
+## [6.0b28]
+
+### Summary
+
+**Additions**
+
+*Box Buying*
+- Buy open box 10 at a time until sold out: open a box with a 10-Time purchase in the store yourself, press Now, and it is bought 10 at a time (1 at a time for the last few) until it is gone.
+
+### Added
+
+- **Buy Open Box 10-Time** (`src/boxes.ts`, `buyOpenTenNow`): Buy Open Capsule's Now-only loop with a
+  `tenTimes` flag. Taps no tab; 10-Time until refused (fewer than ten left), then 1-Time; stops on sold
+  out, no Coins, no 10-Time button on the first pass, three misses, or 50 purchases (a Premium Box never sells out).
+
+## [6.0b27]
+
+### Summary
+
+**Additions**
+
+*Companion*
+- Presets from the companion app can be turned into share codes for the settings page, through the Tsum Tsum Stats Presets page.
+
+**Fixes**
+- The Quick Bar no longer shows a preset's settings in place of the ones the run is using (such as the wrong bubble strategy, or skill level with Auto Set Skill Level on).
+- Starting from the companion app, a workflow or Take-over uses the settings changed on the settings page or Quick Bar while stopped, not the previous run's.
+
+### Added
+
+- **Share-code table** (`tools/companion/shareCodes.js`, build step `build:codes`): writes
+  `build/shareCodes.json` (SHARE_SLOTS with kinds, defaults, `share` ids and English labels, plus golden codes
+  the page made) for the Tsum Tsum Stats preset gallery. The codec stays in `src/settings.ts`.
+- **`gapCompanion().presetShare`** (`src/companion.ts`): GAP Companion's Export offers "Share
+  codes", opening the Tsum Tsum Stats Presets page with the picked presets, which shows their
+  share codes (adapter 2611102300 passes it on).
+
+### Fixed
+
+- **Quick Bar drew a preset over the run** (`qbTakeValues`, `src/quickbarPage.ts`): a preset
+  picked while stopped stayed in `qbSent`, which only an apply's reply clears, so every
+  state read of the next run showed the preset's values (e.g. Lv 6 while Auto Set Skill
+  Level played 5).
+- **Start settings changed while stopped** (`rememberStartSettings`, `src/index.ts`): page saves
+  (`applyLiveSettings` with no run) and the Quick Bar's stopped taps and presets now update
+  `last-settings.json`, which remote, workflow and Take-over starts replay. The Quick Bar also
+  clears `qbSent` when a run starts.
+
+## [6.0b26]
+
+### Summary
+
+**Additions**
+
+*Companion*
+- Add-ons can set the skill on the pre-round screen when My Tsum changes, before the round starts.
+
+*Quick Bar*
+- A brief notice over the Quick Bar says what the script or an add-on just did by itself. Tap it to dismiss it. It follows the page style and light or dark theme.
+
+**Changes**
+- The Marie, Miss Bunny, Rabbit, Moana and Horn Hat Mickey skills are removed; use Burst+Bubbles, which plays them the same way. Saved settings that pick one play as Burst+Bubbles.
+
+### Added
+
+- **Add-on hook `onMyTsum`** (`src/addons.ts`): called from `identifyMyTsum` when the pre-round
+  screen's tsum is read with confidence; a throw stays in the add-on. Additive, so
+  `GAP_ADDON_API` stays 1.
+- **`applySkillBeforeRound`** (`src/quickbar.ts`): sets the skill from the pre-round screen,
+  before the board is dealt; held settings are left for the whistle.
+- **Preset links take `{auto}`** (`src/gapWorkflow.ts`): a list may name one preset field that
+  is applied automatically, carried in the catalog's `presetLinks`.
+- **Quick Bar notices** (`quickBarNotice`, `src/quickbar.ts`): a brief message drawn over the
+  Quick Bar strip for a moment (a tap dismisses it), and said in the banner too, for
+  something the script or an add-on did by itself.
+
+### Removed
+
+- **Five bubble skills** (`marie.ts`, `moana.ts`, `mickeyH2015.ts`): each was a
+  fixed wait then `clearAllBubbles`, the same as Burst+Bubbles. Their
+  `SkillType`, `UiText` and dropdown entries are gone; the old ids are registered
+  on Burst+Bubbles (`RetiredBubbleSkills`, `src/skills/burst.ts`), and share
+  letters h, m, o, r, y stay unused.
+
+## [6.0b25]
+
+### Summary
+
+**Additions**
+
+*Companion*
+- Presets can be assigned to tsums in the companion app, for add-ons that use them.
+
+**Fixes**
+- Mocha, Pudding and Souffle are no longer listed as international tsums; they are JP-only.
+
+### Added
+
+- **Preset links** (workflow library, `src/gapWorkflow.ts`): `gapWorkflowLinkPresets(list, label)`
+  names a catalog list whose items presets may be assigned to (catalog `presetLinks`); synced
+  presets keep their `links` (`gapWorkflowParseLinks`), read with `gapWorkflowSyncedPresets()`.
+  An add-on's registration is undone on a failed install (`src/addons.ts`). Needs the companion
+  server's preset links (UI 5); without them nothing changes.
+
+### Fixed
+
+- **JP-only tsums** (merged up from 5.8): Mocha, Pudding and Souffle lose their
+  English name in `tsums.dat` and `tsumsCollection.dat` (INTL ships their art
+  and name strips, but they will never be released there).
+
+## [6.0b24]
+
+### Summary
+
+**Additions**
+
+*Companion*
+- On the JP game, the companion app shows each tsum's English name too and finds tsums by it.
+
+**Fixes**
+- The skill (or another setting) no longer switches back on its own after a Quick Bar, preset or phone change, and Play no longer starts on an old skill until GAP is restarted.
+
+### Fixed
+
+- **Settings page stale form.** Incoming values skipped any focused control, so
+  a tapped dropdown or switch never caught up until GAP restarted; every save
+  then pushed the whole form, queueing the old skill for the next round (Quick
+  Bar showed KH2 Cloud over Magic Wand Change), and Play built its command from
+  it (Villains started as Burst). Now only a number/text field being typed in
+  is skipped (`isBeingTyped`), and the page blurs on hide; a save sends and
+  stores only the rows it changed (`saveSettings(settings, keys)`, a merge into
+  the store); Play, the Now buttons and Detect catch up first
+  (`syncFormForStart`: phone, store, run). The take logs list `skipped` rows and
+  `settings.startCommand` carries `skill`.
+- A preset's "No preset" values are taken from the store, not the form.
+
+## [6.0b23]
+
+### Summary
+
+**Fixes**
+- The Tsum List now names the five newest JP tsums (Lorcana Belle, Cruella, Donald and Woody, and Sorcerer's Apprentice Mickey+) instead of leaving them blank (merged up from 5.8).
+
+### Added
+
+- **English names for the companion** on a JP build: the `tsums` workflow list
+  gives each item `en`, `round.start` / `round.end` carry `myTsumNameEn` and the
+  state `info.myTsumEn` (null when the same as the shown name), and the screens
+  bind them with the `name:` format, so the phone's Names setting applies.
+
+### Fixed
+
+- **Tsum List libraries**, merged up from 5.8: `tsumsCollection.dat` and
+  `tsumNames.dat` rebuilt with the five JP tsums (807 portraits, 1458 name
+  rows), the English names given since, and three redrawn JP name strips.
+
+## [6.0b22]
+
+### Summary
+
+**Fixes**
+- Dapper Hat Mickey's skill no longer ends the round early; the script keeps playing through its dance.
+
+### Fixed
+
+- **Fan greyed out by a skill cutscene**: Dapper Hat Mickey's 15-40s skill
+  turns the Fan blue, so no `GamePlaying` entry matched and `confirmGameOver`'s
+  20s grace ended the round. New `GamePlayingFanDisabled` reads Pause plus the
+  blue Fan.
+
+## [6.0b21]
+
+### Summary
+
+**Fixes**
+- Auto Unlock MyTsum Level now sees a capped MyTsum on JP and raises its level cap.
+
+### Fixed
+
+- **MyTsum padlock on JP**: JP's level-up pill text is longer, so its padlock
+  sits at x 472-488, not INTL's 496-514; the read never saw it. Read per build
+  (`LevelUpMyTsumCard.lockXJapan`).
+
+## [6.0b20]
+
+### Summary
+
+**Fixes**
+- An event's free bonus item ("Make a wish upon a star!") no longer has the script tapping it and raising its popup on every round (INTL).
+
+### Fixed
+
+- **Event-forced free item on INTL**: the pink "1 time free" badge's text
+  covers the right-end probe that reads JP's "1回無料", so the item read as
+  unlocked and was tapped. `isBonusItemLocked` also reads the badge's solid
+  top band (`outGameItemBadgeTops`).
+
+## [6.0b19]
+
+### Summary
+
+**Fixes**
+- When the game shows an error and returns to its title screen, the script closes the error and taps through the title instead of asking for direction.
+- Chernabog's skill no longer makes the script think the round is over and stop playing.
+
+### Fixed
+
+- **Title screen after the game returns to it by itself**: an error or an
+  in-process restart draws the title letterboxed (black below y ~1732), so the
+  `TitleStart`/`TitleWait` bottom probes at y 1850 read black and the title read
+  `unknown` until the user-direction ask. Moved to y 1700; full-frame titles
+  still match.
+- **Game error dialog** ("ERROR CODE: 601 ... Returning to Title Screen"): new
+  `ErrorToTitle` entry, closed by `dismiss.errorToTitle`, and it starts the boot
+  phase since no new process does. It read `FriendInfo`, which nothing closes
+  mid-round.
+- **False game over during Chernabog's skill**: its dark night-sky backdrop
+  passed `TsumLevelUpSingleTsum` while the HUD stayed lit, and it outranked the
+  GamePlaying entries on probe count, so one look ended the round. The
+  level-up entries now also require Pause to be dimmed (`LevelUpDimmedChrome`).
+
+## [6.0b18]
+
+### Summary
+
+**Additions**
+
+*Skills*
+- KH2 Cloud skill added: waits for the stronger second charge of his gauge before tapping, and uses the first charge if the round is about to end.
+
+### Added
+
+- **KH2 Cloud** (`src/skills/kh2Cloud.ts`, Beta, Unique group, share `C`): a
+  burst that reads its own gauge ring (navy/cyan filling, gold 1st charge,
+  pearl 2nd). A full pearl ring counts only once gold was first seen 0.8s
+  earlier, or after 3 full reads over 1.5s: the 1st charge's flash and stray
+  white flashes read as pearl too. A tap, new round, empty or dark ring
+  resets it. Tuned on an 11-minute recording. `SkillGaugeRead.classify` now
+  also gets `ts`.
+- **KH2 Cloud: round clock read** (`cloudReadClock`): while gold is up, the
+  clock's digits are matched against templates cut from the game's own font;
+  1-5s left on two reads 50ms apart fires the 1st charge. Read every frame of
+  the recording without a misread, and all 21 corpus captures.
+- **KH2 Cloud: review fixes**: the ring now also reads the top slice, where
+  the 2nd charge's pie closes last (it stayed gold for seconds while the rest
+  read full); a warm peach top (a Cloud head flying over it) is not full; a
+  full read is looked at again 150ms later; the held-full fallback counts
+  reads in a row; a clock digit must sit in its slot. `skillGaugeMeansCrop`
+  split out of `skillGaugeReadCrop`, which now classifies after releasing.
+- **KH2 Cloud: the pearl's saturated band**: mint/teal/lime count as pearl,
+  and a full ring may hold one cyan-looking point. Lossless captures show that
+  band over ~100 deg (the recording's compression hid it), enough to keep a
+  full 2nd charge from ever reading full. Checked on a render of the game's
+  own gauge art (`GameUI_multiple_ff.xml`), matched to device screenshots.
+
+## [6.0b17]
+
+### Summary
+
+**Fixes**
+- Take over in GAP Companion no longer sends a notification when the script asks for direction at the same moment.
+
+### Fixed
+
+- **Take over answered by the script's own request**: `requestUserDirection`
+  took a pending Take over but sent no `takeover: true`, so the server alerted
+  the person who had just pressed it. It now marks that request a takeover.
+
+## [6.0b16]
+
+### Summary
+
+**Fixes**
+- Round stats record base coins for Magic Wand Clarice, which came back blank.
+
+### Fixed
+
+- **Base coins on Magic Wand Clarice**: RGB565 steps red by ~8, so her mint
+  band (57|66,73,74) and the digits' edges (66,69,66) share a red step and 67
+  breaks the digits. A last retry reads past art at `bandLo` 54, under the
+  whole band, which then runs off the crop and is dropped. 50-56 read all 8
+  unread-base shots alike.
+
+## [6.0b15]
+
+### Summary
+
+**Fixes**
+- Pressing Play twice no longer starts the script twice, which had two copies tapping the board at once so no chains were made (merged up from 5.8).
+
+### Fixed
+
+- **Double start**, merged up from 5.8 (details under [5.8] on 5.0): `start()`
+  claims `gRunActive` before any native call, a start superseded while it
+  waited steps aside (`run.startSuperseded`), and `stop()` stops waiting once
+  a newer run holds the slot. Seen on a phone: a double Play while the resume
+  hook spent 6 s on the pause menu built two runs, and an earlier run with
+  three loops on one board made ~2,000 coins a round instead of ~5,000.
+
+## [6.0b14]
+
+### Summary
+
+**Additions**
+
+*GAP Companion*
+- Presets sync both ways with GAP Companion: a preset saved, renamed or deleted on any device or on the phone reaches every device. Restoring an old backup or switching from 5.0 can bring back a deleted preset or add a "(device)" copy; nothing is lost.
+
+*Presets*
+- Rename a preset from the Save panel; workflows that use it keep working.
+- New No preset in the preset list brings back your own settings.
+
+**Fixes**
+- Applying a preset now sets every preset setting, using defaults for the ones it leaves out.
+- Stuck on an unfamiliar screen after restarting the game, the script now asks for help in GAP Companion; it used to never ask.
+
+### Fixed
+
+- **Direction asked after a game restart** (`directUnknownPage`): it skipped
+  while `isStartupPhase` was on, which lasts until the friend page. A screen
+  in the way after the hub (a JP dice event) kept it on, so a stuck run only
+  escaped blind and never asked. Now it skips during the boot phase alone;
+  `direct.skipped` reason `startup` became `boot`.
+
+- **A preset overwrites, never merges**: the Quick Bar, a Skill step
+  (`preset:<id>`) and the phone sent only the preset's own keys, and phone
+  presets can leave keys out. All now set every preset field, `SettingDefaults`
+  for the missing ones (`presetsFull`; the Quick Bar takes the set from the
+  engine's `use` answer; `gapSettingsSchema` controls carry `default` for the
+  adapter, left out when it does not fit, e.g. an enum option this channel
+  lacks).
+
+### Added
+
+- **Two-way preset sync**: the device's list moved from the pages'
+  localStorage into the engine (`src/gapPresets.ts`, generic like
+  `gapWorkflow.ts`): `<device folder>/presets-app.gap.Tsum.json` plus a
+  `.bak.json` twin written in turn (no rename native), unreadable never read as
+  empty. Pages cache it and send ops (`gapPresetsRead` / `gapPresetsApply`:
+  put, rename, delete, seed, each with the `base` it saw); the adapter calls
+  `gapPresetsStore` / `gapPresetsAdopt` / `gapPresetsLocal`; a changing batch
+  emits `gap.presets`. A new store seeds from the old mirror; a cache its marker
+  does not match (pre-sync, a Restore, 5.0) is merged once by name.
+  `npm run presets:check`, `npm run typecheck:presets`.
+- **Rename** in the preset Save panel: keeps the preset's id, so `preset:<id>`
+  steps survive (it used to be save-as plus delete).
+- **No preset, and the preset in use remembered**: the store keeps `active`
+  and `own` (device-local; no `ver` bump or `gap.presets`, carried over an
+  adopt; `seq` picks the later of two files at one `ver`). Page ops `use`,
+  `none`, `edited`, `put` with `use`; adapter global `gapPresetUse`. Both
+  labels read it (`presetActive`) instead of matching values
+  (`presetMatchName`, removed: a partial phone preset matched almost anything).
+  Both sheets list No preset first; a hand edit of a preset row (controls,
+  Quick Bar taps, a pasted code, Reset) sends `edited`, remote takes never do.
+
+## [6.0b13]
+
+### Summary
+
+**Additions**
+
+*GAP Companion*
+- Take over also works while the script is stopped.
+
+**Fixes**
+- MyTsum detection names look-alike tsums it used to leave unidentified, such as Anniversary Mickey and Steamboat Mickey.
+- Rapunzel+'s chain is no longer cut to a few tsums after a stall, and the script now says when the game stops taking her drags.
+
+### Fixed
+
+- **Rapunzel+ drags the game ignores**: on a player's run, 36 rounds of
+  activations linked only the head (the game took DOWN and UP, not the moves,
+  so it linked the head-to-release line) until a script restart; coins halved.
+  A second head-only check in a row now stops the walk-backs (`headStallsMax`,
+  28 moves, not 48) and sets `ignored`; three such activations in a row log
+  `skill.rapunzel.dragIgnored`. The state itself is outside the script.
+- **Rapunzel+ short replans**: a replan keeping under 75% of the route left
+  (`replanKeep`) redraws the old route; the repeat-stall replan had cut
+  18-chains to 2-9.
+
+- **Pre-round art twins**: a pair closer than `minMargin` in the library could
+  never be named (`mickey90th`/`mickeyb` are 0.036 apart: the crop cuts the
+  hat). A twin now passes when it leads by `twinShare` (0.4) of the pair's own
+  gap; pairs under `twinGap` (0.02) stay refused. 807 tsums drawn onto a real
+  capture, 4,842 reads: none named wrong. `tsums.*` records carry the
+  runner-up (`rival`, `rivalGap`).
+
+### Added
+
+- **Take over on a stopped script**: arms it and answers `start: true`; the
+  phone's start runs that request alone (`takeoverOnly`): no jobs, no add-on
+  run start, no game launch, events with `endsRun: true`, stopped when it ends.
+  The Debug tab's Direct run skips add-on run starts too.
+- **Versions in the log**: `run.start` and every `play.gameStart` carry
+  `script`, `gap` and `game` (each installed build's `versionName`, from
+  `dumpsys package`), so a rotated log says what it ran on.
+
+## [6.0b12]
+
+### Summary
+
+**Additions**
+
+*GAP Companion*
+- Take over: pause the script wherever it is, even mid-round, and direct the game from GAP Companion until you press Continue.
+- Stats: This run shows coins and medals per second, and Recent rounds shows each round's medals once you have earned any.
+- Round button in the run bar: Stop after round, or Time out as on the Quick Bar.
+
+**Fixes**
+- Round stats record base coins more reliably on emulators: totals of 10,000-10,999, and Daisy, Minnie and Hero Style Stitch counts that came back blank.
+- On JP, closing the Quick Bar mid-round resumes the round instead of giving it up as over.
+
+### Fixed
+
+- **Digit templates recut over 616 labelled glyphs** (30 unread-base shots off
+  three emulators and the collection panel added): the dimmed RGB565 '0' led
+  '6' by 0.021, so every 10,xxx was blank, and 6.0b9's one-sample `'0b'` sat on
+  the thin '9' (Daisy's 490, Minnie's 6,990). `'0b'`/`'6b'` are now cut from
+  their closest samples. 124 of 124 device shots read right (was 79), one of
+  them 10,924, which the old set wrote as 10,124.
+- **Past-art read splits a two-digit join**: Stitch's 9,442 ("44" bar to bar);
+  a box wider than two digits still fails.
+- **`GamePauseJp`**: the JP pause menu's buttons sit ~100px lower, so only
+  ClosePage matched it; the Quick Bar's resume pressed nothing and the round
+  was assumed over, its rest recorded as a 19s round (725 coins/s).
+
+### Added
+
+- **Companion rates**: `baseCoinPerSec`, `finalCoinPerSec`, `medalPerSec`
+  readouts, over time in rounds like the Quick Bar copy's PerSec. Sent as
+  two-decimal text, since the phone formats numbers to one decimal.
+- **Recent rounds' Medals column**: a second table behind `when: totals.medals`,
+  so a device whose totals hold no medals keeps the four-column table.
+- **Take over** (the companion's `direct.takeover`): `gapDirect('takeover')`
+  only flags it; `takeoverPoint` opens a request at the run's next `Tsum#sleep`
+  slice, screenshot or task-loop turn, so a stuck loop or a round still yields.
+  Bookkept like a pause (`pauses`, `boardHeld`); its events carry
+  `takeover: true` so the push is silent. `canTakeOver` state flag; refused
+  while paused or recording a walkthrough. `onPause` / `onResume` guard it off
+  the host's thread.
+
+### Changed
+
+- **GAP Companion's run bar has a Round menu** (the companion's bar menu
+  entry): Stop after round (`wrapUp`, was "Stop after this round") or Keep
+  playing, and the new `timeOut` action, the Quick Bar's `coastThisRound`.
+  Its refusals are `no-round` and `not-playing-yet`.
+
+## [6.0b11]
+
+### Summary
+
+**Fixes**
+- Round stats are still recorded when GAP Companion directs the game off a screen after a round (like the JP event's page).
+
+### Changed
+
+- **Score-page wait asks for direction itself**: once its taps are stuck it
+  calls `directUnknownPage` instead of giving up, and moves its 60s cap on by
+  the time the request took, so after Continue the tally is still read. A new
+  screen after Continue is tapped as usual, the same screen asked about again;
+  no director or no answer gives up as in 6.0b10.
+
+## [6.0b10]
+
+### Summary
+
+**Fixes**
+- A screen after a round that taps cannot clear (like the JP event's page) now asks GAP Companion for help in about 10 seconds instead of a minute.
+
+### Changed
+
+- **Score-page wait stops when its taps change nothing**: the overlay taps
+  read `ScreenSettle`'s grid first, and 5 in a row unchanged (`StatsStuckTaps`,
+  ~9s) end the wait with `stuck` in `stats.scorePageGaveUp`. The JP event page
+  that needs a drag used up all 60s every round, so the phone was asked ~58s in.
+  In past logs, 19% of the overlays that cleared on their own took over 10s, so
+  the check looks for "nothing changed" instead of capping the time.
+
+## [6.0b9]
+
+### Summary
+
+**Additions**
+
+*Skills*
+- Magic Wand Change skill improved by popping its heart bubble as soon as it appears.
+
+**Fixes**
+- Round stats record base coins for Magic Wand Daisy when her coins have a 0 in them.
+
+### Fixed
+
+- **Second '0' template (`'0b'`)**: MuMu's counter at `themedLo` draws '0' thin
+  and leaning right, which led '6' by 0.021, under the margin floor (Daisy's 1,038 and 1,057).
+
+### Changed
+
+- **Magic Wand Change pops its heart bubble the scan it shows**: each
+  activation leaves one bubble mid-board, and the Bubble Strategy held it like
+  a game bubble (~1s each time, `minAgeMs`). A new skill hook, `watchBubbles`,
+  sees each scan's Hough bubbles first; this skill taps the one with a
+  pure-white rim, its pink or lavender heart inside and no white past the rim
+  (a cut-in's face). On Minnie and Daisy recordings it fires on the bubble's
+  first or second frame; false taps ~0.04% per circle, mostly in cut-ins.
+
+## [6.0b8]
+
+### Summary
+
+**Fixes**
+- Round stats record base coins for Hero Style Stitch too.
+
+### Fixed
+
+- **Base coins past themed HUD art**: Hero Style Stitch's flowers dim to the
+  digits' own grey and run off the base-counter crop, so both floors failed on
+  a clipped glyph. After both fail, a last retry (`pastArt`, at 40 then 67)
+  skips blobs on the crop's edge, refuses joined boxes and needs half a glyph
+  height clear either side of the number. Corpus, 197 recording frames and 564
+  debug shots read as before; only the Stitch shot changes (to 9,196).
+
+## [6.0b7]
+
+### Summary
+
+**Fixes**
+- Round stats record base coins for the Change tsums on MuMu too.
+- Auto Unlock MyTsum Level no longer checks the wrong tsum while a Level Up glow covers yours.
+
+### Fixed
+
+- **Themed base-coin floor on MuMu**: MuMu captures RGB565, where Daisy's
+  dimmed band reads (74,65,74) and the digits (74,77,74), so `themedLo` 65
+  still let the band in. Now 67: 66-69 read every MuMu unread-base shot.
+- **MyTsum card hidden whole**: a Level Up glow can hide the MyTsum's card
+  with no blue left to step up from, so the next card was read. The stack is
+  centred on `stackMidY` (958) at every size, so a first card missing shows
+  as the stack sitting half a pitch low.
+
+## [6.0b6]
+
+### Summary
+
+**Additions**
+
+*Chains*
+- Maximum Chain Number can be set to 0 for no limit: the script links the longest chain it finds. Stepping down from 3 goes to 0, and up from 0 goes back to 3, on the settings page, the Quick Bar and GAP Companion.
+
+*Skills*
+- Magic Wand Change skill added: plays as a burst and taps the locket as soon as it appears, so the round no longer stops there.
+
+**Fixes**
+- Round stats now record base coins for the Change tsums, whose game screen has its own colours.
+- Auto Unlock MyTsum Level now notices when a Change tsum, or a MyTsum whose ears or bow stick out, is level locked.
+
+### Added
+
+- **Magic Wand Change skill** (`src/skills/magicWandChange.ts`, Beta, share
+  `W`): a burst for Magic Wand Minnie, Daisy and Clarice. Their locket stops
+  the round and dims the Fan, so the board stopped fingerprinting and the
+  script sat in `confirmGameOver`. Pause lit with the Fan dimmed is the tell
+  (the locket pulses near-white and its gem is each tsum's colour); seen on a
+  scan or a `confirmGameOver` poll, it taps mid-board, at most once a second.
+  New `SkillHandler.watchHudLost` hook, called from `confirmGameOver`.
+
+### Fixed
+
+- **Change tsums' themed HUD**: dimmed, its pastel chrome reads 147-208, so
+  `LevelUpDimmedChrome` (cap 120) missed the level-up panel, and with it the
+  base-coin and MyTsum-cap reads; the cap is now 250
+  (anything the overlay dims). On the panel the band round the coin pill
+  clears the counter's floor of 40 and hides the digits, so `baseCounters`
+  gets `themedLo` (65, set by Minnie's band at 63), retried on the same crop
+  when 40 reads nothing.
+- **Level-up with a big-eared tsum in panel 4**: `TsumLevelUp5to4Bonus`'s
+  (450,1271) gutter probe landed on the icon's ear; moved to the left margin
+  at (230,1340).
+- **MyTsum cap read off a broken first card**: Minnie (Change)'s ears cut her
+  card's gutter run to 120 (a card needs 170), so nothing was read; a "Level
+  Up" glow did the same and the next card was read as the MyTsum's. The read
+  now steps up from the first whole card by `cardPitchY` (236).
+
+### Changed
+
+- **Maximum Chain Number takes 0** (`SettingSpec.allowZero`, generic):
+  `clampToRow` on the page and `data-zero` on the Quick Bar cell snap 1–2
+  away from the current value; the engine does the same in `maxChainSnap`
+  (Quick Bar apply, and GAP Companion's set while stopped). The phone gets the
+  row as 0–15, since its contract has no "0 or 3–15". Run order shows
+  `FlowPlanNoLimit` at 0. The planner already read 0 as no cap.
+
+## [6.0b5]
+
+### Summary
+
+**Additions**
+
+*Quick Bar*
+- Time out button on page two: stops playing the current round and lets it run out; its time stops counting at the tap, so coins per second stay fair. Works while the script is running.
+- Last round can now be tapped while the script is running, not only when paused. It and Time out sit at the end of page two's bottom row.
+
+### Added
+
+- **Time out** (`coastThisRound`): sets `coastAsked`, which the play loop
+  takes into the Max Round Duration coast. `roundCoastedAt` stamps the press,
+  and `roundPlayedUntil` ends `duration_seconds`, the run clock and
+  `round.end`'s seconds there; the rest of the row is recorded as normal.
+- **Time out and Last round live mid-run**: `.qb-time-out` and `.qb-wrap-up`
+  moved beside the side column and `qbNameHotspot` widens the host rect over
+  them on page two; they are enabled whenever a run is active.
+
+## [6.0b4]
+
+### Summary
+
+**Fixes**
+- Sending hearts no longer keeps dragging at the bottom of the friend list.
+- Tiara Minnie+ no longer stands still for 6-9 seconds when her skill trigger turns out to be false.
+
+### Fixed
+
+- **Tiara Minnie+ idle after a false trigger**: 28 of 30 misses on a player's
+  device left the 2-to-6 count untouched, so no choice screen had come up, yet
+  each waited out the full 3 s bubble and 6 s choice windows. The bubble wait is
+  now 1 s (real ones read within 0.5 s), a cloud that has not cleared 2 s after
+  the read ends the attempt (`skill.tiara.cloudStayed`), and scanning stops 2 s
+  after it clears. A miss now saves a rate-limited screen (`skill.tiara.missShot`)
+  and `skill.tiara.unsure` logs the centres each scan named.
+- **Heart list end read as moving**: the settle after each drag often returned
+  on its first poll while the list was still bouncing back (most of the view at
+  the bottom is plain blue), so every drag there read 14-28 points moved and
+  the sweep ran out its time. The friend list now also waits until two reads of
+  its own sample agree (`FriendListSample.pollMs`).
+
+## [6.0b3]
+
+### Summary
+
+**Fixes**
+- When the game crashes mid-round, Auto launch now reopens it instead of the run stopping.
+- Long runs no longer earn fewer coins hour by hour (play slowed until the script restarted).
+
+### Fixed
+
+- **Clearing ledger leak**: every drag's tsums were kept forever, since only
+  Rapunzel+'s look pruned them; each bubble tap and skill walked the whole list.
+  Skills per round fell from ~65 to ~10 over a run and coins by up to 75%.
+  Cleared spots are now dropped on every record.
+- **Game away mid-round**: a game with no process is relaunched at once, and the
+  backgrounded-game relaunch moved from 30 s to 15 s. At 30 s the host's own
+  30 s stop for a game with no task always fired first, so a crash ended the run.
+
+## [6.0b2]
+
+### Summary
+
+**Fixes**
+- Receiving mail one by one no longer restarts the game over and over on emulators with little free memory (merged up from 5.6).
+
+### Fixed
+
+- **Mail one by one**: the low-memory restart is removed (see 5.6).
+
+## [6.0b1]
+
+### Summary
+
+**Additions**
+
+*Play*
+- Faster play: shorter taps, quicker large Tsum detection, and less waiting between chains, between rounds, and while sending hearts and opening mail.
+
+*Skills*
+- Colorful Mickey (Set) skill added (Beta).
+- Auto Set Skill Level added: takes the skill level from your Tsum List for the selected MyTsum, warns before the run if the list is missing or a week old, and follows tsum changes made during a pause.
+- Rapunzel+ skill improved: bubbles no longer pop around her activation, her chain no longer runs into dead ends or tsums still clearing, draws faster, and starts from a lantern when one is on the board.
+- Cinderella skill improved: her strokes steer round tsums still clearing from the last one.
+
+*GAP Companion*
+- Your phone is notified when a run stops after its round (with that round's score and coins) and when a chore started with Now is done.
+- Chore Now buttons work with the script stopped: it starts, does that chore, then stops again.
+- A screen the script doesn't know can wait for your direction from your phone instead of being escaped, and the Debug tab's "Direct from phone" pauses the script so you can direct the device.
+- Workflows can restart the device, every time or only when the script has slowed down, and carry on at the next step.
+- Some GAP Companion features now come as add-ons, sent to the accounts that have them.
+
+*Quick Bar*
+- Copy code can now be tapped while the script is running.
+
+*Platform*
+- Requires General Automation Platform 4.0 or newer.
+
+**Fixes**
+- Game startup taps straight through the opening video and TAP TO START to the home screen, whatever the month's title art.
+- A round interrupted by another app picks up where it left off, pressing Continue on the pause menu.
+- A ready skill no longer waits a few seconds while effects cover the Pause and Fan buttons.
+- Villains Set uses its skill as soon as the gauge is full.
+- Bonus items no longer all flip on and off before a round.
+- Sending hearts no longer stops partway down the friend list, including at a run of look-alike friends or friends with low scores.
+- Receiving mail one by one no longer gets stuck on the new-tsum card after opening a tsum box.
+- No longer gets stuck on the coloring event's mission tip after a round.
+- Box Buying finds the Select Box in the Japanese game, where it can be the last of three boxes shown.
+- GAP Companion no longer asks for directions on loading or startup screens, or when the game restarts itself for an update.
+- Starting from GAP Companion no longer resets your settings to the defaults after a script update.
+- Long screens with uneven black bars (phones with a camera cutout) are recognised automatically, Auto Launch included; the Special Screen Ratio setting is gone.
+
+### Changed
+
+- **6.0b1 opens the 6.0 beta**: Colorful Mickey (Set) moves from Alpha to Beta. Its Summary covers 6.0 since production 5.4, less what 5.0b5-b10 already shipped; 6.0a21 was never cut and its entries are filed here.
+- **Letterbox measured on every screen taller than 16:9** (`measureGameTop`, `Tsum.measureGameArea`): six columns, both bars, a reading kept only when the opposite edge is bar too, two frames in agreement; retried from `screenshot()` for up to 90 s so Auto Launch works. The old one-column walk up from the centre stopped at GAP's status line in the top bar (offset 252 for 343) or read a frame with no bar (0). The Special Screen Ratio setting and the sidecar's `specialScreenRatio` field are removed.
+
+- **`CODEMAP.md` is an index again** (36 KB from 93 KB): the per-file tables
+  (source map, skills, tooling, what a change has to touch) moved to
+  `SOURCEMAP.md`, which `map:check` reads together with it.
+
+- **Rapunzel+ routes by Gaston's rules** (`buildClearHops`, now shared in
+  `pathfinding.ts`): no hop passes near a third tsum or through a bubble, which
+  in her colour-blind window links it out of order. Over 300 synthetic boards
+  the chain is as long, and clipped routes go from 64-85% to 0.
+- **Rapunzel+'s drag is one MOVE per tsum held 30ms** (was three events, ~35ms; 20ms stalled 18% of drags),
+  read against the game's chain counter at tsum 6 and every 8 after; a stall
+  walks back to the chain's end and replans (`rewinds` in `skill.rapunzel.done`).
+- **Clearing ledger** (`BoardFlux` in `board.ts`): each drag records its tsums
+  and when each is gone (`popStartMs` + k x 90ms, `feverScale` 0.6 in a Fever,
+  paused `cutInMs` by an activation, flushed by a bubble pop); scans drop those
+  circles only for Rapunzel+'s look after her cut-in (`fluxFilter`): on every
+  scan it halved the play loop's pace (8.9 to 4.7 drags/s) for no fewer dead
+  scans. Timings past Gaston's 90ms are NOT MEASURED.
+- **Rapunzel+ goes for her cap fast**: the light gate gives up at 1.8s (was
+  2.5s, hit by half the activations); a look is retaken once, when its plan is
+  under 75% of the cap or short of it with tsums still clearing (then after
+  most have cleared, `clearedWaitMs`); no end-of-drag counter read; no post-chain settle (her
+  flash clear and lantern columns go into the ledger).
+- **Cinderella picks each stroke** off the ledger (`cinderellaPickStroke`): the
+  half and direction with the longest free run, cut at the first clearing tsum.
+- **A ready gauge fires through a covered HUD** (`SkillHudMissGraceMs`):
+  `useSkill` skipped its gauge read whenever the look matched no page, and on a
+  Rapunzel+ trace the Pause/Fan rail missed in runs of up to 3.6s right before
+  activations. A look matching nothing, with a full board scanned in the last
+  1.5s, now reads the gauge (logged as `hudMissed` on `skill.use`).
+- **No bubble pops round Rapunzel+'s activation** (`popsAfterActivating`):
+  none in `beforeActivate` (her route goes round bubbles), `link` checks the
+  gauge before a chain's strategy pop, and scan-time pops wait while the gauge
+  reads full. A pop's refill was frozen through the cut-in and landed under
+  her drag (47% of such drags stalled, against 18%).
+- **Rapunzel+ confirms a stall before walking back**: a second counter read
+  must agree, and a count below the last read is a misread. A popup's 1 once
+  walked a healthy 17-chain back to its head, doubling the drag to 1.6s.
+- **Rapunzel+ holds the head 80ms** before the first move (`headHoldMs`):
+  27% of 187 activations stalled, nearly half at the first link.
+- **Rapunzel+ prefers her own tsums** at equal length (`prefer` in
+  `findLongestTsumPath`): each one in her chain took ~0.19s off the next
+  gauge refill over 157 activations; synthetic boards go 4.7 to 6.6 per chain.
+- **Rapunzel+ starts on a lantern** (`rapunzelLanterns`): found by its lemon-yellow
+  sun (18 of 20 hits real on a 40s recording), chosen when its chain is at least
+  75% of the best (`lanternKeep`).
+
+- **Unknown screens wait before asking** (`directUnknownPage`, `direct.skipped`):
+  no request while the game starts up (`isStartupPhase`, boot), none until the
+  screen has stayed unknown 10s (looked at again, untapped), none while it still
+  moves (the escape after 30s), and a native dialog is dismissed first. Asked
+  on the first look, the phone got a screenshot of whatever came next.
+- **The data download prompt starts the boot phase** (`observe.startupPhase` on
+  `ExtraUpdate`): an update restarts the game in its own process, so neither a
+  launch nor `catchUpBoot`'s process age saw it booting.
+- **A heart sweep ends only with an end in view** (`friendListEndInView`,
+  `FriendListEnds`): the invite banner below the last row, or rank 1's badge.
+  A 4-row drag over look-alike alt accounts read as unmoved and ended a
+  607-friend sweep at rank 373; a still read with no end in view now carries
+  on (`hearts.listStill`, up to 10 in a row).
+- **Zero-score test reads every 4px to x 768** (was every 20px to 760): a
+  3-digit score fell between the samples and stopped the sweep at the low scorers.
+
+## [6.0a20]
 
 ### Summary
 
@@ -142,6 +1416,12 @@ release note; they fold back in here when she ships.
 **Fixes**
 - Box Buying now finds the Select Box in the Japanese game, where it can be the last of three boxes shown.
 
+### Changed
+
+- **Copy code mid-run** (`qbSetEnabled`, `qbNameHotspot`): the chip is never
+  disabled, and on page two the host hotspot widens over it. The host drops
+  the script's own taps in that rect, so it widens only while page two is up.
+
 ### Fixed
 
 - **JP Select Box** (`readBoxTabs`, `BoxStore.icon3`): JP shows five boxes three
@@ -149,11 +1429,323 @@ release note; they fold back in here when she ships.
   instead of always taking it for Happiness. `openBoxTab` also no longer
   mutates `BoxStore.order3`.
 
+## [6.0a19]
+
+### Summary
+
+**Additions**
+*Stats*
+- Share round stats now adds your rounds to the global Tsum Tsum Stats site without the starter.
+
+**Fixes**
+- Bonus items no longer all flip on and off before a round.
+- Sending hearts no longer stops partway down the friend list.
+- GAP Companion no longer asks for directions on the game's startup screens after the game restarts on its own.
+- Starting from GAP Companion no longer resets your settings to the defaults after a script update.
+
 ### Changed
 
-- **Copy code mid-run** (`qbSetEnabled`, `qbNameHotspot`): the chip is never
-  disabled, and on page two the host hotspot widens over it. The host drops
-  the script's own taps in that rect, so it widens only while page two is up.
+- **Share round stats**, merged up from 5.0 (details under [5.4]).
+
+### Fixed
+
+- **Bonus items read before they are drawn** (`awaitBonusItems`, `bonusToggleState`): the slots show grey "Coming Soon" placeholders for ~350ms after StartPage already fingerprints, and `b > 128` read most of them as the wrong state, so ~1 round in 5 toggled every item twice (~7s). Exposed when the pre-item settle was skipped (6.0a12). The check now waits for each toggle to be gold (on) or blue (off).
+- **Stillness after a tap only counts if the screen moved** (`settleScreen`, `stillSinceTouch`): a game slow to react (a server call) holds the old screen still, and the nav rest skip then let the mover tap twice. A settle that saw no movement now leaves the rest and the pre-item settle in place.
+- **Heart list ends always get their recheck** (`friendListMovesAfterAll`): gating it on a visibly slow send (6.0a12) let the spinner after an ordinary send end the downward half at 21 of 36 screens (4 of 45 sweeps). `hearts.listEnd` now logs `lastSent`.
+- **Boot phase for restarts the script did not make** (`catchUpBoot`, `nav.move.bootUnknown`): a game restarted by a crash, the user or the OS showed its splash and video before any title screen began the phase, so each one went to the director as an unknown screen. An unknown screen on a game process younger than the boot budget now starts the phase from the process start. Logs `app.bootCaughtUp`.
+- **Remote start lost its settings on an update** (`deviceSettingsPath`, `moveOldSettingsFiles`): `last-settings` and `remote-settings` lived in the script folder, which every update replaces whole (GAP installs one the moment a run stops), so the next GAP Companion start ran with `SettingDefaults`. They now live in the device folder as `last-settings.json` / `remote-settings.json`; the old files are moved there on first use.
+
+## [6.0a18]
+
+### Summary
+
+**Additions**
+*Skills*
+- Auto Set Skill Level improved: pressing Play without a recent Tsum List opens the settings page with a warning that must be dismissed before the run starts, and the skill level updates when you change tsums during a pause.
+
+**Fixes**
+- Play with the settings page closed no longer does nothing when Auto Set Skill Level has no current Tsum List.
+
+### Changed
+
+- **Tsum List prompt** (`autoSkillPanel`, `onAutoSkillStatus`): drawn as a warning (border, band and icon in `--warning`). Play from the floating bar now opens the page with it (`JavaScriptInterface.showSettings`, GAP 4.8+; an older host starts and the run's banner warns). Buttons are now Run Export Tsum List now / Ignore and start / Close; nothing starts until Ignore and start.
+- **Resume re-reads the MyTsum** (`resumeRereadMyTsum`, `onResume`): out of a round, a resume on the pre-round screen runs `identifyMyTsum` again, since the router saw no arrival there; that re-applies Auto Set Skill Level.
+
+### Fixed
+
+- **Play with the page closed** (`onEvent`, `onAutoSkillStatus`): the prompt opened inside the hidden page, so nothing started and nothing showed.
+
+## [6.0a17]
+
+### Summary
+
+**Additions**
+*Skills*
+- Auto Set Skill Level added: takes the skill level from your Tsum List for the selected MyTsum, and asks you to export the list if it is missing or a week old.
+
+### Added
+
+- **Auto Set Skill Level** (`SettingKey.AutoSkillLevel`, on by default, a share slot): `identifyMyTsum` calls `applyAutoSkillLevel` on the pre-round screen, which sets `skillLevel` (and the run's settings object, so the stats row records it) from `tsum_list_state.json`. A tsum the list lacks keeps the typed level.
+- **List file keeps skill levels** (`tsumListSaveFile`): each row now carries `skill`. A file from before this has none and counts as missing.
+- **Start prompt** (`autoSkillPanel`, `tsumListStatus`): Play asks the engine about the list first. Missing or old opens a panel (export now / start anyway / cancel); stale (over 7 days) asks once a day. A start with no page (Companion, workflow, restart) gets a banner and a `tsumList.autoSkillNoList` warning instead.
+
+## [6.0a16]
+
+### Summary
+
+**Fixes**
+- Receiving mail one by one no longer gets stuck on the new-tsum card after opening a tsum box.
+- No longer gets stuck on the coloring event's mission tip after a round.
+
+### Fixed
+
+- **Coloring event mission tip** (`EventTip`, `dismiss.eventTip`): the tip card the game opens when a new mission unlocks read as `ClosePage`, which the score wait never taps, so the round sat there until the wait gave up. It now has its own fingerprint and its Close is pressed.
+- **Mail tsum box** (`isMailTsumCard`): the one-by-one loop read the reveal card as nothing and tapped the gift dialog's Close spot, mid-card, until it gave up. It now matches `BoxPurchasedPage` minus its foot probe (under the Quick Bar) and taps that card's Close.
+
+## [6.0a15]
+
+### Summary
+
+**Additions**
+
+*Debug*
+- Debug tab's "Direct from phone" closes the settings and pauses the script so you can direct the device from GAP Companion.
+
+### Added
+
+- **Debug tab's Direct button** (`askDirectNow` → `directNow`): queues one `requestUserDirection` at the loop's next free turn (`JobPriority.DirectNow`); on a stopped script it starts a run for that request alone, which stops when it ends. Refused without a director add-on.
+
+## [6.0a14]
+
+### Summary
+
+**Fixes**
+- Villains Set uses its skill as soon as the gauge is full, instead of waiting up to a couple of seconds or letting a full gauge go unused.
+
+### Changed
+
+- **Villains Set reads its own gauge** (`SkillHandler.gauge`, `villainsGaugeClassify`): 16 patches round the button's pie, full on the yellow glow, its near-white peak or a closed pie. The stock pixel sits on the villains art and read full on 73% of frames; the new read says full on 5.8% of live reads, and a full gauge is tapped 34ms after the first read that sees it (90% within 0.23s). The near-white peak lasts 0.4-0.7s and came first on a third of activations; 27 of 32 taps in it fired.
+- **Villains Set's 1.8s hold is gone**: false-full taps kept re-arming it, so a gauge that filled inside one waited it out. It now has the 300ms hold of the other bare-tap skills (`SkillTapHoldMs`).
+
+## [6.0a13]
+
+### Summary
+
+**Additions**
+*Gameplay*
+- Faster play: less waiting between chains, between rounds, and while sending hearts and opening mail.
+
+*Settings*
+- Buy Open Capsule and Export Tsum List are out of beta.
+
+### Changed
+
+- **Buy Open Capsule and Export Tsum List out of beta, Share Round Stats alpha-only**, merged up from 5.3 (details under [5.3]).
+- **One pass on the way to the board**: the `GamePlaying` nav plan looks once, not twice. The second pass only re-looked 100ms later, and `drive` confirms the arrival anyway (~0.3s a round).
+- **Share round stats no longer re-reads history**: a file whose last row is already sent is skipped off that one line, and past days' sent files are not read again. Every pass used to parse every day's CSV (~1s a round at 90 days on the emulator).
+- **Tally numbers read together**: `readSettledStatsNumbers` reads every field in turn with one 350ms gap between passes, instead of a gap per field. Each field still needs two agreeing reads (~0.7s a round with a medals row).
+- **No second settle before the bonus-item check** when the Play hop's settle saw the screen still under 500ms ago and nothing has touched it since (`stillSinceTouch`; the touch wrappers stamp `touchedAt`). Otherwise it settles as before (~0.4s a round).
+- **Large-tsum read every 4th scan while it has found nothing** (`LargeTsum.idleEvery`), and every scan while a hit is pending or confirmed. It is ~5ms a scan, most reads find nothing, and a large tsum waits to be linked (~2ms a scan saved; confirmation starts up to 3 scans later).
+- **Heart sweep list ends no longer wait 3s blind**: the recheck runs only when the screenful had a slow or failed send or the network dialog (`heartSendSlowed`), which is when the loading spinner can freeze the list. 91 list ends in 25h had needed none (~8s a sweep).
+- **Heart sweep turn passes through the profile page**: it uses the new `PageRouter.navigateThrough` (a waypoint, no hold or settle), and the flat 1s after the pointer tap is a no-lead settle (~4s a sweep).
+- **Mail opens on the mailbox, not a clock**: `receiveOneOpenMail` waits for the MailBox fingerprint and a no-lead settle, instead of 1s either side of the tap. A half-open mailbox still gets the settle before any tap (~1.5s a run).
+- **One look per play-loop turn**: `useSkill`'s look hands its frame to the first gauge read (`detectWithFrame`), the fever read uses the look's frame instead of its own capture (`untouchedFrame`), and `watchRoundEnd` reuses a fresh `GamePlaying` verdict (`freshPage`). Each applies only while nothing has touched the screen since the look. ~3.5 page captures a turn down to ~1 (~20ms a turn).
+- **Page scoring caches probe coordinates** per entry and geometry (`scoreProbePoints`) instead of converting every probe on every score.
+- **A chain's first tsum is the press alone**: `linkTsums` no longer moves to the point it just pressed. An A/B on two emulators drew 11-17% more chains a second without it, with no more chains registered one short. Skills' own drags are unchanged.
+- **Skill auto-tap reads the gauge first**: a bare-tap skill's tap goes out only when a crop read of the button says full. 95% of the old blind taps (~21ms each) landed on a gauge not yet full, and the read costs ~3-8ms. A gauge filling between reads fires on the next one, or at the end of the turn.
+- **Burst-style skills fire with a 10ms tap and no tail**: a bare-tap skill with no choreography (Burst, Villains Set, Colorful Mickey Set, Formal Beast, NBC Set) skips the fan tap and 80ms of waits after `useSkill`'s tap, as the play loop's own bare tap always has. Only the "Skill Waiting time" settle follows, and none at 0 (~180ms an activation). They count as running for 300ms after the tap (`SkillTapHoldMs`), as the gauge still reads full that soon.
+- **Villains Set holds 1.8s after an activation** (`stillRunning`): its gauge pixel reads full through its own cut-in, so the loop re-fired it every ~250ms. The game is frozen ~5s from the tap, so the hold costs nothing.
+- **The skill check's page look scores the in-round pages**, and the whole table once a second (`SkillFullLookEveryMs`): half the scoring (~0.5ms a turn), and fewer false `ClosePage`/`RootDetection` matches on in-round frames skipping a turn's skill check. `freshPage` now takes the caller's page set, so `watchRoundEnd` still reuses the narrowed look.
+- **Large-tsum quiet window after bare-tap firings too** (`skillFiredAt`): the play loop's bare tap now goes out only on a gauge read full, so it opens the 1.5s window `useSkill` does. The audit's false large-tsum hits on Burst sat ~0.8s after such firings.
+- **No navigation rest after a move that settled**: a pass that did not arrive skips its plan's `restMs` (friend page 1s, profile and mailbox 0.5s) when its mover tapped and then saw the screen hold still. A pass that moved nothing keeps its rest (~7s an hour with chores on).
+- **Heart list drags settle with no lead** (`HeartScrollPath.settleLeadMs`): the finger rests on the last point before the release, so the list is not flinging, and every drag of a sweep read still on the first poll. The mail list keeps its lead (~0.25s a drag, ~10s a sweep).
+- **Stall check reads again when too soon**: a read under 25ms after a chain's release that still shows the chain is taken again at 25ms, and that read is judged and planned on (`DeadScanReadAfterMs`). The faster loop put most reads within a frame of the release, where 3-5% still show the chain, and those false dead scans set off extra stall rescues (Villains Set 18 to 33 an hour).
+
+## [6.0a12]
+
+### Summary
+
+**Fixes**
+- Page history no longer saves screenshots unless "Debug game" is on.
+
+### Changed
+
+- **Page history frames only with Debug game**, merged up from 5.2 (details under [5.2]).
+
+## [6.0a11]
+
+### Summary
+
+**Fixes**
+- Game startup taps straight through the opening video and TAP TO START to the home screen, whatever the month's title art.
+- A round interrupted by another app picks up where it left off: the script presses Continue on the pause menu instead of tapping around or ending the round.
+
+### Added
+
+- **Startup screens** (`TitleStart`, `TitleWait`, `PageRole.Boot`): fingerprinted off the white frame and the TAP TO START pill's bands, never the seasonal art; one entry each covers INTL and JP. Before this, only the root warning was recognised, and TAP TO START was hit only by the blind escape or the one-probe `ClosePage`.
+- **Boot phase** (`Tsum#inBoot`, `src/appLifecycle.ts`): from a launch, or a startup screen seen, to the hub, 90s at most. During it an unknown screen gets a native-dialog check and then one tap on TAP TO START's spot (`nav.move.bootUnknown`), which skips the video, instead of the blind escape or a direction request. The 5s startup settle is skipped, and the stall guard leaves startup screens alone. `app.bootDone` logs launch-to-hub time.
+- Dispatch eval: `unknown@boot` rows pin the boot path; the fake resets the boot fields per row.
+
+### Fixed
+
+- **Board hold** (`Tsum#boardHeld`): set when a round's board goes out of sight (`onPause`, `awaitGameBack`), lifted by the next look that sees it (`observe.boardBack`). Board touches are dropped meanwhile — `Tsum#tap`/`tapDown` and every raw-touch skill path via `mayTouchBoard` — because code a pause froze resumes with a plan for a board that may now be the pause menu, whose Try Again and To Home Screen sit mid-board. Button presses use the ungated `tapButton`. The play loop turns a held board into look-only turns.
+- **`onResume`** waits up to 6s for the game to redraw (was 1.5s), presses Continue, and needs the board to hold 600ms, since the first frames back can be the pre-pause board. Unconfirmed, the hold stays. `onPause` no longer reads or taps when the game is behind another app.
+- **Lost focus mid-round** (`gameAway`, `awaitGameBack`): a missed board reads focus (at most once a second) before counting toward game over, and `confirmGameOver` does too, so a focus change the host does not pause for no longer ends the round after 20s and plays on over another app. Brought back after 30s with Auto launch.
+- **`startApp`** skips the boot phase when the game's process is alive (`pidof`): a resume lands on the pause menu, which TAP TO START taps would hit. Restarts start it explicitly.
+
+### Changed
+
+- **Disney Villains (Set)** out of beta, merged up from 5.1 (details under [5.1]).
+
+## [6.0a10]
+
+### Summary
+
+**Additions**
+*Settings*
+- Game Region setting: choose whether the International or Japanese Tsum Tsum is launched when both are installed.
+
+### Added
+
+- **Game Region**, merged up from 5.0b10 (details under [5.0b10]).
+
+## [6.0a9]
+
+### Summary
+
+**Additions**
+*Run control*
+- With GAP Companion, a screen the script doesn't know can wait for your direction from your phone instead of being escaped.
+
+### Added
+
+- **User direction hooks** (`src/addons.ts`, `src/companion.ts`): `host.setDirector` (one director add-on), the standard global `gapDirect` (`no-direct` without one), `requestUserDirection` and the `gap.direct` event. An unknown screen met while navigating asks first (`directUnknownPage`); Continue or a stop skips the blind escape, and the stall guard does not count the wait. After a timeout it does not ask again for 30 minutes. Additive, so `GAP_ADDON_API` stays 1.
+
+## [6.0a8]
+
+### Summary
+
+**Additions**
+*Play*
+- Rounds play faster: shorter taps on GAP 4.0, and quicker large Tsum detection.
+
+*Skills*
+- Colorful Mickey (Set) skill added.
+
+### Added
+
+- **Colorful Mickey (Set) skill** (`src/skills/colorfulMickeySet.ts`, Alpha): a burst. While its timer bar is on the board's rim, chains are planned at 80% of the board's width with no chain cap. The bar is read off a crop each scan; it opens on two sightings in a row and closes 1.5 s after the last. New `SkillHandler.linkReach` hook, passed to `calculatePaths` by the play loop.
+- **Add-on hooks `addStatsCard` and `onRoundStats`** (`src/addons.ts`): a card on the Stats tab, and a call after each round's stats row while the score page is still up. Additive, so `GAP_ADDON_API` stays 1.
+
+### Changed
+
+- **Taps hold 10 ms** (`TapHoldMs`, passed as `tap`'s `holdMs`, new in GAP 4.0). GAP's default 40 ms was about a tenth of a round for a skill that taps a lot. On MuMu, mid-round, 15 of 15 pause-button taps held 10–25 ms registered, and three full rounds plus the gift and heart flows ran clean on 10 ms. An older GAP ignores the argument and holds 40.
+- **`findLargeTsums` reads its grid through typed arrays**: 11.8 → 6.7 ms median, out of a ~20 ms scan. Results are unchanged: across 1,275 live scans it matched the old version, and it matched again on the same scans with loosened thresholds (10,595 hits).
+
+## [6.0a7]
+
+### Summary
+
+**Fixes**
+- Auto launch no longer waits 30 seconds for a game that is already open on MuMu (Android 15).
+
+### Changed
+
+- **`MinHost` raised to 4.0** (`config.json`): the alpha host line, which has `gapRestartDevice`, `gapPerf` and the multi-display focus fix.
+
+### Fixed
+
+- **Focus read on multi-display dumps**, merged up from 5.0b10 (details under [5.0b10]).
+
+## [6.0a6]
+
+### Summary
+
+**Additions**
+
+*Boxes*
+- Buy open capsule box until sold out: open a capsule in the store yourself (such as the JP one on the store's second page), press Now, and it is bought one at a time until it is gone.
+
+### Added
+
+- **Buy Open Capsule**, merged up from 5.0b9 (details under [5.0b9]). Its job priority is 14 here: 13 is `AddonNow`.
+
+## [6.0a5]
+
+### Summary
+
+**Fixes**
+- Sending hearts on a slow connection waits out the game's loading and timeout error instead of skipping the rest of the ranking.
+
+### Fixed
+
+- **Heart sweep lost its place on a slow connection**, merged up from 5.0b8 (details under [5.0b8]).
+
+## [6.0a4]
+
+### Summary
+
+**Additions**
+
+*Starter tool*
+- On Windows the starter logs each run to starter-log.txt and stays open on an error, so a window that closed straight away can be diagnosed.
+- The starter page has a Stop button, so the tool no longer has to be closed with Ctrl+C or by closing its window.
+
+**Fixes**
+
+- Cinderella's skill clears far more: its strokes are drawn slowly enough for the game to follow, stay on the board, and fill her skill time at every level.
+- Sending hearts through the ranking is about 15% faster.
+- Sending hearts on the Japanese game no longer stalls about 5 seconds after every heart.
+
+### Changed
+
+- **Dev-key build warning** and **Heart send waits**, merged up from 5.0b6 (details under [5.0b6]).
+- **Windows starter log**, **Starter Stop button** and **release-channel gate covers tsum-stats**, merged up from 5.0b7 (details under [5.0b7]).
+
+### Fixed
+
+- **Cinderella's strokes**, merged up from 5.0b5 (details under [5.0b5]).
+- **JP heart toast never matched**, merged up from 5.0b7 (details under [5.0b7]).
+
+## [6.0a3]
+
+### Summary
+
+**Additions**
+
+*GAP Companion*
+- Some GAP Companion features now come as add-ons, sent to the accounts that have them.
+- Workflows can restart the device, every time or only when the script has slowed down, and carry on at the next step.
+
+**Fixes**
+
+- Bonus items no longer get scrambled when an event (JP) gives a free item that cannot be turned off.
+
+### Added
+
+- **Restart device workflow steps** (`src/gapWorkflow.ts`): `restartDevice` and `restartIfSlow`, offered when the engine has `gapRestartDevice`; end reason `restart`, event `workflow.restart`, and a ref's `at` resumes at the saved step (`workflow.start.resumed`). Tsum's banners and `Log.Workflow.Restart`; the host shim stubs both natives.
+- **Script add-on hook API** (`src/addons.ts`): `gapAddonRegister(id, GAP_ADDON_API, install)`; the build writes `build/index.d.ts` for add-ons to compile against. An add-on logs as `addon.<name>.*` and queues its one-shot at `JobPriority.AddonNow`.
+
+### Changed
+
+- **A GAP Companion feature moved to a private add-on**, with its own constants, probes and log events. The Tsum List check (`workflowTsumCheck`) now covers any node param on the `tsums` list; that list and the collection helpers stay here.
+
+### Fixed
+
+- **Event-forced bonus item**, merged up from 5.0b5 (details under [5.0b5]).
+
+## [6.0a2]
+
+### Summary
+
+**Additions**
+
+*GAP Companion*
+- Chore Now buttons work with the script stopped: it starts, does that chore, then stops again.
+
+### Added
+
+- **Companion chore Now while stopped**, merged up from 5.0b4 (details under [5.0b4]). Needs companion adapter 2.2.0.
 
 ## [5.4]
 
@@ -214,51 +1806,6 @@ release note; they fold back in here when she ships.
 
 - `SkillType.VillainsSet` moved from `ReleaseStatus.Beta` to `Production` in
   `src/skillOptions.ts`.
-
-## [5.0]
-
-### Summary
-
-**Additions**
-*Skills*
-- Large tsums are recognised and chained.
-- Nightmare Before Christmas (Set) improved: Oogie Boogie's dice are rerolled only under 7, and shrinking tsums are tracked better.
-*Bubbles*
-- Bottom-row bubbles are popped faster, and Mid Chain strategies no longer let them pile up.
-- New Save One and Save One Mid Chain strategies.
-*Run control*
-- Game Region setting: choose whether the International or Japanese Tsum Tsum is launched when both are installed.
-- Quick Bar "Last round" button, and an Auto Play toggle replacing Report.
-- Auto Play Game moved to the Round tab; app restart frequency is in minutes, under Device (a saved value in hours is converted).
-*Quick Bar and settings*
-- New Accessible style, now the default: larger text and buttons, high contrast and a light Quick Bar. The felt look from the website is the other style, with cream and midnight themes.
-- The Aa button opens Appearance: style, theme (Dark, Light or Device) and size (XS to L).
-- A Code button copies the settings code, and Copy with settings list is now on by default.
-- Pasting a preset export into the Code box saves its presets (a single line also applies it).
-- Tap the Quick Bar readout to copy the run's figures.
-- Copy debug info button: copies your device details and every setting, to paste when asking for help.
-*Starter tool*
-- The starter tool is now a page in your browser: start the service, install the app, restart adb, and export logs and stats as one zip, with Tsum Tsum Stats built in.
-- It asks GAP to add the Tsum Tsum library to its Sources, keeps itself and Tsum Tsum Stats up to date, and has a Stop button.
-- On Windows it logs each run to starter-log.txt and stays open on an error.
-*Platform and data*
-- Requires General Automation Platform 3.3 or newer.
-- Each device keeps its own folder, so emulators sharing storage stop overwriting each other's files.
-- Receiving hearts one by one always skips the ad mail; Skip first person is gone.
-- Unlock Level jumps straight to the collection's first page.
-
-**Fixes**
-- Chains no longer break in a round's last seconds.
-- Cinderella's skill now works with GAP.
-- Resuming after a pause presses Continue instead of sometimes Try Again.
-- Auto Unlock MyTsum Level raises a capped single-tsum party.
-- Sending hearts is about 15% faster, no longer stalls after every heart on the Japanese game, and waits out a slow connection instead of skipping the rest of the ranking.
-- Receiving hearts one by one no longer spins on the ad row, and no longer crashes the game on low-memory emulators such as MuMu Player.
-- Bonus items no longer get scrambled when an event (JP) gives a free item that cannot be turned off.
-- Box Buying no longer stalls on the JP build when a maxed-out Pick-Up Capsule pays out a Premium Ticket.
-- Auto launch no longer waits 30 seconds for a game that is already open on MuMu (Android 15).
-- Quick Bar dropdown labels (Preset, Bubble, Then) are no longer cut off at the top.
-- The starter finds GAP again after its rename to General Automation Platform, and on Windows choosing a device no longer fails with "Write-NextStep is not recognized".
 
 ## [5.0b10]
 
@@ -357,6 +1904,19 @@ release note; they fold back in here when she ships.
 - **Event-forced bonus item** (JP "流れ星に願いをかけよう!"): `checkGameItem` tapped it to turn it off, the popup that raised dimmed the screen, and the next pass read every toggle as on and tapped the lot. A toggle whose cost pill is the pink "1回無料" badge (`Button.outGameItemBadges`) is now left on, and each pass reads only a frame that fingerprints as `StartPage` (`awaitBonusItems`, which taps a popup away after 1.5s).
 - **Cinderella's right stroke** mirrored about `screenResize` rather than the square's centre (`screenResize - tsumWidth`), so it sat a tsum width right and its first column landed off the board.
 - **Cinderella's strokes** went through `linkTsums` at 10ms a point, under one frame, so the game skipped points and the chain broke mid-stroke. Now `cinderellaDraw` holds each point 18ms, strokes alternate until the level's window (`CinderellaConfig.windowMs`, 3–4s, player-observed) would close, instead of a fixed 10, and `beforeActivate` pops the hoarded bubbles so a stroke does not cross one.
+
+## [6.0a1]
+
+### Summary
+
+**Additions**
+
+*GAP Companion*
+- GAP Companion notifies your phone when a run stops after its round (with that round's score and coins) and when a chore started with Now (unlock levels, buy boxes, export the Tsum list) is done.
+
+### Added
+
+- **6.0 is the GAP Companion line**, branched from 5.0b4 while 5.x finishes beta. The companion code itself (standard `gap*` globals, signed `dist/`) came in during 5.0.
 
 ## [5.0b4]
 

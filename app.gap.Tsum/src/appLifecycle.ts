@@ -108,6 +108,90 @@ function focusedPackageInDump(dump: string): string | null {
   return null;
 }
 
+/** GAP's own package: its panel or Quick Bar holding focus leaves the game in front. */
+const HostPackage = 'com.generalautomation.platform';
+
+/** The versions a run plays on, for the logs. A build that is not installed is left out of `game`. */
+interface RunVersions {
+  script: string;
+  gap: string;
+  game: { [build: string]: string };
+}
+
+/** A package's installed `versionName` (the first in `dumpsys package`); '' when absent or unreadable. */
+function packageVersion(pkg: string): string {
+  try {
+    const m = /versionName=(\S+)/.exec(execute('dumpsys package ' + pkg));
+    return m !== null ? m[1] : '';
+  } catch (e) {
+    return '';
+  }
+}
+
+/**
+ * The script's, GAP's and each installed game's version. Read once per run by
+ * `buildRun`; logged at run start and again at every round start, so a rotated
+ * log file still says what it came from.
+ */
+function readRunVersions(): RunVersions {
+  const game: { [build: string]: string } = {};
+  const builds: GameBuild[] = [GameBuild.Global, GameBuild.Japan];
+  for (let i = 0; i < builds.length; i++) {
+    const v = packageVersion(GamePackages[builds[i]]);
+    if (v !== '') {
+      game[builds[i]] = v;
+    }
+  }
+  return { script: ScriptVersion, gap: packageVersion(HostPackage), game: game };
+}
+
+/**
+ * Whether the game has focus, read now and whatever Auto launch says. The play
+ * loop asks this when the board stops showing, to tell a lost focus from an
+ * animation. "Cannot tell" answers yes: that is the old behaviour.
+ */
+Tsum.prototype.gameInFront = function() {
+  const packageName = focusedPackage();
+  return packageName === null || packageName === HostPackage
+    || buildOfPackage(packageName) !== null;
+};
+
+/** Whether the game's process is alive; false when the shell cannot say. */
+function gameRunning(build: GameBuild): boolean {
+  try {
+    return execute('pidof ' + GamePackages[build]).trim() !== '';
+  } catch (e) {
+    return false;
+  }
+}
+
+/**
+ * When the game's process started, in ms (whole seconds), or 0 when it is not
+ * running or the shell cannot say. `/proc/<pid>` is created with the process.
+ */
+function gameStartedAt(build: GameBuild): number {
+  try {
+    const pid = execute('pidof ' + GamePackages[build]).trim().split(/\s+/)[0];
+    if (!/^\d+$/.test(pid)) {
+      return 0;
+    }
+    const secs = parseInt(execute('stat -c %Y /proc/' + pid).trim(), 10);
+    return isNaN(secs) ? 0 : secs * 1000;
+  } catch (e) {
+    return 0;
+  }
+}
+
+/**
+ * Which game process is running: its main (lowest) pid and that pid's start
+ * time in clock ticks (`/proc/<pid>/stat` field 22), or '' when it is not
+ * running or the shell cannot say. The same process always gives the same string.
+ */
+function gameProcess(build: GameBuild): string {
+  const stat = gameStat(build);
+  return stat !== null ? stat.pid + '/' + stat.start : '';
+}
+
 /** Which build of the game is in front, or null when neither is. */
 function focusedGameBuild(): GameBuild | null {
   const packageName = focusedPackage();
@@ -220,6 +304,10 @@ function startTsumTsumApp(build: GameBuild): void {
 const AppUpWaitMs = 30000;
 /** Between looks while it comes up. */
 const AppUpPollMs = 500;
+/** Into a launch with no known screen, start checking for an empty dialog over the splash. */
+const BlankDialogCheckAfterMs = 8000;
+/** Between those checks (each is a ~1 s UI dump). */
+const BlankDialogCheckEveryMs = 5000;
 /** Budget for a force-stopped game to leave the foreground. */
 const AppOffWaitMs = 3000;
 /** Between focus checks while it goes. */
@@ -231,7 +319,19 @@ Tsum.prototype.startApp = function() {
   }
   logInfo(Log.App.Start);
   this.invalidateAppOn();
-  startTsumTsumApp(this.gameBuild());
+  const build = this.gameBuild();
+  // A game still running comes back where it was (mid-round: its pause menu),
+  // so it is no boot, and the boot phase's TAP TO START taps would land on it.
+  // A game that did restart shows its title, and `observe.startupPhase` starts
+  // the phase from there.
+  if (gameRunning(build)) {
+    logInfo(Log.App.Resumed, 'The game is still running; bringing it back to the front');
+  } else {
+    this.beginBoot();
+    // Dead: say how, if Android recorded it (a crash, the low-memory killer, our force-stop).
+    this.checkGameExit('launch');
+  }
+  startTsumTsumApp(build);
   this.awaitAppUp();
   logInfo(Log.App.Started, 'TsumTsum app starting');
 }
@@ -244,8 +344,8 @@ Tsum.prototype.startApp = function() {
  * against and paid in full on every faster one. Focus is asked first because a
  * splash fingerprints as nothing, and `isAppOn`'s negative answer is never
  * cached; then a look, because focus arrives well before the first screen does.
- * The screen it finds is whatever the game opens on -- the tap-to-open page, an
- * event window, the root warning -- and leaving it is the navigation loop's job.
+ * The screen it finds is whatever the game opens on -- the root warning, a logo
+ * or the title screen -- and leaving it is the navigation loop's job.
  *
  * False means the budget ran out, or the run stopped; the caller carries on
  * exactly as it did after the flat rest.
@@ -254,6 +354,7 @@ Tsum.prototype.awaitAppUp = function() {
   const startedAt = Date.now();
   const deadline = startedAt + AppUpWaitMs;
   let looks = 0;
+  let blankCheckAt = startedAt + BlankDialogCheckAfterMs;
   while (this.isRunning && Date.now() < deadline) {
     if (this.isAppOn()) {
       const page = gPages.peek(1, 0);
@@ -262,6 +363,19 @@ Tsum.prototype.awaitAppUp = function() {
         logDebug(Log.App.Up, { ms: Date.now() - startedAt, looks: looks, page: page.name });
         return true;
       }
+      // A splash under an empty dialog never moves on; a UI dump spots it.
+      if (Date.now() >= blankCheckAt) {
+        blankCheckAt = Date.now() + BlankDialogCheckEveryMs;
+        if (this.restartOnBlankDialog()) {
+          return true;
+        }
+      }
+    } else if (looks > 0 && !gameRunning(this.gameBuild())) {
+      // It came up, then died: waiting out the budget only delays the next
+      // launch past the host's 30 s stop for a game with no task.
+      logWarn(Log.App.DiedOnLaunch, 'The game died while starting up',
+        { ms: Date.now() - startedAt, looks: looks });
+      return false;
     }
     this.sleep(AppUpPollMs);
   }
@@ -312,8 +426,89 @@ Tsum.prototype.forceRestartApp = function() {
   stopApp(GamePackages[this.gameBuild()]);
   this.awaitAppOff();
   this.isStartupPhase = true;
+  // Its own boot: a stopped process can still answer `pidof` for a moment.
+  this.beginBoot();
   this.startApp();
   return true;
+}
+
+// ---------------------------------------------------------------------------
+// The boot phase
+//
+// From a launch to the hub the game shows a fixed run of
+// screens: splash, root warning, logos, the opening video, the title and its
+// loading text. Each wants one of three things -- wait, TAP TO START, or
+// PERMIT -- and the title art changes every month, so they are recognised by
+// layout where they can be (`TitleStart`, `TitleWait`) and by this phase where
+// they cannot: an unknown screen while booting gets one TAP TO START tap
+// (`nav.move.bootUnknown`) instead of the blind escape, the stall guard leaves
+// it alone, and the startup settle is skipped. Past the budget all of that
+// lapses and unknown screens are handled as usual.
+// ---------------------------------------------------------------------------
+
+/** Launch to the hub is ~25s; this covers a slow network on "Retrieving data". */
+const BootBudgetMs = 90000;
+
+Tsum.prototype.beginBoot = function() {
+  this.bootStartedAt = Date.now();
+  this.bootUntil = this.bootStartedAt + BootBudgetMs;
+}
+
+Tsum.prototype.inBoot = function() {
+  return Date.now() < this.bootUntil;
+}
+
+// A game restarted by something other than this script (a crash, the user,
+// the OS) shows its splash and video before any title screen starts the phase.
+// Its process age says it is booting, so the clock runs from the process start.
+// A phase that already ran for this process stays out.
+Tsum.prototype.catchUpBoot = function() {
+  if (this.inBoot()) {
+    return true;
+  }
+  const startedAt = gameStartedAt(this.gameBuild());
+  // The second's slack: the process time is truncated to whole seconds.
+  if (startedAt === 0 || Date.now() - startedAt >= BootBudgetMs
+      || (this.bootStartedAt !== 0 && startedAt - 1000 <= this.bootStartedAt)
+      || (this.bootDoneFor !== 0 && Math.abs(startedAt - this.bootDoneFor) <= 1000)) {
+    return false;
+  }
+  this.bootStartedAt = startedAt;
+  this.bootUntil = startedAt + BootBudgetMs;
+  logInfo(Log.App.BootCaughtUp, 'The game restarted; treating its screens as startup', {
+    ageMs: Date.now() - startedAt,
+  });
+  this.checkGameExit('restart');
+  return true;
+}
+
+Tsum.prototype.endBoot = function(page) {
+  if (this.bootStartedAt === 0) {
+    return;
+  }
+  logInfo(Log.App.BootDone, 'The game is up', {
+    ms: Date.now() - this.bootStartedAt,
+    page: page,
+    overBudget: !this.inBoot(),
+  });
+  // This process has booted: a popup after the hub is not a startup screen.
+  this.bootDoneFor = gameStartedAt(this.gameBuild());
+  this.blankDialogRestarts = 0;
+  this.bootStartedAt = 0;
+  this.bootUntil = 0;
+}
+
+Tsum.prototype.tapThroughBoot = function() {
+  // A root-warning variant the table misses is still a native dialog, and a
+  // tap on its dimmed backdrop can cancel it -- which is REFUSE, and quits.
+  if (this.dismissSystemDialog()) {
+    return;
+  }
+  if (!this.gameAreaKnown()) {
+    this.holdBlindInput('boot');
+    return;
+  }
+  this.tap(Button.titleStart);
 }
 
 Tsum.prototype.taskTsumAppRestart = function () {
@@ -334,6 +529,7 @@ Tsum.prototype.taskTsumAppRestart = function () {
     stopApp(GamePackages[this.gameBuild()]);
     this.awaitAppOff();
     if (!this.isAppOn()) {
+        this.beginBoot();
         this.startApp();
     }
     gPages.navigate(PageName.FriendPage);

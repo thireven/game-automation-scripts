@@ -176,9 +176,10 @@ const WorkflowPresetSkip: string[] = [
 ];
 
 /**
- * The only preset keys the Skill node applies: how a round is played. Mirrors
- * gapSettingsSchema's `presetFields` (settings.ts's SHARE_SLOTS minus clickAssist,
- * which is a chore). A hand-made preset cannot push run-level keys this way.
+ * The preset fields, and the only keys the Skill node applies: how a round is
+ * played. Mirrors gapSettingsSchema's `presetFields` (settings.ts's SHARE_SLOTS
+ * minus clickAssist, which has no row); `presets:check` holds the two together.
+ * A hand-made preset cannot push run-level keys this way.
  */
 const WorkflowPresetKeys: string[] = [
   SettingKey.UseFan, SettingKey.MaxChainsPerScan, SettingKey.MaxChain,
@@ -186,10 +187,25 @@ const WorkflowPresetKeys: string[] = [
   SettingKey.BonusExp, SettingKey.BonusTime, SettingKey.BonusBubble,
   SettingKey.Bonus5to4, SettingKey.BonusCombo, SettingKey.SkillWaitingTime,
   SettingKey.SkillLevel, SettingKey.SkillType, SettingKey.NoSkillLastFeverSec,
-  SettingKey.SkillAutoTap, SettingKey.LinkReachPercent, SettingKey.LorcanaCard,
+  SettingKey.SkillAutoTap, SettingKey.AutoSkillLevel, SettingKey.LinkReachPercent, SettingKey.LorcanaCard,
   SettingKey.BubbleStrategy, SettingKey.HoldBubblesLastFeverSec,
   SettingKey.SkillSettleMs, SettingKey.SkillReactivationTenths,
 ];
+
+/**
+ * A preset's full set: each preset field's (`WorkflowPresetKeys`) value, else
+ * its default (`SettingDefaults`), so applying one overwrites rather than
+ * merges. A value of the wrong type counts as missing; other keys are dropped.
+ */
+function presetsFull(values: { [key: string]: GapPresetsScalar }): { [key: string]: GapPresetsScalar } {
+  const defaults = SettingDefaults as unknown as { [key: string]: GapPresetsScalar };
+  const out: { [key: string]: GapPresetsScalar } = {};
+  for (const key of WorkflowPresetKeys) {
+    const value = Object.prototype.hasOwnProperty.call(values, key) ? values[key] : undefined;
+    out[key] = typeof value === typeof defaults[key] ? value! : defaults[key];
+  }
+  return out;
+}
 
 /** Tsum's nodes, in catalog order (docs/WORKFLOWS.md § 5). */
 const WorkflowTsumNodes: GapWorkflowNodeDef[] = [
@@ -205,6 +221,7 @@ const WorkflowTsumNodes: GapWorkflowNodeDef[] = [
       run.awaitAppOff();
       run.invalidateAppOn();
       run.isStartupPhase = true;
+      run.beginBoot();
       startTsumTsumApp(build);
       if (!run.awaitAppUp()) {
         return { fail: 'app-not-up' };
@@ -276,9 +293,12 @@ const WorkflowTsumNodes: GapWorkflowNodeDef[] = [
         if (preset === null) {
           return { fail: 'no-preset' };
         }
-        for (const key in preset.values) {
-          if (WorkflowPresetKeys.indexOf(key) >= 0 && WorkflowPresetSkip.indexOf(key) < 0) {
-            values[key] = preset.values[key];
+        // The full set (defaults for what the preset leaves out). Nothing is marked
+        // in use: a workflow run's settings are its own.
+        const full = presetsFull(preset.values);
+        for (const key of WorkflowPresetKeys) {
+          if (WorkflowPresetSkip.indexOf(key) < 0) {
+            values[key] = full[key];
           }
         }
         ctx.setDetail(preset.name);
@@ -328,25 +348,15 @@ const WorkflowTsumNodes: GapWorkflowNodeDef[] = [
   },
 ];
 
-/** A node type's label, for banners and the progress line. */
+/** A node type's label, for banners and the progress line: any script node (an add-on's too) or standard one. */
 function workflowNodeLabel(type: string): string {
-  if (type === 'loop') {
-    return 'Loop';
-  }
-  if (type === 'stop') {
-    return 'Stop';
-  }
-  for (let i = 0; i < WorkflowTsumNodes.length; i++) {
-    if (WorkflowTsumNodes[i].type === type) {
-      return WorkflowTsumNodes[i].label;
-    }
-  }
-  return type;
+  const def = gapWorkflowDef(type);
+  return def !== undefined ? def.label : type;
 }
 
 // --- Lists and the check --------------------------------------------------------
 
-/** `tsums`: this device's Tsum List, by its build's full names, favorites flagged; null without the file. */
+/** `tsums`: this device's Tsum List, by its build's full names, favorites flagged, with level chips; null without the file. */
 function workflowTsumsList(): GapWorkflowListItem[] | null {
   const file = tsumListLoadFile();
   if (file === null) {
@@ -361,12 +371,45 @@ function workflowTsumsList(): GapWorkflowListItem[] | null {
     }
     seen[row.tsum] = true;
     const item: GapWorkflowListItem = { value: row.tsum, label: row.name !== '' ? row.name : row.tsum };
+    // A JP build's name: the phone shows (and searches) the English one too.
+    const en = tsumListEnglish(row.tsum, item.label);
+    if (en !== null) {
+      item.en = en;
+    }
     if (row.favorite) {
       item.favorite = true;
+    }
+    const tags = workflowTsumTags(row);
+    if (tags !== null) {
+      item.tags = tags;
     }
     items.push(item);
   }
   return items;
+}
+
+/** The game's top tsum level: the level chip turns green there. */
+const WorkflowTsumMaxLevel = 50;
+
+/** The `tsums` chips, Lv then SL (`tagLabels`); null when the export read neither. */
+function workflowTsumTags(row: TsumListFile['tsums'][number]): GapWorkflowTag[] | null {
+  const level: GapWorkflowTag = row.level === null ? null : [row.level, WorkflowTsumMaxLevel];
+  const skill: GapWorkflowTag = row.skill === null ? null : row.skillMax === null ? [row.skill] : [row.skill, row.skillMax];
+  return level === null && skill === null ? null : [level, skill];
+}
+
+/** Under the tsum pickers: when the levels were read, or that this list has none yet. */
+function workflowTsumsNote(): string | null {
+  const file = tsumListLoadFile();
+  if (file === null) {
+    return null;
+  }
+  if (!file.tsums.some((r) => r.level !== null)) {
+    return 'Levels show after the next Export Tsum List';
+  }
+  const at = new Date(file.at);
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return isNaN(at.getTime()) ? null : 'Levels from the Tsum List of ' + months[at.getMonth()] + ' ' + at.getDate();
 }
 
 /**
@@ -383,8 +426,9 @@ const WorkflowSkillLabels: { [id: string]: string } = {
   buzzl_120: 'Cpt. Lightyear (120fps)', mcqueenplus: 'Lightning McQueen+',
   beastda: 'Formal Beast', minnie12thplus: 'Tiara Minnie+',
   elsa_coronation: 'Coronation Elsa', rapunzelplus: 'Rapunzel+', gaston: 'Gaston',
+  mickeysplus: 'Sorcerer Mickey+',
   auroraink: 'Lorcana Aurora', nbc_set: 'Nightmare Before Christmas (Set)',
-  pair_tsum: 'Pair Tsum',
+  pair_tsum: 'Pair Tsum', alice_cheshire: 'Alice & Cheshire',
 };
 
 /** `skills`: every skill this build can play, plus No skill. */
@@ -452,10 +496,17 @@ function workflowSay(event: string, data: { [key: string]: unknown }): void {
   };
   const label = typeof data.node === 'string' ? workflowNodeLabel(data.node) : '';
   switch (event) {
-    case Emit.Workflow.Start:
-      logInfo(Log.Workflow.Start, 'Workflow started', data);
-      banner('Workflow: ' + data.name, 4000);
+    case Emit.Workflow.Start: {
+      const resumed = data.resumed as GapWorkflowAt | undefined;
+      if (resumed !== undefined) {
+        logInfo(Log.Workflow.Start, 'Workflow resumed after the restart', data);
+        banner('Workflow resumed: ' + data.name + ', step ' + (resumed.index + 1), 5000);
+      } else {
+        logInfo(Log.Workflow.Start, 'Workflow started', data);
+        banner('Workflow: ' + data.name, 4000);
+      }
       break;
+    }
     case Emit.Workflow.Node: {
       const state = JSON.parse(gapWorkflowState()) as GapWorkflowState | null;
       const total = state === null ? 0 : state.total;
@@ -471,8 +522,25 @@ function workflowSay(event: string, data: { [key: string]: unknown }): void {
       logWarn(Log.Workflow.NodeFailed, 'Workflow step failed; skipped', data);
       banner('Skipped ' + label + ': ' + data.error, 5000);
       break;
+    case Emit.Workflow.Restart:
+      if (data.outcome === 'restarting') {
+        logInfo(Log.Workflow.Restart, 'Restarting the device; the workflow carries on afterwards', data);
+        banner('Restarting the device', 5000);
+      } else if (data.outcome === 'not-slow') {
+        // `why` says when nothing could be measured, so "fine" is not claimed.
+        logInfo(Log.Workflow.Restart, 'Not slow; no restart', data);
+        banner(data.why === 'not-enough-data' ? 'Not enough speed data yet; no restart'
+          : data.why === 'no-baseline' ? 'No speed baseline yet; no restart'
+          : 'Speed is fine; no restart', 3000);
+      } else {
+        logWarn(Log.Workflow.Restart, 'Restart skipped', data);
+        banner('Restart skipped: ' + data.error, 5000);
+      }
+      break;
     case Emit.Workflow.End:
-      if (data.status === 'ended') {
+      if (data.status === 'ended' && data.reason === 'restart') {
+        logInfo(Log.Workflow.End, 'Workflow paused for the device restart', data);
+      } else if (data.status === 'ended') {
         logInfo(Log.Workflow.End, 'Workflow ended', data);
         banner(data.reason === 'stopped' ? 'Workflow stopped' : 'Workflow finished', 5000);
       } else {
@@ -488,8 +556,8 @@ function workflowSay(event: string, data: { [key: string]: unknown }): void {
 for (let i = 0; i < WorkflowTsumNodes.length; i++) {
   gapWorkflowDefineNode(WorkflowTsumNodes[i]);
 }
-gapWorkflowDefineList('tsums', workflowTsumsList,
-  { label: 'Tsum List', missing: 'Run Export Tsum List on the device' });
+gapWorkflowDefineList('tsums', workflowTsumsList, { label: 'Tsum List', missing: 'Run Export Tsum List on the device',
+  tagLabels: ['Lv', 'SL'], note: workflowTsumsNote });
 gapWorkflowDefineList('skills', workflowSkillsList);
 gapWorkflowSetHooks({
   emit: function(event: string, data: { [key: string]: unknown }) {
@@ -499,9 +567,13 @@ gapWorkflowSetHooks({
   check: workflowTsumCheck,
 });
 
-// --- Presets mirror (for GAP Companion's Import from device) --------------------
+// --- Presets (the store is src/gapPresets.ts) ------------------------------------
+//
+// The device's presets live in `<device folder>/presets-<script id>.json` (and
+// its `.bak.json` twin), synced both ways with GAP Companion. The pages keep a
+// cache and send ops (src/presets.ts).
 
-/** `<script folder>/presets-<device id>.json`, or '' without the natives. */
+/** The old one-way mirror, `<script folder>/presets-<device id>.json`: a new store starts from it. */
 function presetsMirrorPath(): string {
   if (typeof getScriptPath !== 'function' || typeof getDeviceId !== 'function') {
     return '';
@@ -509,56 +581,28 @@ function presetsMirrorPath(): string {
   return getScriptPath() + '/presets-' + getDeviceId() + '.json';
 }
 
-/** `[{name, values}]` with scalar values only; null when `raw` is not a list. */
-function presetsMirrorParse(raw: unknown): { name: string; values: { [key: string]: GapWorkflowScalar } }[] | null {
-  if (!Array.isArray(raw)) {
-    return null;
-  }
-  const out: { name: string; values: { [key: string]: GapWorkflowScalar } }[] = [];
-  for (let i = 0; i < raw.length; i++) {
-    const p = raw[i];
-    if (p === null || typeof p !== 'object' || typeof p.name !== 'string'
-        || p.values === null || typeof p.values !== 'object') {
-      continue;
-    }
-    const values: { [key: string]: GapWorkflowScalar } = {};
-    for (const key in p.values) {
-      if (gapWorkflowIsScalar(p.values[key])) {
-        values[key] = p.values[key];
-      }
-    }
-    out.push({ name: p.name, values: values });
-  }
-  return out;
-}
+gapPresetsSetup({
+  script: GAP_SCRIPT_ID,
+  path: function() { return deviceSettingsPath('presets-' + GAP_SCRIPT_ID); },
+  legacyPath: presetsMirrorPath,
+  emit: emitScriptEvent,
+  warn: function(message: string, data: { [key: string]: unknown }) {
+    logWarn(Log.Workflow.PresetsNotSaved, message, data);
+  },
+  // What the phone's Apply keeps as own: the run's settings, else the next start's (src/index.ts).
+  current: function() { return remoteSettingsValues(); },
+  full: presetsFull,
+});
 
 /**
- * The settings and Quick Bar pages call this on every presets save with the
- * store's `[{name, values}]`, so the engine can export them. Never throws.
+ * What a page from before two-way sync calls with its whole list (one left
+ * open across an update): merged in as a seed. Never throws.
  */
 // noinspection JSUnusedGlobalSymbols
 function presetsMirror(json: string): void {
   try {
-    const path = presetsMirrorPath();
-    const list = presetsMirrorParse(JSON.parse(json));
-    if (path !== '' && list !== null) {
-      writeFile(path, JSON.stringify(list));
-    }
+    gapPresetsApply(JSON.stringify({ ops: [{ op: 'seed', presets: JSON.parse(json) }] }));
   } catch (e) {
-    logWarn(Log.Workflow.PresetsNotSaved, 'Could not save the presets for GAP Companion',
-      { errorText: '' + e });
-  }
-}
-
-/** The mirrored presets as JSON `[{name, values}]`; `"[]"` when missing or unreadable. */
-// noinspection JSUnusedGlobalSymbols
-function gapPresetsLocal(): string {
-  try {
-    const path = presetsMirrorPath();
-    const text = path === '' ? '' : readFile(path);
-    const list = text === '' ? null : presetsMirrorParse(JSON.parse(text));
-    return JSON.stringify(list === null ? [] : list);
-  } catch (e) {
-    return '[]';
+    // Not a list: nothing to merge.
   }
 }

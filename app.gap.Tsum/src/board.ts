@@ -17,13 +17,19 @@
 
 Tsum.prototype.linkTsums = function(path) {
   // Whole drags only: a chain begun is finished, one not begun never starts.
-  if (!this.isRunning) { return; }
+  // Nor on a held board (`boardIsHeld`): it may be the pause menu by now.
+  if (!this.mayTouchBoard()) { return; }
   // Drag timings (ms). Measured, not chosen: these were 30/20/20 here for a
   // while because at 10ms the game was observed to miss the initial press or
   // skip intermediate tsums, so a found 3+ chain never cleared -- and 10/10/10
   // is what it turned out to accept once the rest of the input path was right.
   // Raise all three together if that ever comes back; a chain drawn faster than
   // the game samples is `DRIVING_SCREENS.md` § 5.
+  //
+  // The first point is the press alone. A move to the same point after it,
+  // inherited, bought nothing the game could see: an A/B on two emulators drew
+  // 11-17% more chains a second without it, with no more chains registered one
+  // short. Skills' own drags keep theirs; their rests are tuned.
   const grabDuring = 10;
   const releaseDuring = 10;
   // Whether to read the game's chain counter before the release, for the
@@ -38,8 +44,9 @@ Tsum.prototype.linkTsums = function(path) {
     const y = Math.floor(this.playOffsetY + (point.y + Config.tsumWidth / 2) * this.playHeight / this.playResizeHeight);
     if (j === 0) {
       tapDown(x, y, grabDuring);
+    } else {
+      moveTo(x, y, moveDuring);
     }
-    moveTo(x, y, moveDuring);
     // Paused mid-drag: the rest of the path is off a board from before it.
     if (this.pauses !== pauses) {
       tapUp(x, y, releaseDuring);
@@ -54,9 +61,148 @@ Tsum.prototype.linkTsums = function(path) {
           counter: chainCountDetail(count),
         });
       }
+      // Before the call, as the host stamps its `input.up` trace.
+      this.dragReleasedAt = Date.now();
       tapUp(x, y, releaseDuring);
+      fluxNoteChain(path, this.dragReleasedAt);
     }
   }
+}
+
+// --- Tsums still clearing ----------------------------------------------------
+//
+// A released chain does not leave the board at once: the game pops its tsums
+// one after another, and a linked tsum waiting its turn cannot be linked again.
+// We draw a 3-chain in ~40ms and the game takes most of a second to clear it,
+// so at full speed a fifth to a half of the board is waiting (a scan read 13-33
+// of ~45 on a recording), and a chain planned through one stops there.
+//
+// So every drag records what it linked here, with when each tsum should be
+// gone, and a scan taken with `fluxFilter` set leaves those circles out
+// (`fluxDrop`): Rapunzel+'s look after her cut-in, the moment the clears it
+// froze resume. Not the play loop's scans: filtering every scan halved its
+// pace (8.9 to 4.7 drags/s on a 40s trace, 207 of 362 scans finding no chain)
+// while the old build's chains drew no dead scans at all, so the play loop
+// was not drawing into tsums still clearing. Cinderella reads the ledger
+// directly (`fluxFreeRun`). Three things move the
+// times: a Fever clears faster (`feverScale`), a skill's cut-in freezes the
+// board (`fluxPause`), and a bubble popped while a chain clears finishes it at
+// once (`fluxCancel`, the game's "bomb cancel").
+var BoardFluxConfig = {
+  // Tsum k of a chain is gone `popStartMs + k * popPerTsumMs` after release,
+  // and its spot stays out `landMs` more while the refill lands in it.
+  // `popPerTsumMs` is Gaston's measurement (outside Fever); the other two are
+  // NOT MEASURED.
+  popStartMs: 150,
+  popPerTsumMs: 90,
+  landMs: 200,
+  // Share of those times in a Fever. NOT MEASURED: the user's observation is
+  // that a Fever clears faster, not by how much.
+  feverScale: 0.6,
+  // A skill's cut-in, during which nothing on the board moves. Cinderella's
+  // measured `cutInMs`; Rapunzel+'s veil lifts at ~1.5s too.
+  cutInMs: 1500,
+  // A bubble pop finishes every clear in progress this soon after it.
+  cancelMs: 150,
+  // A scanned circle within this (tsum widths) of a spot is that spot's tsum.
+  reach: 0.5,
+};
+
+/** One linked tsum still on the board: its centre in the play square, and when it is gone. */
+interface FluxSpot { x: number; y: number; freeAt: number; }
+
+var gFlux: FluxSpot[] = [];
+
+/**
+ * Forget spots that have cleared. Run on every record: only Rapunzel+'s look
+ * calls `fluxDrop`, so without this the ledger grew all session and every
+ * bubble tap and skill walked it, slowing play hour by hour.
+ */
+function fluxForget(): void {
+  const now = Date.now();
+  gFlux = gFlux.filter(function(s) { return s.freeAt > now; });
+}
+
+/** Record a released chain (board points, top-left corners, in link order). */
+function fluxNoteChain(path: Point[], releasedAt: number): void {
+  fluxForget();
+  const cfg = BoardFluxConfig;
+  const scale = gFever.active ? cfg.feverScale : 1;
+  const half = Config.tsumWidth / 2;
+  for (let k = 0; k < path.length; k++) {
+    gFlux.push({
+      x: path[k].x + half,
+      y: path[k].y + half,
+      freeAt: releasedAt + scale * (cfg.popStartMs + k * cfg.popPerTsumMs) + cfg.landMs,
+    });
+  }
+}
+
+/** Record spots (centres) that stay out until `freeAt`: a skill's own clear. */
+function fluxNoteSpots(centres: Point[], freeAt: number): void {
+  fluxForget();
+  for (let i = 0; i < centres.length; i++) {
+    gFlux.push({ x: centres[i].x, y: centres[i].y, freeAt: freeAt });
+  }
+}
+
+/** A skill fired at `at`: whatever was still clearing waits out its cut-in. */
+function fluxPause(at: number, ms: number): void {
+  for (let i = 0; i < gFlux.length; i++) {
+    if (gFlux[i].freeAt > at) { gFlux[i].freeAt += ms; }
+  }
+}
+
+/** A bubble popped at `at`: every clear in progress finishes now. */
+function fluxCancel(at: number): void {
+  const by = at + BoardFluxConfig.cancelMs;
+  for (let i = 0; i < gFlux.length; i++) {
+    if (gFlux[i].freeAt > by) { gFlux[i].freeAt = by; }
+  }
+}
+
+/** Ms from now until `share` of the spots still clearing are gone; 0 with none. */
+function fluxClearedInMs(share: number): number {
+  const now = Date.now();
+  const left = gFlux.filter(function(s) { return s.freeAt > now; })
+    .map(function(s) { return s.freeAt - now; }).sort(function(a, b) { return a - b; });
+  if (left.length === 0) { return 0; }
+  return left[Math.min(left.length - 1, Math.ceil(share * left.length) - 1)];
+}
+
+/**
+ * How many of `path`'s points (top-left corners), from the start, sit on no
+ * spot still clearing: a chain links no further than its first blocked tsum.
+ */
+function fluxFreeRun(path: Point[]): number {
+  const now = Date.now();
+  const half = Config.tsumWidth / 2;
+  const r = BoardFluxConfig.reach * Config.tsumWidth;
+  const rSq = r * r;
+  for (let k = 0; k < path.length; k++) {
+    const c = { x: path[k].x + half, y: path[k].y + half };
+    for (let i = 0; i < gFlux.length; i++) {
+      if (gFlux[i].freeAt > now && getDistance(c, gFlux[i]) < rSq) { return k; }
+    }
+  }
+  return path.length;
+}
+
+/**
+ * `points` (circle centres) less those sitting on a spot still clearing.
+ * Forgets the spots that have cleared.
+ */
+function fluxDrop<T extends Point>(points: T[]): T[] {
+  fluxForget();
+  if (gFlux.length === 0) { return points; }
+  const r = BoardFluxConfig.reach * Config.tsumWidth;
+  const rSq = r * r;
+  return points.filter(function(p) {
+    for (let i = 0; i < gFlux.length; i++) {
+      if (getDistance(p, gFlux[i]) < rSq) { return false; }
+    }
+    return true;
+  });
 }
 
 // The chain length that earns a bubble, for the limits in force.
@@ -239,10 +385,14 @@ function richestFirst(bubbles: GameBubble[]): GameBubble[] {
 
 /** Tap one bubble at its scan position, and mark it popped. */
 function tapGameBubble(ts: Tsum, b: GameBubble): void {
+  if (!ts.mayTouchBoard()) { return; }
   const x = Math.floor(ts.playOffsetX + b.x * ts.playWidth / ts.playResizeWidth);
   const y = Math.floor(ts.playOffsetY + b.y * ts.playHeight / ts.playResizeHeight);
-  tap(x, y, GameBubbleConfig.tapDuring);
+  tap(x, y, GameBubbleConfig.tapDuring, TapHoldMs);
   b.popped = true;
+  // Coin Target: the pop's payout is on its way (src/coinTarget.ts).
+  coinTargetNotePop(ts, b);
+  fluxCancel(Date.now());
 }
 
 // Tap the bubbles the last board scan found. Taps only -- the positions were
@@ -330,12 +480,9 @@ Tsum.prototype.link = function(paths, board) {
   // Overloading (burst skills): erased MyTsums keep counting into the gauge
   // for a moment after the drag, and firing the skill right as the gauge tops
   // off lets the rest of that count spill into the next gauge instead of
-  // capping at 100%. Tapping a not-yet-full skill button is a no-op the game
-  // ignores, so the cheap way to catch the fill instant is a single
-  // fire-and-forget tap after each drag: no waits, no change to the link
-  // cadence, and a capture only when there are bubbles on the board to hold
-  // (`maybeAutoTapSkill`). The game itself fires the skill on whichever tap
-  // lands first after the gauge fills.
+  // capping at 100%. So after each drag a crop read of the button decides, and
+  // a tap goes out when it reads full: no waits, no change to the link cadence
+  // (`maybeAutoTapSkill`). The game fires the skill on that tap.
   // Choreographed skills can't ride blind taps (activating without the
   // follow-up aiming wastes the skill) and go through maybeAutoTapSkill,
   // which verifies readiness before handing over to useSkill.
@@ -360,19 +507,27 @@ Tsum.prototype.link = function(paths, board) {
     // go is the Bubble Strategy setting's call -- one, under the default. Under
     // All Bubbles ASAP there is nothing left here to pop: the loop spent them
     // the moment the scan found them.
-    if (path.length >= this.bubblePopChainLength()) {
-      this.popGameBubbles();
-    }
-    // A skill that claimed the bubbles gets its own say. The budget above is 0
-    // while a claim stands, and hoarding every bubble for the next activation
-    // leaves the board clearing no faster than tsum chains clear it -- so Aurora
-    // spends one every couple of long chains. See `popBubblesAfterChain`. Held
-    // after an activation as the strategy's pops are, since an explicit count
-    // is an override to `popGameBubbles`.
-    const pops = skillPopBubblesAfterChain(this, path.length);
-    if (pops > 0 && !this.bubblesHeldAfterSkill(GameBubbleConfig.holdAfterSkillMs)) {
-      this.popGameBubbles(pops);
-    }
+    const ts = this;
+    const len = path.length;
+    const popAfterChain = function(): void {
+      if (len >= ts.bubblePopChainLength()) {
+        ts.popGameBubbles();
+      }
+      // A skill that claimed the bubbles gets its own say. The budget above is 0
+      // while a claim stands, and hoarding every bubble for the next activation
+      // leaves the board clearing no faster than tsum chains clear it -- so Aurora
+      // spends one every couple of long chains. See `popBubblesAfterChain`. Held
+      // after an activation as the strategy's pops are, since an explicit count
+      // is an override to `popGameBubbles`.
+      const pops = skillPopBubblesAfterChain(ts, len);
+      if (pops > 0 && !ts.bubblesHeldAfterSkill(GameBubbleConfig.holdAfterSkillMs)) {
+        ts.popGameBubbles(pops);
+      }
+    };
+    // Normally the pop goes out with the chain; a skill that wants its gauge
+    // checked first (`popsAfterActivating`) pops only if it did not fire.
+    const popsLate = skillPopsAfterActivating(this);
+    if (!popsLate) { popAfterChain(); }
     // Linking a full batch of chains can take several seconds; check between
     // chains so a gauge that fills mid-batch fires right away.
     //
@@ -384,8 +539,10 @@ Tsum.prototype.link = function(paths, board) {
     // the board and chains the bubbles that burst leaves, and the two stale
     // chains drawn afterwards were clearing the board her next burst wanted.
     if (this.maybeAutoTapSkill(board)) {
+      coinTargetSkillRan(this);
       break;
     }
+    if (popsLate) { popAfterChain(); }
   }
   return isBubble;
 }
@@ -427,6 +584,8 @@ Tsum.prototype.clearAllBubbles = function(startDelay, endDelay, fromY, delayBetw
   // Blind, so nothing knows which it took: whatever the next scan finds is
   // new, rather than a new bubble inheriting the age of one this just popped.
   this.bubbleSightings = [];
+  // Coin Target: whatever it popped is paying out (src/coinTarget.ts).
+  coinTargetNoteSweep(this);
 
   if (typeof endDelay === 'number' && endDelay > 0) {
     this.sleep(endDelay);
@@ -578,6 +737,8 @@ Tsum.prototype.waitOutEdgeWash = function(grayImg) {
 var gLargeSeen = 0;
 /** The large tsums the scan before found, which a hit has to repeat. */
 var gLargePrev: LargeCircle[] = [];
+/** Scans skipped since the last large-tsum read (`LargeTsum.idleEvery`). */
+var gLargeSkipped = 0;
 
 Tsum.prototype.scanBoardQuick = function() {
   // load game tsums
@@ -628,13 +789,20 @@ Tsum.prototype.scanBoardQuick = function() {
     // are big and drift slowly, so a position a second old still lands. Each
     // carries how many of this scan's tsums its pop would take (`near`).
     // Not while a skill's animation is on: it dims the board and, for Sulley,
-    // draws a giant one, and both read as large tsums.
-    const animating = this.bubbleHoldUntil - GameBubbleConfig.holdAfterSkillMs
-      + LargeTsum.skillQuietMs > Date.now();
+    // draws a giant one, and both read as large tsums. Timed from any tap known
+    // to fire the skill (`skillFiredAt`), the play loop's bare taps included.
+    const animating = Math.max(this.skillFiredAt,
+      this.bubbleHoldUntil - GameBubbleConfig.holdAfterSkillMs) + LargeTsum.skillQuietMs > Date.now();
     let large: LargeCircle[] = [];
     if (animating) {
       gLargePrev = [];
+      // The first scan after the animation reads.
+      gLargeSkipped = LargeTsum.idleEvery;
+    } else if (gLargePrev.length === 0 && gLargeSkipped < LargeTsum.idleEvery - 1) {
+      // Nothing pending or confirmed: this scan skips the read.
+      gLargeSkipped++;
     } else {
+      gLargeSkipped = 0;
       // A large tsum barely moves, so a hit counts once it has been found at
       // the same spot for `LargeTsum.confirmScans` scans running; the flat
       // patches a refill leaves are gone within two.
@@ -656,6 +824,9 @@ Tsum.prototype.scanBoardQuick = function() {
     this.gameBubbles = findGameBubbles(grayImg, srcImg, circles).filter(function(b) {
       return !pointInLarge(b, large, 1);
     });
+    // A bubble the skill makes for itself is popped here, before the rest of
+    // the scan, and never reaches the strategy (`SkillHandler.watchBubbles`).
+    this.gameBubbles = skillWatchBubbles(this, srcImg, this.gameBubbles);
     // Large tsums are sampled and planned with the rest, and reach farther
     // (`buildTsumNeighbors`).
     // Info, but only when the count changes: the debug records never reach the
@@ -665,7 +836,18 @@ Tsum.prototype.scanBoardQuick = function() {
       logInfo(Log.Board.LargeTsums, { count: large.length,
         at: large.map(function(l) { return [Math.round(l.x), Math.round(l.y)]; }) });
     }
-    const points = findTsums(srcImg, grayImg, dropInsideLarge(circles, large), large);
+    // Circles still waiting to clear are left out only for a look that asks
+    // (`fluxFilter`): see the ledger's header for why not every scan.
+    const seen = findTsums(srcImg, grayImg, dropInsideLarge(circles, large), large);
+    const points = this.fluxFilter ? fluxDrop(seen) : seen;
+    // Kept for the dead-scan check, which asks whether a chain just drawn is
+    // still standing -- exactly the tsums the ledger leaves out.
+    this.boardClearing = [];
+    for (let i = 0; i < seen.length; i++) {
+      if (points.indexOf(seen[i]) < 0) {
+        this.boardClearing.push({ tsumIdx: '', x: seen[i].x - Config.tsumWidth / 2, y: seen[i].y - Config.tsumWidth / 2 });
+      }
+    }
     // Each one's first sighting, carried over from earlier scans -- what
     // `ripeGameBubbles` ages it by. Run on an empty list too: that is what
     // lets old sightings go.
@@ -730,11 +912,10 @@ Tsum.prototype.scanBoardQuick = function() {
         // the first choice any more.
         //
         // The library column is HSV, so it converts here -- clusters live on
-        // the chroma plane. It answers null for the file shipping today: that
-        // column was derived through the old blur ordering, so
-        // `MyTsumBoard.tag` no longer matches it and the loader drops it. The
-        // button sample needs no conversion, `sampleMyTsumColor` already
-        // building it the way this scan built its clusters.
+        // the chroma plane. It answers null only for a tsum with no colour or
+        // a library whose `board=` tag is not `MyTsumBoard.tag`. The button
+        // sample needs no conversion, `sampleMyTsumColor` already building it
+        // the way this scan built its clusters.
         const known = myTsumBoardColor(this.myTsum);
         this.myTsumColor = known ? chromaFeature(known) : this.sampleMyTsumColor();
         logDebug(Log.Board.MyTsumColor, {
@@ -766,11 +947,11 @@ Tsum.prototype.scanBoardQuick = function() {
       }
       const tc = tcs[i];
       // Published as hue/saturation/value, not as the chroma feature they were
-      // grouped on -- the skills that read these (Elsa's frozen box, Formal
-      // Beast's two families) are written in those terms and stay that way.
+      // grouped on -- the skills that read these (Formal Beast's two
+      // families) are written in those terms and stay that way.
       this.boardClusters.push(chromaToHsv({b: tc.b, g: tc.g, r: tc.r}));
-      // The size beside the colour: a colour that is a handful of tsums on one
-      // scan is a transient, and Elsa's ice-alike whitelist must not learn it.
+      // The size beside the colour, logged with the board: a colour that is a
+      // handful of tsums on one scan is a transient.
       this.boardClusterSizes.push(tc.points.length);
       // The debug palette is five long and a skill may ask for more slots than
       // that, so it wraps -- two clusters sharing an overlay colour is a
@@ -783,7 +964,6 @@ Tsum.prototype.scanBoardQuick = function() {
           tsumIdx: i,
           x: p.x - (Config.tsumWidth / 2),
           y: p.y - (Config.tsumWidth / 2),
-          local: p.local,
           contrast: p.contrast,
           grow: p.grow,
         });
@@ -799,7 +979,9 @@ Tsum.prototype.scanBoardQuick = function() {
     if (grayImg != null) { releaseImage(grayImg); }
     releaseImage(srcImg);
   }
-  logDebug(Log.Board.Recognized, { tsums: board.length });
+  this.boardSeenAt = Date.now();
+  this.boardSeenTsums = board.length;
+  logDebug(Log.Board.Recognized, { tsums: board.length, clearing: this.boardClearing.length });
   logDebug(Log.Board.RecognitionTime, { durationMs: Date.now() - startTime });
   // Compact arrays: a scan is ~50 tsums, several times a second.
   traceSend(Trace.Kind.BoardScan, () => {

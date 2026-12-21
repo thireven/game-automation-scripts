@@ -160,7 +160,12 @@ function qbLogInfo(event: string, message: string, fields?: object): void {
  */
 function qbRequestState(): void {
     var bridge = qbBridge();
-    if (bridge === undefined || qbInFlight > 0 || Object.keys(qbPending).length > 0) {
+    if (bridge === undefined) {
+        return;
+    }
+    // The preset list too: a sync with GAP Companion changes it in the engine.
+    presetsRefresh();
+    if (qbInFlight > 0 || Object.keys(qbPending).length > 0) {
         return;
     }
     // Stopped: the store is what the next Play reads, so it is the world.
@@ -315,6 +320,13 @@ function onGapState(json: string): void {
     if (!live || !visible || idle !== qbIdle) {
         qbFlushApplies();
     }
+    // A run starting: nothing sent before it can still be waiting on a reply
+    // from it, so no stale overlay may draw over its values. A late reply
+    // only decrements a counter already floored at 0.
+    if (qbIdle && !idle) {
+        qbSent = {};
+        qbInFlight = 0;
+    }
     qbLive = live;
     qbIdle = idle;
     qbVisible = visible;
@@ -359,7 +371,7 @@ function onGapMessage(topic: string): void {
     }
     if (topic === PageMessage.Presets) {
         // The list this chip draws its names from has changed -- one saved,
-        // deleted, or applied on the other page. It is read from localStorage on
+        // deleted, synced or applied on the other page. It is read from the cache on
         // every render, so redrawing is the whole of it, and it is worth doing
         // whether or not the strip is showing: one read, and the strip can come
         // back without another word being sent.
@@ -387,14 +399,18 @@ function qbSetEnabled(enabled: boolean): void {
         if (button.classList.contains('qb-page-toggle')) {
             continue;
         }
-        // Copy code only reads the store, so it is always live (`qbNameHotspot`).
-        if (button.classList.contains('qb-copy-share')) {
+        // Copy code only reads the store, and the camera works in any state, so both are always live (`qbNameHotspot`).
+        if (button.classList.contains('qb-copy-share') || button.classList.contains('qb-screenshot')) {
             continue;
         }
-        // Unlock and Stop after this round act on a run, so they also need one.
+        // Stop after this round and Time out only need a run, paused or not (`qbNameHotspot`).
+        if (button.classList.contains('qb-wrap-up') || button.classList.contains('qb-time-out')) {
+            button.disabled = !qbActive;
+            continue;
+        }
+        // Unlock acts on a run, so it also needs one.
         button.disabled = !enabled
-            || ((button.classList.contains('qb-unlock-now')
-                || button.classList.contains('qb-wrap-up')) && !qbActive);
+            || (button.classList.contains('qb-unlock-now') && !qbActive);
     }
 }
 
@@ -405,7 +421,7 @@ var qbHotspotSent = '';
  * Tells the host where the side column is, so the page toggle stays pressable
  * mid-run -- and the readout chip beside it, in the same rect: its dots flip the
  * table, and the table itself copies the figures. On page two the rect also
- * reaches left over Copy code. The host takes one rect and drops the script's
+ * reaches left over Copy code, Time out and Last round. The host takes one rect and drops the script's
  * own taps inside it, so the wider one is only named while that page is up.
  *
  * The strip's window is untouchable while the script runs -- a touchable
@@ -437,12 +453,23 @@ function qbNameHotspot(): void {
     }
     var leftEdge = box.left;
     var topEdge = box.top;
-    var copy = document.querySelector('.qb-copy-share');
-    if (copy !== null && document.body.getAttribute('data-page') === '2') {
-        var cbox = copy.getBoundingClientRect();
-        leftEdge = Math.min(leftEdge, cbox.left);
-        topEdge = Math.min(topEdge, cbox.top);
-        bottom = Math.max(bottom, cbox.bottom);
+    // The tsum ask covers the strip and has to take taps mid-run as well.
+    var ask = document.querySelector('.qb-ask') as HTMLElement | null;
+    if (ask !== null && !ask.hidden) {
+        var abox = ask.getBoundingClientRect();
+        leftEdge = Math.min(leftEdge, abox.left);
+        topEdge = Math.min(topEdge, abox.top);
+        right = Math.max(right, abox.right);
+        bottom = Math.max(bottom, abox.bottom);
+    }
+    if (document.body.getAttribute('data-page') === '2') {
+        var extras = document.querySelectorAll('.qb-copy-share, .qb-screenshot, .qb-time-out, .qb-wrap-up');
+        for (var i = 0; i < extras.length; i++) {
+            var cbox = extras[i].getBoundingClientRect();
+            leftEdge = Math.min(leftEdge, cbox.left);
+            topEdge = Math.min(topEdge, cbox.top);
+            bottom = Math.max(bottom, cbox.bottom);
+        }
     }
     var left = Math.floor(leftEdge);
     var top = Math.floor(topEdge);
@@ -624,6 +651,336 @@ function qbRender(): void {
     qbSetTime('runTime', qbState.runSec, true);
     qbRenderWorkflow();
     qbRenderPreset();
+    qbRenderNotice();
+    qbRenderAsk();
+}
+
+/** A notice as the script reports it (`notices` in `quickBarState()`). */
+interface QbNotice { id: number; kicker: string; title: string; sub: string; ms: number }
+/** Ids already drawn or waiting, so each is drawn once; the ones waiting; and the one up. */
+var qbNoticeSeen: { [id: string]: boolean } = {};
+var qbNoticeQueue: QbNotice[] = [];
+var qbNoticeTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * The script's brief notices (`quickBarNotice`, src/quickbar.ts): each new one is
+ * queued, and they are drawn over the strip in turn, each for its `ms`; a tap takes
+ * the one up down sooner and brings the next.
+ */
+function qbRenderNotice(): void {
+    var list: QbNotice[] = [];
+    try {
+        list = typeof qbState.notices === 'string' ? JSON.parse(qbState.notices) : [];
+    } catch (e) {
+        list = [];
+    }
+    for (var i = 0; i < list.length; i++) {
+        var n = list[i];
+        if (n && typeof n.id === 'number' && !qbNoticeSeen[String(n.id)]) {
+            qbNoticeSeen[String(n.id)] = true;
+            qbNoticeQueue.push(n);
+        }
+    }
+    if (qbNoticeTimer === undefined) {
+        qbShowNextNotice();
+    }
+}
+
+function qbShowNextNotice(): void {
+    var box = document.querySelector('.qb-notice') as HTMLElement | null;
+    var next = qbNoticeQueue.shift();
+    if (box === null || next === undefined) {
+        return;
+    }
+    var put = function(selector: string, value: unknown) {
+        var element = box!.querySelector(selector);
+        if (element !== null) {
+            element.textContent = typeof value === 'string' ? value : '';
+        }
+    };
+    put('.qb-notice-kicker', next.kicker);
+    put('.qb-notice-title', next.title);
+    put('.qb-notice-sub', next.sub);
+    var ms = typeof next.ms === 'number' && next.ms > 0 ? next.ms : 2500;
+    // Restarted, so the bar under it counts down this notice from the start.
+    box.hidden = false;
+    box.classList.remove('qb-notice-on');
+    void box.offsetWidth;
+    box.style.setProperty('--qb-notice-ms', ms + 'ms');
+    box.classList.add('qb-notice-on');
+    if (qbNoticeTimer !== undefined) {
+        clearTimeout(qbNoticeTimer);
+    }
+    qbNoticeTimer = setTimeout(qbHideNotice, ms);
+}
+
+/** Takes the notice up down (its time ran out, or a tap), then shows the next waiting. */
+function qbHideNotice(): void {
+    var box = document.querySelector('.qb-notice') as HTMLElement | null;
+    if (box !== null) {
+        box.hidden = true;
+        box.classList.remove('qb-notice-on');
+    }
+    if (qbNoticeTimer !== undefined) {
+        clearTimeout(qbNoticeTimer);
+    }
+    qbNoticeTimer = undefined;
+    qbShowNextNotice();
+}
+
+// --- which tsum is this? ---------------------------------------------------
+
+/** An ask as the script reports it (`myTsumAsk` in `quickBarState()`). */
+interface QbAsk { id: number; seen: number; candidates: QbAskName[] }
+interface QbAskName { short: string; name: string }
+/** How many names fit on the strip at once; More shows the next ones. */
+var QB_ASK_PER_PAGE = 2;
+/** How long an answer stays up with its Undo. */
+var QB_ASK_UNDO_MS = 5000;
+/** How long the paused sheet waits for the full list before opening on the nearest few. */
+var QB_ASK_LIST_WAIT_MS = 600;
+/** Asks answered, by id: never drawn again unless Undo takes the answer back. */
+var qbAskDone: { [id: string]: boolean } = {};
+/** Asks put away with ✕, by id: the arrival (`seen`) they were put away at. */
+var qbAskSnoozed: { [id: string]: number } = {};
+/** The ask on screen and which page of its names is showing; the last page is None of these. */
+var qbAsk: QbAsk | undefined;
+var qbAskPage = 0;
+/** `id:page` of the names drawn, so a poll does not rebuild them under a finger. */
+var qbAskDrawn = '';
+/** The answer just given, shown with Undo until `until`. */
+var qbAskAnswer: { id: number; text: string; until: number } | undefined;
+var qbAskAnswerTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** The ask in `qbState`, or undefined when there is none to show. */
+function qbAskInState(): QbAsk | undefined {
+    if (typeof qbState.myTsumAsk !== 'string') {
+        return undefined;
+    }
+    try {
+        var ask = JSON.parse(qbState.myTsumAsk) as QbAsk;
+        if (typeof ask.id !== 'number' || !(ask.candidates instanceof Array) || ask.candidates.length === 0) {
+            return undefined;
+        }
+        var key = String(ask.id);
+        if (qbAskDone[key] || qbAskSnoozed[key] === ask.seen) {
+            return undefined;
+        }
+        return ask;
+    } catch (e) {
+        return undefined;
+    }
+}
+
+/** One button into `into`: a template clone with `text`, doing `act` when tapped. */
+function qbAskButton(into: Element, template: HTMLTemplateElement, text: string, act: () => void): void {
+    var button = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
+    button.textContent = text;
+    button.addEventListener('click', act);
+    into.appendChild(button);
+}
+
+/**
+ * Draws the ask over the strip (src/quickbar.html `.qb-ask`), or takes it down.
+ * An answer just given shows instead, with Undo. A new ask starts on its first
+ * page; the hotspot follows the box either way.
+ */
+function qbRenderAsk(): void {
+    var box = document.querySelector('.qb-ask') as HTMLElement | null;
+    var picks = box === null ? null : box.querySelector('.qb-ask-picks');
+    var template = document.getElementById('tpl-ask-pick') as HTMLTemplateElement | null;
+    if (box === null || picks === null || template === null) {
+        return;
+    }
+    var answer = qbActive && qbAskAnswer !== undefined && Date.now() < qbAskAnswer.until ? qbAskAnswer : undefined;
+    var ask = qbActive && answer === undefined ? qbAskInState() : undefined;
+    if (answer === undefined && ask === undefined) {
+        qbAsk = undefined;
+        qbAskDrawn = '';
+        if (!box.hidden) {
+            box.hidden = true;
+            qbNameHotspot();
+        }
+        return;
+    }
+    box.setAttribute('data-mode', answer !== undefined ? 'answered' : 'asking');
+    var drawn = answer !== undefined ? 'answer:' + answer.id : ask!.id + ':' + qbAskPage;
+    if (ask !== undefined && (qbAsk === undefined || qbAsk.id !== ask.id)) {
+        qbAskPage = 0;
+        drawn = ask.id + ':0';
+    }
+    qbAsk = ask;
+    if (qbAskDrawn !== drawn) {
+        qbAskDrawn = drawn;
+        while (picks.firstChild) {
+            picks.removeChild(picks.firstChild);
+        }
+        if (answer !== undefined) {
+            var done = document.createElement('span');
+            done.className = 'qb-ask-done';
+            done.textContent = answer.text;
+            picks.appendChild(done);
+        } else {
+            var names = ask!.candidates;
+            var pages = Math.ceil(names.length / QB_ASK_PER_PAGE);
+            if (qbAskPage >= pages) {
+                // The page after the names: the icon is none of the library's.
+                qbAskButton(picks, template, i18nText(UiText.QbAskNone), function () {
+                    qbAskPick(ask!.id, '', i18nText(UiText.QbAskNone));
+                });
+            }
+            for (var i = qbAskPage * QB_ASK_PER_PAGE; i < (qbAskPage + 1) * QB_ASK_PER_PAGE && i < names.length; i++) {
+                (function (candidate: QbAskName, id: number) {
+                    qbAskButton(picks!, template!, candidate.name, function () {
+                        qbAskPick(id, candidate.short, candidate.name);
+                    });
+                })(names[i], ask!.id);
+            }
+        }
+    }
+    if (box.hidden) {
+        box.hidden = false;
+        qbNameHotspot();
+    }
+}
+
+/**
+ * More names: the whole library, nearest first, in a sheet when the strip is
+ * live (paused or stopped); otherwise the next few in place, then None of these,
+ * then round again.
+ */
+function qbAskMore(): void {
+    var ask = qbAsk;
+    var bridge = qbBridge();
+    if (ask === undefined) {
+        return;
+    }
+    if (qbLive && bridge !== undefined) {
+        var opened = false;
+        var open = function (names: QbAskName[]) {
+            if (!opened) {
+                opened = true;
+                qbShowAskSheet(ask!, names);
+            }
+        };
+        qbAskListWaiting = open;
+        bridge.runScriptCallback('typeof myTsumAskList === "function" ? myTsumAskList(' + ask.id + ') : "[]"',
+            'onQuickBarTsumList');
+        setTimeout(function () { open(ask!.candidates); }, QB_ASK_LIST_WAIT_MS);
+        return;
+    }
+    var pages = Math.ceil(ask.candidates.length / QB_ASK_PER_PAGE) + 1;
+    qbAskPage = (qbAskPage + 1) % pages;
+    qbRenderAsk();
+}
+
+/** Who is waiting for `myTsumAskList`'s answer: the sheet `qbAskMore` is opening. */
+var qbAskListWaiting: ((names: QbAskName[]) => void) | undefined;
+
+/** The engine's answer to `myTsumAskList`. Named by `qbAskMore`. */
+// noinspection JSUnusedGlobalSymbols
+function onQuickBarTsumList(json: string): void {
+    var names: QbAskName[] = [];
+    try {
+        names = JSON.parse(json) || [];
+    } catch (e) {
+        names = [];
+    }
+    var waiting = qbAskListWaiting;
+    qbAskListWaiting = undefined;
+    if (waiting !== undefined && names.length > 0) {
+        waiting(names);
+    }
+}
+
+/** The paused sheet: None of these, then every name. */
+function qbShowAskSheet(ask: QbAsk, names: QbAskName[]): void {
+    var option = document.getElementById('tpl-option') as HTMLTemplateElement | null;
+    if (option === null) {
+        return;
+    }
+    qbShowSheet(function (list) {
+        qbAskButton(list, option!, i18nText(UiText.QbAskNone), function () {
+            qbCloseSheet();
+            qbAskPick(ask.id, '', i18nText(UiText.QbAskNone));
+        });
+        for (var i = 0; i < names.length; i++) {
+            (function (candidate: QbAskName) {
+                qbAskButton(list, option!, candidate.name, function () {
+                    qbCloseSheet();
+                    qbAskPick(ask.id, candidate.short, candidate.name);
+                });
+            })(names[i]);
+        }
+    });
+}
+
+/** ✕: puts this ask away until the game is next on the pre-round screen with this tsum. */
+function qbAskClose(): void {
+    if (qbAsk !== undefined) {
+        qbAskSnoozed[String(qbAsk.id)] = qbAsk.seen;
+    }
+    qbRenderAsk();
+}
+
+/**
+ * Sends an answer (`myTsumPick`, src/roundStats.ts): a tsum, or '' for none of
+ * these. The ask goes at once, and the answer shows with Undo for a moment.
+ */
+function qbAskPick(id: number, short: string, text: string): void {
+    var bridge = qbBridge();
+    if (bridge === undefined) {
+        return;
+    }
+    qbAskDone[String(id)] = true;
+    qbAskShowAnswer({ id: id, text: text, until: Date.now() + QB_ASK_UNDO_MS });
+    bridge.runScriptCallback('typeof myTsumPick === "function" ? myTsumPick(' + id + ','
+        + JSON.stringify(short) + ') : "no script"', 'onQuickBarTsumPicked');
+}
+
+/** Shows (or, with undefined, ends) the answer box, and redraws when it runs out. */
+function qbAskShowAnswer(answer: { id: number; text: string; until: number } | undefined): void {
+    qbAskAnswer = answer;
+    if (qbAskAnswerTimer !== undefined) {
+        clearTimeout(qbAskAnswerTimer);
+        qbAskAnswerTimer = undefined;
+    }
+    if (answer !== undefined) {
+        qbAskAnswerTimer = setTimeout(function () { qbAskShowAnswer(undefined); }, answer.until - Date.now());
+    }
+    qbRenderAsk();
+}
+
+/** The engine's answer to `qbAskPick`. The engine banners a pick it took. */
+// noinspection JSUnusedGlobalSymbols
+function onQuickBarTsumPicked(answer: string): void {
+    var said = String(answer);
+    qbLogInfo(Log.QuickBar.TsumPicked, 'Tsum picked on the Quick Bar', {answer: said});
+    if (said !== 'ok') {
+        qbAskShowAnswer(undefined);
+        qbBanner(i18nText(UiText.QbAskNotTaken));
+    }
+    qbRequestState();
+}
+
+/** Undo: takes the answer back (`myTsumUnpick`) and the ask returns. */
+function qbAskUndo(): void {
+    var bridge = qbBridge();
+    var answer = qbAskAnswer;
+    if (bridge === undefined || answer === undefined) {
+        return;
+    }
+    delete qbAskDone[String(answer.id)];
+    qbAskShowAnswer(undefined);
+    bridge.runScriptCallback('typeof myTsumUnpick === "function" ? myTsumUnpick(' + answer.id + ') : "no script"',
+        'onQuickBarTsumUnpicked');
+}
+
+/** The engine's answer to `qbAskUndo`; the state read brings the ask back. */
+// noinspection JSUnusedGlobalSymbols
+function onQuickBarTsumUnpicked(answer: string): void {
+    qbLogInfo(Log.QuickBar.TsumPicked, 'Tsum pick undone on the Quick Bar', {answer: String(answer), undo: true});
+    qbRequestState();
 }
 
 /**
@@ -643,13 +1000,8 @@ function qbRenderWorkflow(): void {
 }
 
 /**
- * The preset chip: which saved configuration the settings currently are.
- *
- * Matched against the *store* rather than against `qbState`, because a preset is
- * a whole form and `quickBarState()` reports only the rows a run can take live.
- * The store is the copy both pages keep current -- this page patches it at every
- * flush (`qbRemember`), the settings page rewrites it at every save -- so it is
- * the only place the whole configuration exists on this side of the bridge.
+ * The preset chip: the preset in use, else No preset -- what the engine's store
+ * says (`presetActive`, src/presets.ts), not a match against the settings.
  */
 function qbRenderPreset(): void {
     var value = document.querySelector('.qb-preset-value');
@@ -658,13 +1010,13 @@ function qbRenderPreset(): void {
         return;
     }
     var list = presetsLoad();
-    var name = presetMatchName(list, qbStoredSettings());
-    value.textContent = name !== '' ? name : '—';
-    value.setAttribute('data-empty', name === '' ? 'true' : 'false');
+    var active = presetActive(list);
+    value.textContent = active !== undefined ? active.name : i18nText(UiText.PresetNone);
+    value.setAttribute('data-empty', active === undefined ? 'true' : 'false');
     if (chip !== null) {
         // Drawn dead rather than taken away: the strip is read at a glance, and
         // a control that comes and goes is one you stop looking for.
-        chip.disabled = !qbLive || list.length === 0;
+        chip.disabled = !qbLive || (list.length === 0 && !presetsInUse().hasOwn);
         // `both`, because a preset is not one setting: it moves the rows a round
         // can take now *and* the ones the whistle has to apply. The cell rather
         // than the chip, so the CSS reads it the same way it reads every other
@@ -790,10 +1142,12 @@ function qbFlushApplies(): void {
     }
     var sending = qbPending;
     qbPending = {};
+    qbPresetEdited(keys);
     // Stopped: nothing to send to, so the store alone, and the settings page
     // is told to re-read it.
     if (qbIdle) {
         qbRemember(sending);
+        qbRememberStart(sending);
         qbNudgePages();
         return;
     }
@@ -809,7 +1163,47 @@ function qbFlushApplies(): void {
 }
 
 /**
- * Loads a preset: the whole configuration, onto the store and onto the run.
+ * Loads a preset: the whole configuration, onto the store and onto the run,
+ * and marks it in use. The engine's `use` answers with the full set -- every
+ * preset row, defaults for the ones the preset leaves out -- which this page
+ * cannot work out itself, having no schema. Without an answer (no lid yet, a
+ * refusal) the preset's own values go, as before.
+ */
+function qbApplyPreset(preset: Preset): void {
+    if (!qbLive || qbBridge() === undefined) {
+        return;
+    }
+    // Ahead of the preset, so a value tapped and then overruled by it is not put
+    // back afterwards by a send the debounce was still holding.
+    qbFlushApplies();
+    presetsSendUse({op: 'use', lid: preset.lid, current: qbStoredSettings()}, function (result) {
+        qbTakeValues(result !== null && result.values ? result.values : preset.values);
+        // The logger is the engine's: only when it answered, or a run is up.
+        if (result !== null || !qbIdle) {
+            qbLogInfo(Log.QuickBar.PresetApplied, 'A preset was loaded from the Quick Bar',
+                {preset: preset.name, inUse: result !== null});
+        }
+    });
+}
+
+/** No preset: the settings from before the first preset back, when any were kept. */
+function qbNoPreset(): void {
+    if (!qbLive || qbBridge() === undefined) {
+        return;
+    }
+    qbFlushApplies();
+    presetsSendUse({op: 'none'}, function (result) {
+        if (result !== null && result.values) {
+            qbTakeValues(result.values);
+            qbLogInfo(Log.QuickBar.PresetOwnRestored, 'The settings from before the preset were put back');
+        } else {
+            qbRenderPreset();
+        }
+    });
+}
+
+/**
+ * Writes a whole set of preset rows onto the store and onto the run.
  *
  * `applyLiveSettings` rather than one `quickBarApply` per key, because a preset
  * is a form and that is the entry point that takes one -- the same one the
@@ -819,47 +1213,48 @@ function qbFlushApplies(): void {
  * round (`LiveSettings`, src/quickbar.ts), and `clickAssist` waits
  * for the next `start()` because it chooses the task set.
  * All three cases go to the store as well, which is what the next start reads.
- *
- * One difference from the settings page's own load, and it is a limit rather
- * than a choice: that page writes every shareable row, putting the ones the
- * preset does not name back to their defaults, and this page has no schema to
- * know what those are. It only matters for a preset saved before a setting
- * existed, where the strip leaves that setting alone and the panel would reset
- * it. The name the chip draws agrees either way -- a preset is matched on the
- * keys it names.
  */
-function qbApplyPreset(preset: Preset): void {
+function qbTakeValues(values: SettingValues): void {
     var bridge = qbBridge();
-    if (!qbLive || bridge === undefined) {
+    if (bridge === undefined) {
         return;
     }
-    // Ahead of the preset, so a value tapped and then overruled by it is not put
-    // back afterwards by a send the debounce was still holding.
-    qbFlushApplies();
-    // The store first: it is where the rows no run can take live have to land,
-    // and where the chip below reads the name it is about to draw from.
-    qbRemember(preset.values);
-    // Drawn from the preset rather than from the reply, as `qbApply` is -- and
-    // held in `qbSent` for the same reason, so a state read already on its way
-    // cannot land the old values over these.
-    qbOverlay(qbState, preset.values);
-    qbOverlay(qbSent, preset.values);
+    // The store first: it is where the rows no run can take live have to land.
+    qbRemember(values);
+    // Drawn from the values rather than from the reply, as `qbApply` is.
+    qbOverlay(qbState, values);
     qbRender();
     if (qbIdle) {
         // No run to take it; the store is all of it. `Presets` so the settings
         // page reloads its form from there.
+        qbRememberStart(values);
         if (bridge.broadcast !== undefined) {
             bridge.broadcast(PageMessage.Presets);
         }
         return;
     }
-    qbLogInfo(Log.QuickBar.PresetApplied, 'A preset was loaded from the Quick Bar',
-        {preset: preset.name});
+    // Held in `qbSent` so a state read already on its way cannot land the old
+    // values over these. Only here: stopped, no reply would ever clear it, and
+    // every read of the next run would show the preset over the live values.
+    qbOverlay(qbSent, values);
     qbInFlight++;
     // Guarded, as everything this page evaluates is: with no script started the
     // bare name is a ReferenceError in the engine's log rather than here.
     bridge.runScriptCallback('typeof applyLiveSettings === "function" ? applyLiveSettings('
-        + JSON.stringify(preset.values) + ') : "no run"', 'onQuickBarPresetApplied');
+        + JSON.stringify(values) + ') : "no run"', 'onQuickBarPresetApplied');
+}
+
+/**
+ * Settings tapped here, sent: when a preset is in use, `edited` with their keys,
+ * and the engine (which knows the preset rows; this page does not) decides
+ * whether that ends it. Only taps reach here, never values taken from elsewhere.
+ */
+function qbPresetEdited(keys: string[]): void {
+    if (!presetsEditMatters()) {
+        return;
+    }
+    // The reply redraws the chip (`presetsTake`).
+    presetsSendUse({op: 'edited', keys: keys}, function () { /* nothing more */ });
 }
 
 /**
@@ -966,7 +1361,7 @@ function onQuickBarUnlockNow(answer: string): void {
  */
 function qbWrapUp(): void {
     var bridge = qbBridge();
-    if (!qbActive || !qbLive || bridge === undefined) {
+    if (!qbActive || bridge === undefined) {
         return;
     }
     var armed = qbState.stopAfterThisRound === true;
@@ -984,6 +1379,71 @@ function onQuickBarWrapUp(answer: string): void {
     qbLogInfo(Log.QuickBar.WrapUpAsked, 'Stop after this round toggled from the Quick Bar',
         {answer: String(answer)});
     qbRequestState();
+}
+
+/**
+ * Time out (`coastThisRound`, src/index.ts): the round in progress stops being
+ * played and runs out on the game's timer; its duration stops at the press. The engine banners a
+ * success; only a refusal is said here.
+ */
+function qbTimeOut(): void {
+    var bridge = qbBridge();
+    if (!qbActive || bridge === undefined) {
+        return;
+    }
+    if (!qbBusyStart('.qb-time-out', function () { onQuickBarTimeOut('no answer'); })) {
+        return;
+    }
+    bridge.runScriptCallback('typeof coastThisRound === "function" ? coastThisRound() : "no script"',
+        'onQuickBarTimeOut');
+}
+
+/** The engine's answer to `qbTimeOut`. */
+// noinspection JSUnusedGlobalSymbols
+function onQuickBarTimeOut(answer: string): void {
+    if (!qbBusyEnd('.qb-time-out')) {
+        return;
+    }
+    var said = String(answer);
+    qbLogInfo(Log.QuickBar.CoastAsked, 'Time out pressed on the Quick Bar', {answer: said});
+    if (said === 'no round') {
+        qbBanner(i18nText(UiText.QbTimeOutNoRound));
+    } else if (said === 'not playing yet') {
+        qbBanner(i18nText(UiText.QbTimeOutTooEarly));
+    }
+}
+
+/** The camera: a clean screenshot, in any run state (`quickBarScreenshot`). */
+function qbScreenshot(): void {
+    var bridge = qbBridge();
+    if (bridge === undefined) {
+        return;
+    }
+    if (!qbBusyStart('.qb-screenshot', function () { onQuickBarScreenshot('failed no answer'); })) {
+        return;
+    }
+    bridge.runScriptCallback('typeof quickBarScreenshot === "function" ? quickBarScreenshot() : "failed no script"',
+        'onQuickBarScreenshot');
+}
+
+/** The engine's answer to `qbScreenshot`: `clean <name>`, `overlay <name>` or `failed <why>`. */
+// noinspection JSUnusedGlobalSymbols
+function onQuickBarScreenshot(answer: string): void {
+    if (!qbBusyEnd('.qb-screenshot')) {
+        return;
+    }
+    var said = String(answer);
+    var space = said.indexOf(' ');
+    var kind = space < 0 ? said : said.substring(0, space);
+    var rest = space < 0 ? '' : said.substring(space + 1);
+    qbLogInfo(Log.QuickBar.ScreenshotTaken, 'Screenshot pressed on the Quick Bar', {answer: said});
+    if (kind === 'clean') {
+        qbBanner(i18nText(UiText.QbScreenshotSaved).replace('{0}', rest));
+    } else if (kind === 'overlay') {
+        qbBanner(i18nText(UiText.QbScreenshotOverlay).replace('{0}', rest));
+    } else {
+        qbBanner(i18nText(UiText.QbScreenshotFailed));
+    }
 }
 
 /**
@@ -1161,6 +1621,19 @@ function qbRemember(values: { [key: string]: string | number | boolean }): void 
     }
 }
 
+/**
+ * Stopped: also hands `values` to the engine for `last-settings.json`, so a
+ * start from the phone or a workflow runs with them (`rememberStartSettings`).
+ */
+function qbRememberStart(values: { [key: string]: string | number | boolean }): void {
+    var bridge = qbBridge();
+    if (bridge === undefined) {
+        return;
+    }
+    bridge.runScript('typeof rememberStartSettings === "function" && rememberStartSettings('
+        + JSON.stringify(values) + ');');
+}
+
 // --- the sheets ------------------------------------------------------------
 
 var qbSheet: HTMLElement | undefined;
@@ -1193,22 +1666,49 @@ function qbShowSheet(fill: (list: Element) => void): void {
     }
 }
 
-/** The saved presets, by name. Picking one loads the whole configuration. */
+/** How long the preset chip waits for the engine's list before opening on the cached one. */
+var QB_PRESET_WAIT_MS = 400;
+
+/**
+ * The preset chip: reads the engine's list first, so a preset just synced from
+ * GAP Companion is in the sheet, and opens on the cache if the engine is slow.
+ */
 function qbOpenPresetSheet(): void {
+    var opened = false;
+    var open = function () {
+        if (!opened) {
+            opened = true;
+            qbShowPresetSheet();
+        }
+    };
+    presetsRefresh(open);
+    setTimeout(open, QB_PRESET_WAIT_MS);
+}
+
+/** No preset, then the saved presets by name. Picking one loads the whole configuration. */
+function qbShowPresetSheet(): void {
     var option = document.getElementById('tpl-option') as HTMLTemplateElement;
     var list = presetsLoad();
-    if (option === null || list.length === 0) {
+    if (option === null || (list.length === 0 && !presetsInUse().hasOwn)) {
         return;
     }
-    var current = presetMatchName(list, qbStoredSettings());
+    var active = presetActive(list);
     qbShowSheet(function (box) {
+        var none = option.content.firstElementChild!.cloneNode(true) as HTMLElement;
+        none.textContent = i18nText(UiText.PresetNone);
+        none.setAttribute('aria-selected', active === undefined ? 'true' : 'false');
+        none.addEventListener('click', function () {
+            qbNoPreset();
+            qbCloseSheet();
+        });
+        box.appendChild(none);
         for (var i = 0; i < list.length; i++) {
             (function (preset: Preset) {
                 var button = option.content.firstElementChild!.cloneNode(true) as HTMLElement;
                 // The user's own text, so it is set as text and never looked up
                 // as a `UiText` key the way an option's name usually is.
                 button.textContent = preset.name;
-                button.setAttribute('aria-selected', preset.name === current ? 'true' : 'false');
+                button.setAttribute('aria-selected', preset === active ? 'true' : 'false');
                 button.addEventListener('click', function () {
                     qbApplyPreset(preset);
                     qbCloseSheet();
@@ -1272,6 +1772,10 @@ function qbFillOptions(list: Element, option: HTMLTemplateElement,
                 for (var n = 0; needs !== undefined && n < needs.length; n++) {
                     qbApply(needs[n], true);
                 }
+                // Record round stats off for an Alpha skill, on for any other.
+                if (key === SettingKey.SkillType) {
+                    qbApply(SettingKey.TrackRoundStats, skillRecordsStats(choice.key));
+                }
                 // One deliberate pick rather than a control being nudged, so it
                 // goes now -- with whatever it switched on, in the same batch.
                 qbFlushApplies();
@@ -1304,6 +1808,24 @@ function qbCloseSheet(): void {
  * things it does have to keep.
  */
 function qbBind(): void {
+    // A tap on a notice takes it down; it covers the controls, so none is hit through it.
+    var notice = document.querySelector('.qb-notice');
+    if (notice !== null) {
+        notice.addEventListener('click', qbHideNotice);
+    }
+    var askMore = document.querySelector('.qb-ask-more');
+    if (askMore !== null) {
+        askMore.addEventListener('click', qbAskMore);
+    }
+    var askClose = document.querySelector('.qb-ask-close');
+    if (askClose !== null) {
+        askClose.addEventListener('click', qbAskClose);
+    }
+    var askUndo = document.querySelector('.qb-ask-undo');
+    if (askUndo !== null) {
+        askUndo.addEventListener('click', qbAskUndo);
+    }
+
     // The one control that is a whole configuration rather than one setting, so
     // it carries no `data-key` and has no cell to be found through.
     var preset = document.querySelector('.qb-preset');
@@ -1319,9 +1841,17 @@ function qbBind(): void {
     if (wrapUp !== null) {
         wrapUp.addEventListener('click', qbWrapUp);
     }
+    var timeOut = document.querySelector('.qb-time-out');
+    if (timeOut !== null) {
+        timeOut.addEventListener('click', qbTimeOut);
+    }
     var copyShare = document.querySelector('.qb-copy-share');
     if (copyShare !== null) {
         copyShare.addEventListener('click', qbCopyShare);
+    }
+    var screenshot = document.querySelector('.qb-screenshot');
+    if (screenshot !== null) {
+        screenshot.addEventListener('click', qbScreenshot);
     }
 
     // The readout's tables: a readout, and a tap target for the copy.
@@ -1380,7 +1910,11 @@ function qbBind(): void {
                         // Clamped here as well as in the engine: the engine's
                         // clamp is what makes the value safe, and this one is
                         // what stops the button looking broken at the end.
-                        if (next < min) { next = min; }
+                        // `data-zero`: down from min is 0, and up from 0 is min.
+                        if (next < min) {
+                            next = cell.hasAttribute('data-zero')
+                                && (current >= min || next < current) ? 0 : min;
+                        }
                         if (next > max) { next = max; }
                         if (next !== current) {
                             qbApply(key, next);
@@ -1417,8 +1951,8 @@ document.addEventListener('DOMContentLoaded', function () {
     // localStorage, so it has its name to draw with no engine behind it at all.
     // After the labels are in, so the hotspot it names is measured on them.
     qbRenderPreset();
-    // The engine's copy for GAP Companion's Import from device (the strip only
-    // opens with a run, so the bundle is there to take it).
-    presetsSendMirror(presetsLoad());
+    // The list is the engine's; the chip redraws when the cache moves.
+    // `qbRequestState` reads it.
+    presetsOnChange = qbRenderPreset;
     qbRequestState();
 });

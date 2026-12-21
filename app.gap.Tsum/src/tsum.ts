@@ -40,6 +40,19 @@ class Tsum {
    * already begun is finished, so no finger is left resting on the game.
    */
   gestureOpen: boolean;
+  /** Epoch ms of the last touch a wrapper below sent; 0 for none yet. */
+  touchedAt: number;
+  /** Epoch ms `linkTsums` last released a chain; 0 for none yet. */
+  dragReleasedAt: number;
+  /** Circles the last scan left out as still clearing (`fluxDrop`), as board points. */
+  boardClearing: BoardPoint[];
+  /** When the last board scan ran, and how many tsums it kept. */
+  boardSeenAt: number;
+  boardSeenTsums: number;
+  /** While set, scans leave out tsums the ledger says are still clearing. */
+  fluxFilter: boolean;
+  /** Epoch ms `settleScreen` last watched the screen move and then hold still; 0 for never. */
+  screenStillAt: number;
   /** Trace frame id of the latest play-square capture; 0 when it was not sent. */
   squareFrame: number;
   /**
@@ -50,6 +63,16 @@ class Tsum {
    */
   yieldAsked: boolean;
   isStartupPhase: boolean;
+  /**
+   * The boot phase: from a launch to the hub (appLifecycle.ts).
+   * Narrower than `isStartupPhase`, which lasts until the friend page. 0 when
+   * not booting.
+   */
+  bootStartedAt: number;
+  /** When the boot phase gives up and unknown screens are handled as usual again. */
+  bootUntil: number;
+  /** The game process start whose boot phase ended; `catchUpBoot` won't restart it. */
+  bootDoneFor: number;
   runTimes: number;
   /**
    * The short name of the tsum currently selected in game, or '' when nothing
@@ -64,6 +87,18 @@ class Tsum {
   myTsum: string;
   /** `myTsum`'s full name as the game build prints it ('' with it). */
   myTsumName: string;
+  /**
+   * Every pre-round icon this run that the library could not name, one per
+   * distinct icon, with what the user picked for it (`identifyMyTsum`).
+   */
+  myTsumUnknowns: MyTsumUnknown[];
+  /** The one on screen now, which the Quick Bar asks about; null once one is named. */
+  myTsumAsk: MyTsumUnknown | null;
+  /** The icon the last `mytsum-*.png` shot is of (`[]` unreadable), so a stretch takes one. */
+  myTsumLastShot: number[] | null;
+  /** That shot's path. */
+  myTsumShotPath: string;
+  myTsumShots: number;
   myTsumColor: Color | null;
   myTsumIdx: number;
   boardClusters: Color[];
@@ -71,6 +106,14 @@ class Tsum {
   boardScaleReads: number[];
   boardScaleTrend: number;
   edgeWashBackoffUntil: number;
+  /** Bumped after each user direction request; the stall guard starts over on it. */
+  stallResets: number;
+  /** An unknown screen found no director this run (logged once). */
+  directNoneLogged: boolean;
+  /** When the last direction request on an unknown screen timed out; 0 when none is pending. */
+  directTimedOutAt: number;
+  /** Game restarts this boot for a dialog with no buttons (`tryDismissDialog`). */
+  blankDialogRestarts: number;
   devicePath: string;
   originScreenWidth: number;
   originScreenHeight: number;
@@ -88,6 +131,24 @@ class Tsum {
   playWidth: number;
   playResizeWidth: number;
   playResizeHeight: number;
+  /** On a screen taller than the game, whether the letterbox is still to be measured (`measureGameArea`). */
+  gameAreaPending: boolean;
+  /** Whether an anchor page has confirmed the game's position; true from the start off a tall screen. */
+  gameAreaTrusted: boolean;
+  /** When a measured or loaded top started waiting for an anchor page; 0 when none is. */
+  gameAreaProvisionalAt: number;
+  gameAreaTries: number;
+  gameAreaNextAt: number;
+  gameAreaSince: number;
+  gameAreaGaveUp: boolean;
+  gameAreaBlindLogged: boolean;
+  /** When the next look may hide GAP's windows, and the gap after that one. */
+  gameAreaHideAt: number;
+  gameAreaHideGapMs: number;
+  /** A hidden look failed this spell: GAP's windows were not the obstacle, so no more blinking. */
+  gameAreaHideFailed: boolean;
+  /** Banners asked for while the game area was pending (`banner`). */
+  heldBanners: {message: string, durationMs?: number, plays?: number}[];
   uniqueTsumCount: number;
   maxChainsPerScan: number;
   prioritizeMyTsum: boolean;
@@ -112,7 +173,11 @@ class Tsum {
   skillReactivationMs: number;
   /** When `useSkill` last tapped the skill button; 0 before the first. */
   skillActivatedAt: number;
+  /** When a tap last fired the skill: `useSkill`'s, or a bare tap on a gauge read full; 0 for none. */
+  skillFiredAt: number;
   skillLevel: number;
+  /** Set `skillLevel` from the Tsum List for the selected MyTsum each round (`applyAutoSkillLevel`). */
+  autoSkillLevel: boolean;
   /** `SkillType.Unset` until start() reads the setting. */
   skillType: SkillType;
   gameBubbles: GameBubble[];
@@ -130,10 +195,14 @@ class Tsum {
   _skillCooldownUntil: number;
   /** When the last real `dumpsys window` focus check ran; 0 means never. */
   _appOnCheckedAt: number;
+  /** When the play loop last read focus over a missed board (`watchRoundEnd`). */
+  _frontCheckedAt: number;
   /** The build last seen in front or resolved by `gameBuild`; null until one is. */
   _gameBuild: GameBuild | null;
   /** The build the Game Region setting picks, if installed; null leaves it to `gameBuild`. */
   chosenBuild: GameBuild | null;
+  /** Script, GAP and game versions, read once per run (`readRunVersions`). */
+  versions: RunVersions;
   overloadPending: boolean;
   unlockLevelHoursWait: number;
   /** The "Auto Unlock MyTsum Level" setting. */
@@ -148,6 +217,8 @@ class Tsum {
   buyBoxSize: BoxPurchaseSize;
   /** Box Buying: purchases one sweep may make, a 10-Time one counting as one. */
   buyBoxMaxPurchases: number;
+  /** Buy 5▸4 Tickets: how many the Now button buys. */
+  buy5to4Count: number;
   /** The "Delay between rounds" setting in ms; 0 plays straight on. */
   roundDelayMs: number;
   /** The "Max round duration" setting in ms; 0 lets every round run its course. */
@@ -166,6 +237,15 @@ class Tsum {
    * preset; a new `Tsum` per start() is what resets it.
    */
   wrapUpAsked: boolean;
+  /**
+   * "Time out" was pressed for the round in progress (`coastThisRound`,
+   * src/index.ts): the play loop stops playing and waits for the game's timer,
+   * and the round's duration stops there (`roundCoastedAt`). Run-time only;
+   * cleared at the round's tail.
+   */
+  coastAsked: boolean;
+  /** The play loop has the board up for this round; Time out waits for it. */
+  roundPlaying: boolean;
   /**
    * When the next round may start, epoch ms; 0 when nothing is waiting.
    *
@@ -195,6 +275,10 @@ class Tsum {
   bubbleSightings: GameBubble[];
   /** Pop no bubble while a fever has this many seconds left; 0 never holds. */
   holdBubblesLastFeverSec: number;
+  /** The Coin Target setting: base coins a round plays to; 0 is off. */
+  coinTarget: number;
+  /** Coin Target: never hold the skill. */
+  coinTargetAlwaysSkill: boolean;
   noSkillLastFeverSec: number;
   /** Play a Lorcana tsum's transformation and its ink stones -- see src/lorcana.ts. */
   lorcanaCard: boolean;
@@ -291,7 +375,24 @@ class Tsum {
   pauses: number;
   pausedAt: number;
   pausedInRound: boolean;
+  /**
+   * Set when a round's board goes out of sight (a pause, the game losing
+   * focus); cleared by the next look that sees the board (`observe.boardBack`).
+   * Until then board touches are dropped: the code a pause froze resumes with
+   * a plan for a board that may now be the pause menu. See `boardIsHeld`.
+   */
+  boardHeld: boolean;
   roundEndedAt: number;
+  /** The game process this round is played in (`gameProcess`); '' if unknown. */
+  roundGameProcess: string;
+  /** Set when the game restarted under the round (`loseRound`); cleared at the next round start. */
+  roundLost: boolean;
+  /** This round's frame-rate and CPU sample for `app.health` (src/gameHealth.ts). */
+  roundHealth: RoundHealth;
+  /** Timestamp of the last game exit record logged (`checkGameExit`); '' before the first. */
+  gameExitSeen: string;
+  /** When Time out stopped play this round, epoch ms; 0 if it did not. Ends the round's duration. */
+  roundCoastedAt: number;
   roundBaseCoins: number;
   /**
    * The tally's button row as the last look at it read it, written by
@@ -332,17 +433,32 @@ class Tsum {
   /** How long this run and its rounds have taken, for the Quick Bar. */
   runClock: RunClock;
 
-  constructor(detect: boolean, logs: LogCatalogue) {
+  constructor(logs: LogCatalogue) {
     this.debug = false;
     this.autoLaunch = false;
     this.isRunning = true;
     this.gestureOpen = false;
+    this.touchedAt = 0;
+    this.dragReleasedAt = 0;
+    this.boardClearing = [];
+    this.boardSeenAt = 0;
+    this.boardSeenTsums = 0;
+    this.fluxFilter = false;
+    this.screenStillAt = 0;
     this.squareFrame = 0;
     this.yieldAsked = false;
     this.isStartupPhase = true;
+    this.bootStartedAt = 0;
+    this.bootUntil = 0;
+    this.bootDoneFor = 0;
     this.runTimes = 0;
     this.myTsum = '';
     this.myTsumName = '';
+    this.myTsumUnknowns = [];
+    this.myTsumAsk = null;
+    this.myTsumLastShot = null;
+    this.myTsumShotPath = '';
+    this.myTsumShots = 0;
     this.myTsumColor = null;
     this.myTsumIdx = -1;
     this.boardClusters = [];
@@ -368,6 +484,18 @@ class Tsum {
     this.playWidth = 0;
     this.playResizeWidth = Config.screenResize;
     this.playResizeHeight = Config.screenResize;
+    this.gameAreaPending = false;
+    this.gameAreaTrusted = true;
+    this.gameAreaProvisionalAt = 0;
+    this.gameAreaTries = 0;
+    this.gameAreaNextAt = 0;
+    this.gameAreaSince = 0;
+    this.gameAreaGaveUp = false;
+    this.gameAreaBlindLogged = false;
+    this.gameAreaHideAt = 0;
+    this.gameAreaHideGapMs = 0;
+    this.gameAreaHideFailed = false;
+    this.heldBanners = [];
 
     this.uniqueTsumCount = 5;
     this.maxChainsPerScan = 6;
@@ -388,13 +516,19 @@ class Tsum {
     this.skillSettleMs = 0;
     this.skillReactivationMs = 0;
     this.skillActivatedAt = 0;
+    this.skillFiredAt = 0;
     this.skillLevel = 3;
+    this.autoSkillLevel = false;
     this.skillType = SkillType.Unset;
     // Bubble positions from the last board scan, tapped after a long chain.
     this.gameBubbles = [];
     this.boardScaleReads = [];
     this.boardScaleTrend = 0;
     this.edgeWashBackoffUntil = 0;
+    this.stallResets = 0;
+    this.directNoneLogged = false;
+    this.directTimedOutAt = 0;
+    this.blankDialogRestarts = 0;
     // Optional safety poll: fire the skill the instant it's ready, even mid-link,
     // rather than only at the end of each board-scan cycle (see maybeAutoTapSkill).
     this.skillAutoTap = false;
@@ -402,8 +536,10 @@ class Tsum {
     this._lastSkillAutoTap = 0;
     this._skillCooldownUntil = 0;
     this._appOnCheckedAt = 0;
+    this._frontCheckedAt = 0;
     this._gameBuild = null;
     this.chosenBuild = null;
+    this.versions = { script: ScriptVersion, gap: '', game: {} };
     // Burst-skill overload: set after a link batch so the next scan issues one
     // carry-over tap on the skill button (see link / scanBoardQuick).
     this.overloadPending = false;
@@ -414,6 +550,7 @@ class Tsum {
     this.buyBoxType = BoxType.Premium;
     this.buyBoxSize = BoxPurchaseSize.One;
     this.buyBoxMaxPurchases = 0;
+    this.buy5to4Count = SettingDefaults[SettingKey.Buy5to4Count];
     this.roundDelayMs = 0;
     this.maxRoundMs = 0;
     this.maxRoundAction = MaxRoundAction.Coast;
@@ -421,6 +558,8 @@ class Tsum {
     this.stopAfterAction = StopAfterAction.AutoPlayOff;
     this.gamesTowardStop = 0;
     this.wrapUpAsked = false;
+    this.coastAsked = false;
+    this.roundPlaying = false;
     // A new world per start(), so pressing Play always plays now rather than
     // resuming a wait the previous run was in.
     this.nextRoundAt = 0;
@@ -443,6 +582,8 @@ class Tsum {
     this.bubbleHoldUntil = 0;
     this.bubbleSightings = [];
     this.holdBubblesLastFeverSec = 0;
+    this.coinTarget = 0;
+    this.coinTargetAlwaysSkill = false;
     this.noSkillLastFeverSec = 0;
     this.lorcanaCard = false;
     // Nothing is held back until the Quick Bar holds something back.
@@ -479,7 +620,13 @@ class Tsum {
     this.pauses = 0;
     this.pausedAt = 0;
     this.pausedInRound = false;
+    this.boardHeld = false;
     this.roundEndedAt = 0;
+    this.roundGameProcess = '';
+    this.roundLost = false;
+    this.roundHealth = { sampled: false, fps: 0, frames: 0, cpuPct: -1, base: null, baseAt: 0 };
+    this.gameExitSeen = '';
+    this.roundCoastedAt = 0;
     this.roundBaseCoins = -1;
     this.tallyRow = {buttons: false, medals: false, play: false};
     this.tallySkipTapAt = 0;
@@ -491,11 +638,11 @@ class Tsum {
     this.runCoins = {rounds: 0, baseRounds: 0, baseTotal: 0, finalRounds: 0, finalTotal: 0,
       medalRounds: 0, medalTotal: 0, baseMin: -1, baseMax: -1, medalMin: -1, medalMax: -1};
     this.runClock = {startedAt: Date.now(), rounds: 0, roundSec: 0, minSec: -1, maxSec: -1};
-    this.init(detect);
+    this.init();
   }
 }
 
-Tsum.prototype.init = function(detect) {
+Tsum.prototype.init = function() {
   logInfo(Log.Screen.CalculateSize);
   let isFat = false;
   if (this.screenHeight / this.screenWidth < 1.5) {
@@ -516,14 +663,6 @@ Tsum.prototype.init = function(detect) {
     });
   }
 
-  if (detect && this.screenHeight / this.screenWidth > 16 / 9) {
-    logInfo(Log.Screen.Detect, { reason: 'specialScreenRatio' });
-    this.gameWidth = this.screenWidth;
-    this.gameHeight = this.gameWidth * 1.5;
-    this.gameOffsetX = 0;
-    this.gameOffsetY = detectOffsetYInGame();
-  }
-
   this.captureGameRatio = this.gameWidth / 1080;
   if (isFat) {
     this.playWidth = this.gameWidth;
@@ -534,17 +673,319 @@ Tsum.prototype.init = function(detect) {
   }
   // noinspection JSSuspiciousNameCombination
   this.playHeight = this.playWidth; // game has square dimension
-  this.playOffsetY = PlayAreaTopY * this.captureGameRatio - this.gameOffsetY;
 
+  // Taller than the game: centred is only a first guess. The bars are measured,
+  // unless a past run on this screen size confirmed a top (`loadGameArea`).
+  const tall = !isFat && this.screenHeight - this.gameHeight > LetterboxTolerancePx;
+  this.gameAreaTrusted = !tall;
+  this.gameAreaPending = false;
+  this.gameAreaProvisionalAt = 0;
+  this.gameAreaHideGapMs = GameAreaHideFirstGapMs;
+  if (tall && !this.loadGameArea()) {
+    this.startGameAreaMeasure();
+  }
+  this.placeGame();
+  makeDirs(this.devicePath + '/tmp');
+  makeDirs(this.devicePath + '/' + Config.statsDir);
+  this.measureGameArea();
+}
+
+/** Everything that follows `gameOffsetY`: the play square's top and the read-top row. */
+Tsum.prototype.placeGame = function() {
+  this.playOffsetY = PlayAreaTopY * this.captureGameRatio - this.gameOffsetY;
   logInfo(Log.Screen.Offset, {
     gameOffsetX: this.gameOffsetX,
     gameOffsetY: this.gameOffsetY,
     screenHeight: this.screenHeight,
     screenWidth: this.screenWidth,
+    measured: !this.gameAreaPending,
   });
   this.declareReadTop();
-  makeDirs(this.devicePath + '/tmp');
-  makeDirs(this.devicePath + '/' + Config.statsDir);
+  if (!this.gameAreaPending) {
+    this.releaseBanners();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The game area on a tall screen
+//
+// Three states. Pending: the top in place is a guess (the centred one on a
+// first measure, the unproven one after `screen.areaUnproven`), so only an
+// anchor page may match (`sweep`), no blind key or tap is sent
+// (`holdBlindInput`), and GAP's status line and banners are kept out of the
+// bars being read; past GameAreaPauseMs with the game in front the run pauses
+// and says why. Provisional: measured or loaded, everything runs, and an
+// anchor page must show within GameAreaProveMs or it is measured again.
+// Trusted: an anchor page matched; the top is saved for the next run. A screen
+// that is not tall starts trusted. Built for a Pixel 11 Pro (2026-12-01) that
+// played 20 hours on a guess 85 px off, tapping its home screen blind.
+// ---------------------------------------------------------------------------
+
+/** How long a tall screen measures at full pace before it says so and slows down. */
+const GameAreaGiveUpMs = 90000;
+const GameAreaRetryMs = 1000;
+const GameAreaSlowRetryMs = 5000;
+/** Pending this long, and this many looks, with the game in front: the run pauses rather than wait unseen. */
+const GameAreaPauseMs = 180000;
+const GameAreaPauseTries = 60;
+/** The confirming second look after a hit. */
+const GameAreaConfirmMs = 200;
+/** A game process younger than this is on its splash or logos, dark enough to fool the bars. */
+const GameAreaBootMs = 15000;
+/** How long a measured or loaded top waits for an anchor page before it is measured again. */
+const GameAreaProveMs = 90000;
+/** Before the first look without `hideOverlay`: the host takes the status line down asynchronously. */
+const GameAreaWithdrawMs = 300;
+/** GAP's windows are hidden at most this long for one look (`hideOverlay`). */
+const GameAreaHideMs = 2000;
+/** The user sees GAP blink on every hidden look, so they back off: 2 s, 4 s, ... 16 s. */
+const GameAreaHideFirstGapMs = 2000;
+const GameAreaHideMaxGapMs = 16000;
+/** Where a confirmed top is kept, under the device folder. */
+const GameAreaFile = 'game-area.json';
+
+/** Whether the game's position is known well enough for blind input and every page. */
+Tsum.prototype.gameAreaKnown = function() {
+  return !this.gameAreaPending;
+}
+
+/** Back to pending: the top in place stays until a look lands. */
+Tsum.prototype.startGameAreaMeasure = function() {
+  this.gameAreaPending = true;
+  this.gameAreaTries = 0;
+  this.gameAreaNextAt = typeof hideOverlay === 'function' ? 0 : Date.now() + GameAreaWithdrawMs;
+  this.gameAreaSince = 0;
+  this.gameAreaGaveUp = false;
+  this.gameAreaBlindLogged = false;
+  this.gameAreaHideAt = 0;
+  this.gameAreaHideGapMs = GameAreaHideFirstGapMs;
+  this.gameAreaHideFailed = false;
+  // Withdraws the status line from the bar about to be read.
+  this.declareReadTop();
+}
+
+/**
+ * Why a look now would be wasted or misleading, or '' when it would not: the
+ * game not in front, or still on its splash and logos. The process age needs
+ * `execute()`, which GAP turns off for a script not signed for the companion
+ * (a local build); then the script's own boot clock is all there is.
+ */
+Tsum.prototype.gameAreaUnready = function() {
+  if (focusedGameBuild() === null) {
+    return 'behind';
+  }
+  const startedAt = gameStartedAt(this.gameBuild());
+  if (startedAt === 0) {
+    return this.inBoot() && Date.now() - this.bootStartedAt < GameAreaBootMs ? 'booting' : '';
+  }
+  return Date.now() - startedAt < GameAreaBootMs ? 'booting' : '';
+}
+
+/**
+ * Measures the letterbox on a screen taller than the game (`readGameTop`).
+ *
+ * Retried from `screenshot` until it lands, so a run started with the game not
+ * yet in front (Auto Launch) measures once it is. Also where a provisional top
+ * that no anchor page has confirmed goes back to pending.
+ */
+Tsum.prototype.measureGameArea = function() {
+  const now = Date.now();
+  if (this.gameAreaProvisionalAt > 0 && now - this.gameAreaProvisionalAt >= GameAreaProveMs) {
+    this.gameAreaProvisionalAt = 0;
+    logWarn(Log.Screen.AreaUnproven, 'No known screen under the measured game area; measuring again',
+      { gameOffsetY: this.gameOffsetY });
+    this.startGameAreaMeasure();
+  }
+  if (!this.gameAreaPending || now < this.gameAreaNextAt) {
+    return;
+  }
+  if (this.gameAreaTries === 0) {
+    this.gameAreaSince = now;
+  }
+  this.gameAreaTries++;
+  const top = this.readGameTop();
+  if (top >= 0) {
+    this.gameAreaPending = false;
+    this.gameAreaProvisionalAt = Date.now();
+    logInfo(Log.Screen.Detect, { top: top, tries: this.gameAreaTries });
+    this.gameOffsetY = -top;
+    // Also puts the status line back and lets the held banners out.
+    this.placeGame();
+    return;
+  }
+  const late = now - this.gameAreaSince >= GameAreaGiveUpMs;
+  this.gameAreaNextAt = Date.now() + (late ? GameAreaSlowRetryMs : GameAreaRetryMs);
+  if (late && !this.gameAreaGaveUp) {
+    this.gameAreaGaveUp = true;
+    logWarn(Log.Screen.DetectFailed, 'Could not measure the game area; waiting for a known screen',
+      { tries: this.gameAreaTries, gameOffsetY: this.gameOffsetY });
+    // Straight to the host: `banner` holds everything while pending.
+    if (typeof showBanner === 'function') {
+      showBanner('Can\'t find the game on this screen yet', 6000, 1);
+    }
+  }
+  // Looks counted as well as time: the host pauses the script while the game is
+  // behind another app, and that time is not the script failing to look.
+  if (now - this.gameAreaSince >= GameAreaPauseMs && this.gameAreaTries >= GameAreaPauseTries
+      && gRunActive && focusedGameBuild() !== null) {
+    this.pauseForGameArea();
+  }
+}
+
+/**
+ * Pending too long with the game in front: nothing it can match and nothing it
+ * may tap, so say so and pause (stop on a host without `pauseScript`) rather
+ * than sit there. The user opening the home screen and resuming is what
+ * unsticks it: the hub is an anchor, and lit enough to measure.
+ */
+Tsum.prototype.pauseForGameArea = function() {
+  const paused = typeof pauseScript === 'function';
+  logWarn(Log.Screen.AreaPaused, 'Could not find the game on this screen; open the home screen and resume',
+    { tries: this.gameAreaTries, gameOffsetY: this.gameOffsetY, paused: paused });
+  if (typeof showBanner === 'function') {
+    showBanner(paused ? 'Can\'t find the game here: open the home screen, then Resume'
+      : 'Can\'t find the game here: open the home screen, then Start', 10000, 1);
+  }
+  // A fresh spell after Resume: another GameAreaPauseMs before the next pause.
+  // Tries stay above 0 so `measureGameArea` does not restart the clock itself.
+  this.gameAreaSince = Date.now();
+  this.gameAreaTries = 1;
+  this.gameAreaGaveUp = false;
+  this.gameAreaHideFailed = false;
+  this.gameAreaHideGapMs = GameAreaHideFirstGapMs;
+  if (paused) {
+    pauseScript();
+  } else {
+    requestStop();
+  }
+}
+
+/**
+ * One look at the letterbox: two frames GameAreaConfirmMs apart that agree, or
+ * -1. GAP hides its windows for it where it can (`hideOverlay`, GAP 4.16), in a
+ * run only, with the game up and in front, backing off between hidden looks,
+ * and not again in this spell once a hidden look has failed: the windows were
+ * not what stood in the way. The looks between are taken as they are, and
+ * need a column more (`LetterboxMinColumns`).
+ */
+Tsum.prototype.readGameTop = function() {
+  let asked = false;
+  let hidden = false;
+  if (typeof hideOverlay === 'function' && gRunActive && !this.gameAreaHideFailed
+      && Date.now() >= this.gameAreaHideAt) {
+    this.gameAreaHideAt = Date.now() + this.gameAreaHideGapMs;
+    this.gameAreaHideGapMs = Math.min(this.gameAreaHideGapMs * 2, GameAreaHideMaxGapMs);
+    // Checked before the blink: a look now would be thrown away anyway.
+    const unready = this.gameAreaUnready();
+    if (unready !== '') {
+      logDebug(Log.Screen.DetectOffset, { skipped: unready, hidden: false });
+      return -1;
+    }
+    asked = true;
+    hidden = hideOverlay(GameAreaHideMs);
+  }
+  try {
+    const columns = hidden ? LetterboxMinColumnsHidden : LetterboxMinColumns;
+    const first = measureGameTop(this.gameHeight, columns);
+    let second = -1;
+    if (first >= 0) {
+      this.sleep(GameAreaConfirmMs);
+      second = measureGameTop(this.gameHeight, columns);
+    }
+    if (first < 0 || second < 0 || Math.abs(first - second) > LetterboxTolerancePx) {
+      if (hidden) {
+        this.gameAreaHideFailed = true;
+      }
+      return -1;
+    }
+    // Already asked before a hidden look; otherwise only now, on a hit.
+    const unready = asked ? '' : this.gameAreaUnready();
+    if (unready !== '') {
+      logDebug(Log.Screen.DetectOffset, { skipped: unready, top: first });
+      return -1;
+    }
+    logDebug(Log.Screen.DetectOffset, { top: first, second: second, hidden: hidden });
+    return first;
+  } finally {
+    // Even after a `false`: the host may have hidden some of them.
+    if (asked) {
+      hideOverlay(0);
+    }
+  }
+}
+
+/**
+ * The game's position is confirmed by `page`, if it is an anchor
+ * (`gameAreaAnchorPages`): ends any measuring and keeps the top for this
+ * screen size. Called by `sweep` on every match.
+ */
+Tsum.prototype.trustGameArea = function(page) {
+  if (this.gameAreaTrusted || gameAreaAnchorPages().indexOf(page) === -1) {
+    return;
+  }
+  const wasPending = this.gameAreaPending;
+  this.gameAreaTrusted = true;
+  this.gameAreaPending = false;
+  this.gameAreaProvisionalAt = 0;
+  logInfo(Log.Screen.AreaTrusted, 'Game area confirmed by a known screen',
+    { page: page, top: -this.gameOffsetY, measured: !wasPending });
+  if (wasPending) {
+    this.placeGame();
+  }
+  this.saveGameArea();
+}
+
+/**
+ * Starts from a top a past run confirmed on this screen size; false when there
+ * is none. One look first: a letterbox that moved under the same size (an OS
+ * update, a cutout setting) would otherwise replay the wrong top for
+ * GameAreaProveMs on every run, with every page and blind tap live. A look
+ * that reads another top wins; one that reads nothing keeps the saved one.
+ */
+Tsum.prototype.loadGameArea = function() {
+  const txt = readFile(this.devicePath + '/' + GameAreaFile);
+  if (txt === undefined || txt === '') {
+    return false;
+  }
+  let saved: {width?: unknown, height?: unknown, top?: unknown} | null = null;
+  try {
+    saved = JSON.parse(txt);
+  } catch (e) {
+    saved = null;
+  }
+  const top = saved !== null && typeof saved === 'object' ? saved.top : undefined;
+  if (saved === null || saved.width !== this.screenWidth || saved.height !== this.screenHeight
+      || typeof top !== 'number' || top < 0 || top > this.screenHeight - this.gameHeight) {
+    return false;
+  }
+  const seen = this.readGameTop();
+  this.gameOffsetY = seen >= 0 ? -seen : -top;
+  this.gameAreaProvisionalAt = Date.now();
+  logInfo(Log.Screen.AreaLoaded, 'Game area from a past run on this screen',
+    { top: top, seen: seen, used: -this.gameOffsetY });
+  return true;
+}
+
+Tsum.prototype.saveGameArea = function() {
+  writeFile(this.devicePath + '/' + GameAreaFile, JSON.stringify({
+    width: this.screenWidth,
+    height: this.screenHeight,
+    top: -this.gameOffsetY,
+    at: new Date().toISOString(),
+  }));
+}
+
+/**
+ * Sends nothing blind while the game area is pending: a key or a tap placed
+ * off a guess lands on whatever is there (the Pixel 11 Pro's Today's Mission).
+ * Looks again after a second instead. Logged once per pending spell.
+ */
+Tsum.prototype.holdBlindInput = function(where) {
+  if (!this.gameAreaBlindLogged) {
+    this.gameAreaBlindLogged = true;
+    logInfo(Log.Screen.BlindHeld, 'Not tapping blind until the game area is found', { where: where });
+  }
+  this.sleep(1000);
 }
 
 // Quality 100: no JPEG round-trip. This was 80 only because Robotmon captured
@@ -555,6 +996,9 @@ Tsum.prototype.init = function(detect) {
 // `pages:selftest` listed six otherwise-sound entries that only q80 lost.
 // The downscale itself is exact, so nothing else here changes.
 Tsum.prototype.screenshot = function() {
+  // A Take over opens first; the frame is then of the screen it was left on.
+  takeoverPoint();
+  this.measureGameArea();
   return getScreenshotModify(
     0,
     0,
@@ -567,6 +1011,7 @@ Tsum.prototype.screenshot = function() {
 }
 
 Tsum.prototype.playScreenshotSquare = function() {
+  takeoverPoint();
   // Every square capture goes to a trace viewer, so a scan's findings land on
   // the frame they were read from (`board.scan`'s `frame`).
   traceFrameAsk();
@@ -603,7 +1048,22 @@ Tsum.prototype.banner = function(message, durationMs, plays) {
   if (typeof showBanner !== 'function') {
     return;
   }
+  // Held while the game area is pending: the banner sits in the bar being read.
+  // Not outside a run (the Debug tab's Detect probe): nothing measures there.
+  if (this.gameAreaPending && gRunActive) {
+    this.heldBanners.push({message: message, durationMs: durationMs, plays: plays});
+    return;
+  }
   showBanner(message, durationMs, plays);
+}
+
+/** Shows what `banner` held while the game area was pending. */
+Tsum.prototype.releaseBanners = function() {
+  const held = this.heldBanners;
+  this.heldBanners = [];
+  for (const b of held) {
+    this.banner(b.message, b.durationMs, b.plays);
+  }
 }
 
 /**
@@ -649,14 +1109,21 @@ Tsum.prototype.emit = function(name, data) {
  * nothing keeps true. The scans that visit rows above these -- the system
  * dialog search, the letterbox detector -- look for a light panel or true
  * black, and the line is neither; the board and the name strips are all below
- * `PlayAreaTopY`.
+ * `PlayAreaTopY`. The letterbox detector is the exception: it reads the bar
+ * itself, so while the game area is pending the row is withdrawn (-1) and the
+ * line stays down. Placed off a guessed top, the line sat in the bar and no
+ * look could land (Pixel 11 Pro, 6.0b39).
  *
- * From `init`, after the geometry, because the row moves with `gameOffsetY`.
+ * From `placeGame`, after the geometry, because the row moves with `gameOffsetY`.
  * Guarded like `banner`: newer than the raw API, and a decoration must not be
  * able to end a run.
  */
 Tsum.prototype.declareReadTop = function() {
   if (typeof setReadTop !== 'function') {
+    return;
+  }
+  if (this.gameAreaPending) {
+    setReadTop(-1);
     return;
   }
   let top = Infinity;
@@ -755,24 +1222,50 @@ Tsum.prototype.isOnScreenshot = function(img, pageObject, colorDiff) {
 // would go to whatever screen is up by then. The host drops them as well when
 // the stop is its own (Stop button, Close); this also covers a run `start()`
 // replaces. A gesture already begun is finished -- see `gestureOpen`.
+// How long every tap holds the finger down. The game took 10 ms presses as
+// reliably as GAP's default 40 (pause button, mid-round, 15/15), and the 30 ms
+// saved per tap was about a tenth of a tap-heavy skill's round. A host before
+// GAP 4.0 ignores it and holds 40.
+const TapHoldMs = 10;
+
+/**
+ * Whether board touches are held: `boardHeld`, and only while a round is on.
+ * Scoped to the round so a hold nothing cleared cannot outlive it and swallow
+ * the next chore's taps.
+ */
+Tsum.prototype.boardIsHeld = function() {
+  return this.boardHeld && this.roundStartedAt !== 0 && this.roundEndedAt === 0;
+}
+
+Tsum.prototype.mayTouchBoard = function() {
+  return this.isRunning && !this.boardIsHeld();
+}
+
 Tsum.prototype.tap = function(xy, during) {
+  if (this.boardIsHeld()) { return; }
+  this.tapButton(xy, during);
+}
+
+Tsum.prototype.tapButton = function(xy, during) {
   if (!this.isRunning) { return; }
   if (during === undefined) {
     during = 50;
   }
   const rxy = this.toRealXYs(xy);
-  tap(rxy.x, rxy.y, during);
+  this.touchedAt = Date.now();
+  tap(rxy.x, rxy.y, during, TapHoldMs);
   // Whatever gesture was open, this tap's release ended it.
   this.gestureOpen = false;
 }
 
 Tsum.prototype.tapDown = function(xy, during) {
-  if (!this.isRunning) { return; }
+  if (!this.mayTouchBoard()) { return; }
   if (during === undefined) {
     during = 50;
   }
   const rxy = this.toRealXYs(xy);
   this.gestureOpen = true;
+  this.touchedAt = Date.now();
   tapDown(rxy.x, rxy.y, during);
 }
 
@@ -783,6 +1276,7 @@ Tsum.prototype.moveTo = function(xy, during, wait) {
     during = 50;
   }
   const rxy = this.toRealXYs(xy);
+  this.touchedAt = Date.now();
   moveTo(rxy.x, rxy.y, during, !!wait);
 }
 
@@ -793,6 +1287,7 @@ Tsum.prototype.tapUp = function(xy, during) {
     during = 50;
   }
   const rxy = this.toRealXYs(xy);
+  this.touchedAt = Date.now();
   tapUp(rxy.x, rxy.y, during);
 }
 
@@ -802,7 +1297,7 @@ Tsum.prototype.tapUp = function(xy, during) {
 // the end, so the answer is a count of changed sample points rather than a
 // boolean: the caller compares it against its own `ListSample.minMoved`.
 
-Tsum.prototype.dragList = function(x, path, settleMs, sample) {
+Tsum.prototype.dragList = function(x, path, settleMs, sample, leadMs) {
   const points: Point[] = [];
   for (let y = sample.fromY; y <= sample.toY; y += sample.step) {
     for (let i = 0; i < sample.xs.length; i++) {
@@ -810,13 +1305,25 @@ Tsum.prototype.dragList = function(x, path, settleMs, sample) {
     }
   }
 
-  let before: Color[];
-  const first = this.screenshot();
-  try {
-    before = this.getColors(first, points);
-  } finally {
-    releaseImage(first);
-  }
+  const read = (): Color[] => {
+    const img = this.screenshot();
+    try {
+      return this.getColors(img, points);
+    } finally {
+      releaseImage(img);
+    }
+  };
+  const changed = (a: Color[], b: Color[]): number => {
+    let n = 0;
+    for (let i = 0; i < a.length; i++) {
+      if (absColor(a[i], b[i]) > sample.threshold) {
+        n++;
+      }
+    }
+    return n;
+  };
+
+  const before = read();
 
   const last = path.length - 1;
   this.tapDown({x: x, y: path[0]}, 50);
@@ -827,22 +1334,27 @@ Tsum.prototype.dragList = function(x, path, settleMs, sample) {
   }
   this.tapUp({x: x, y: path[last]}, 100);
   // A budget, not a rest: ends when the list stops. Less the settle's lead, so a
-  // screen that never reads still costs what the old fixed rest did.
-  this.settleScreen(settleMs - ScreenSettle.leadMs);
+  // screen that never reads still costs what the old fixed rest did. The lead
+  // defaults to the settle's own; see `HeartScrollPath.settleLeadMs`.
+  const lead = leadMs === undefined ? ScreenSettle.leadMs : leadMs;
+  this.settleScreen(settleMs - lead, lead);
 
-  let moved = 0;
-  const second = this.screenshot();
-  try {
-    const after = this.getColors(second, points);
-    for (let i = 0; i < after.length; i++) {
-      if (absColor(before[i], after[i]) > sample.threshold) {
-        moved++;
+  let after = read();
+  if (sample.pollMs !== undefined) {
+    // The settle's coarse grid can call a list still mid-bounce, so wait until
+    // two reads of the list's own points agree. See `ListSample.pollMs`.
+    const startedAt = Date.now();
+    while (this.isRunning && Date.now() - startedAt < settleMs) {
+      this.sleep(sample.pollMs);
+      const next = read();
+      const still = changed(after, next) < sample.minMoved;
+      after = next;
+      if (still) {
+        break;
       }
     }
-  } finally {
-    releaseImage(second);
   }
-  return moved;
+  return changed(before, after);
 }
 
 Tsum.prototype.exitUnknownPage = function() {
@@ -863,6 +1375,10 @@ Tsum.prototype.exitUnknownPage = function() {
   if (this.dismissSystemDialog()) {
     return;
   }
+  if (!this.gameAreaKnown()) {
+    this.holdBlindInput('unknownPage');
+    return;
+  }
   keycode(KeyCode.DpadDown, 50);
   this.sleep(500);
   keycode(KeyCode.Enter, 50);
@@ -871,4 +1387,100 @@ Tsum.prototype.exitUnknownPage = function() {
   this.tap(Button.outClose);
   this.tap(Button.gameStop);
   this.sleep(500);
+}
+
+// Before the blind escape: ask the user to direct the device (a director
+// add-on, `requestUserDirection` in companion.ts). Called by the navigate band's
+// `nav.move.unknown`, which never runs mid-round (a bare `detect()` in the play
+// loop does not offer that band), by the gift loops in mail.ts, and by
+// `waitForScorePage` for a screen over the tally that its taps cannot move.
+// Continue or a stop means the screen was handled; a timeout or no director
+// runs the escape. Every unknown screen asks: there is no quiet period after a
+// timeout, so a missed request never silences the next one.
+/**
+ * How long a screen stays unknown before the user is asked. Most clear
+ * themselves: a connecting overlay, a data download, the game restarting
+ * itself for an update. Asked on the first look, the phone got a screenshot
+ * of whatever came next.
+ */
+const UnknownDirectAfterMs = 10000;
+/** Between the looks while that runs; nothing is tapped meanwhile. */
+const UnknownDirectPollMs = 1000;
+/** Budget for the screen to hold still before asking. */
+const UnknownDirectSettleMs = 2000;
+/** Past this a screen that keeps moving (looping art) is asked about anyway. */
+const UnknownDirectMovingMaxMs = 30000;
+/**
+ * In the boot phase: a screen unknown and still this long is no splash or
+ * video (those move on, or move), so `nav.move.bootUnknown` hands it over.
+ */
+const UnknownDirectBootMs = 20000;
+/**
+ * A request asked this soon after the last one timed out is the same stuck
+ * screen (the blind escape did not move it): restart the game instead.
+ */
+const UnknownDirectRestartWithinMs = 60000;
+
+/** How long the current screen has been unknown (`gPages.since`). */
+function unknownForMs(): number {
+  return Date.now() - gPages.since;
+}
+
+Tsum.prototype.directUnknownPage = function() {
+  // Pending, every screen but an anchor reads unknown: asking about each would
+  // ask about all of them, and Continue cannot change what the script sees.
+  if (!this.gameAreaKnown()) {
+    return false;
+  }
+  if (!userDirectionAvailable()) {
+    if (!this.directNoneLogged) {
+      this.directNoneLogged = true;
+      logInfo(Log.Direct.Skipped, 'Unknown screen, but no director add-on to ask', { reason: 'no-director' });
+    }
+    return false;
+  }
+  const unknownMs = unknownForMs();
+  // The game coming up: its screens move on by themselves or by the boot taps.
+  // One that held still past UnknownDirectBootMs is asked about (bootUnknown let it through).
+  if (this.inBoot() && unknownMs < UnknownDirectBootMs) {
+    logDebug(Log.Direct.Skipped, { reason: 'boot', unknownMs: unknownMs });
+    return false;
+  }
+  // True skips the escape: look again rather than tap.
+  if (unknownMs < UnknownDirectAfterMs) {
+    this.sleep(UnknownDirectPollMs);
+    return true;
+  }
+  // Still moving is usually the game at work (a restart, a download). Past the
+  // limit it is looping art on a screen nobody knows: ask.
+  if (!this.settleScreen(UnknownDirectSettleMs, 0) && unknownMs < UnknownDirectMovingMaxMs) {
+    logDebug(Log.Direct.Skipped, { reason: 'moving', unknownMs: unknownMs });
+    return true;
+  }
+  // An empty dialog over the splash has nothing to answer: relaunch instead.
+  if (this.restartOnBlankDialog()) {
+    return true;
+  }
+  // A native dialog (the root warning) is the script's to answer, not the user's.
+  // Only one the UI tree confirms: a light game popup can pass the pixel test.
+  const box = this.findSystemDialog();
+  if (box !== null && this.tapDialogButtonViaUi(box) && this.dialogChanged(box)) {
+    return true;
+  }
+  // Nobody answered last time and the screen has not moved since: asking again
+  // only waits another 10 minutes (a 3h loop on a tester's JP game).
+  if (this.autoLaunch && this.directTimedOutAt !== 0
+      && Date.now() - this.directTimedOutAt < UnknownDirectRestartWithinMs) {
+    this.directTimedOutAt = 0;
+    logWarn(Log.Direct.RestartingApp, 'Still on an unfamiliar screen after an unanswered request; restarting the game');
+    this.forceRestartApp();
+    return true;
+  }
+  const task = gTaskController !== undefined ? gTaskController.runningTask : '';
+  const label = task === '' ? '' : (gAddonTaskLabels[task] || CompanionTasks[task] || '');
+  const outcome = requestUserDirection({
+    body: 'Paused on an unfamiliar screen' + (label === '' ? '.' : ' (' + label + ').'),
+  });
+  this.directTimedOutAt = outcome === 'timeout' ? Date.now() : 0;
+  return outcome === 'continue' || outcome === 'stopped';
 }

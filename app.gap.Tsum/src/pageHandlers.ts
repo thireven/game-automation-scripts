@@ -73,6 +73,8 @@ const ScreenChangeSettleMs = 3000;
  * than measured.
  */
 const ShortSettleMs = 1500;
+/** How recently a still screen counts as still, for a step that would settle again. */
+const StillFreshMs = 500;
 
 // ===========================================================================
 // observe -- read-only. Always runs, whatever the rest of the queue decides.
@@ -81,13 +83,42 @@ const ShortSettleMs = 1500;
 gPages.subscribe({
   id: 'observe.startupPhase',
   category: PageCategory.Observe,
-  what: 'The root warning means the game is coming up (or has just been restarted), '
-      + 'so the navigation loops go back to their slower startup timings.',
-  pages: [PageName.RootDetection],
+  what: 'The root warning, the title screens and the data download prompt mean the game '
+      + 'is coming up (or has just been restarted, by anyone or by itself for an update), '
+      + 'so the navigation loops go back to their slower startup timings, and the boot '
+      + 'phase starts if no launch started it.',
+  // ExtraUpdate: an update restarts the game in its own process, so no launch
+  // and no process age says it is booting; the download after it is startup too.
+  // ErrorToTitle: the same, the game goes back to its title in the same process.
+  pages: [PageName.RootDetection, PageName.ExtraUpdate, PageName.ErrorToTitle]
+    .concat(pagesWithRole(PageRole.Boot)),
   every: true,
   steps: [
     { do: 'call', name: 'enterStartupPhase', run: function() {
       this.isStartupPhase = true;
+      // Only when no phase is running or ran out: one that ran out stays out,
+      // so a title screen that never moves on is left to the stall guard.
+      if (this.bootStartedAt === 0) {
+        this.beginBoot();
+      }
+    } }
+  ]
+});
+
+gPages.subscribe({
+  id: 'observe.leftBoot',
+  category: PageCategory.Observe,
+  what: 'The hub, or a screen only reachable from it, ends the boot phase and logs how '
+      + 'long the game took to come up.',
+  pages: bootEndPages(),
+  every: true,
+  steps: [
+    { do: 'call', name: 'endBoot', run: function(event) {
+      // On the second look in a row: a single moving video frame can pass
+      // `TsumsPage`, but not twice.
+      if (!event.changed) {
+        this.endBoot(event.page);
+      }
     } }
   ]
 });
@@ -107,6 +138,24 @@ gPages.subscribe({
   ]
 });
 
+gPages.subscribe({
+  id: 'observe.boardBack',
+  category: PageCategory.Observe,
+  what: 'The board seen again lifts the hold a pause or a lost focus put on board '
+      + 'touches (`Tsum#boardHeld`): what the play loop draws from here is planned '
+      + 'off a board that is really there.',
+  pages: [PageName.GamePlaying],
+  every: true,
+  steps: [
+    { do: 'call', name: 'releaseBoard', run: function() {
+      if (this.boardHeld) {
+        this.boardHeld = false;
+        logInfo(Log.Play.BoardReleased, 'The board is back; touching it again');
+      }
+    } }
+  ]
+});
+
 // ===========================================================================
 // record -- measurements that are only valid while the screen is untouched.
 // ===========================================================================
@@ -117,9 +166,10 @@ gPages.subscribe({
   what: 'Keep the fever state up to date, and broadcast a fever starting or ending. '
       + 'A fever is a mode of the board rather than a screen of its own, so nothing '
       + 'else in this file can report it -- see src/fever.ts.',
-  // In `record` rather than `observe` because reading a fever costs a capture of
-  // its own, and the observe band is the band that promises not to take one.
-  // Nothing here taps, so it still runs before anything can change the screen.
+  // In `record` rather than `observe` because reading a fever can take a capture
+  // of its own -- when the look's frame is not on hand -- and the observe band
+  // promises not to take one. Nothing here taps, so it still runs before
+  // anything can change the screen, and the look's frame still shows it.
   //
   // Every page, deliberately. A fever only starts on the board, but it ends the
   // moment the board is gone, and a subscription scoped to GamePlaying would
@@ -129,7 +179,7 @@ gPages.subscribe({
   every: true,
   steps: [
     { do: 'call', name: 'gFever.update', run: function(event) {
-      gFever.update(this, event.page);
+      gFever.update(this, event.page, gPages.untouchedFrame());
     } }
   ]
 });
@@ -370,6 +420,67 @@ gPages.subscribe({
     { do: 'tap', anchor: PageAnchor.Back },
     // Until what follows has drawn in, so the next poll reads that rather than
     // the card on its way out.
+    { do: 'settle', ms: PanelGoneSettleMs }
+  ]
+});
+
+gPages.subscribe({
+  id: 'dismiss.eventTip',
+  category: PageCategory.Dismiss,
+  what: 'Press Close on the coloring event\'s mission tip. The game opens it over '
+      + 'the event page when a new mission unlocks, and it waits for input -- so '
+      + 'left alone it holds the tally behind it until the score wait gives up.',
+  pages: [PageName.EventTip],
+  // A permanent page, so it has to be tapped and tapping it again is harmless if
+  // the first one missed.
+  every: true,
+  steps: [
+    { do: 'log', event: Log.Page.EventTipClosing, message: 'Event mission tip, pressing Close' },
+    { do: 'tap', anchor: PageAnchor.Back },
+    { do: 'settle', ms: PanelGoneSettleMs }
+  ]
+});
+
+gPages.subscribe({
+  id: 'dismiss.bingoCard',
+  category: PageCategory.Dismiss,
+  what: 'Tap the bingo card through its newly cleared missions. Each CLEAR banner and '
+      + 'BINGO! line waits for a tap; the line rewards are closed by dismiss.eventGift, '
+      + 'and the finished card, with its buttons out, by dismiss.eventMain.',
+  pages: [PageName.BingoCard],
+  every: true,
+  steps: [
+    { do: 'log', event: Log.Page.BingoCardTapping, message: 'Bingo card, tapping through its cleared missions' },
+    { do: 'tap', anchor: PageAnchor.Back },
+    // Blind: the card keeps animating, so there is no still frame to wait for.
+    { do: 'sleep', ms: 500 }
+  ]
+});
+
+gPages.subscribe({
+  id: 'dismiss.errorToTitle',
+  category: PageCategory.Dismiss,
+  what: 'Press Close on the game\'s error dialog ("Returning to Title Screen"). It is '
+      + 'the only way on; observe.startupPhase has already started the boot phase, so '
+      + 'the title that follows is tapped through instead of asking the user.',
+  pages: [PageName.ErrorToTitle],
+  every: true,
+  steps: [
+    { do: 'log', event: Log.Page.ErrorToTitleClosing, message: 'Game error, returning to title; pressing Close' },
+    { do: 'tap', anchor: PageAnchor.Back },
+    { do: 'settle', ms: PanelGoneSettleMs }
+  ]
+});
+
+gPages.subscribe({
+  id: 'dismiss.loginBonus',
+  category: PageCategory.Dismiss,
+  what: 'Press Close on the daily Login Bonus dialog. The gift waits in the mailbox.',
+  pages: [PageName.LoginBonus],
+  every: true,
+  steps: [
+    { do: 'log', event: Log.Page.LoginBonusClosing, message: 'Login Bonus, pressing Close' },
+    { do: 'tap', anchor: PageAnchor.Back },
     { do: 'settle', ms: PanelGoneSettleMs }
   ]
 });
@@ -630,6 +741,29 @@ gPages.subscribe({
 });
 
 gPages.subscribe({
+  id: 'nav.move.addonStartCheck',
+  category: PageCategory.Navigate,
+  // Ahead of nav.move.startToGame (60): a claim here ends the look before Start.
+  order: 61,
+  what: 'Before Start, offer the settled pre-round screen to add-on start checks (an '
+      + 'event mission asking for another My Tsum, say). A claim holds Start for this look '
+      + 'while the add-on acts or asks the user; once none claims, nav.move.startToGame '
+      + 'goes ahead. Declines at no cost without a check (`addStartCheck`, src/addons.ts).',
+  pages: [PageName.StartPage],
+  goals: [PageName.GamePlaying],
+  after: ['observe.leftStartup'],
+  every: true,
+  acts: function(event) {
+    return gapAddonsStartActs(event.ts);
+  },
+  steps: [
+    { do: 'call', name: 'gapAddonsStartStep', run: function() {
+      gapAddonsStartStep(this);
+    } }
+  ]
+});
+
+gPages.subscribe({
   id: 'nav.move.startToGame',
   category: PageCategory.Navigate,
   order: 60,
@@ -647,8 +781,14 @@ gPages.subscribe({
   after: ['observe.leftStartup'],
   every: true,
   steps: [
-    // The item check reads pixels, so it waits for the screen holding them.
-    { do: 'settle', ms: ShortSettleMs },
+    // The item check reads pixels, so it waits for the screen holding them --
+    // unless the hop here already watched it go still and nothing has touched
+    // it since, which is the Play tap's settle on nearly every arrival.
+    { do: 'call', name: 'settleForItems', run: function() {
+      if (!this.stillSinceTouch(StillFreshMs)) {
+        this.settleScreen(ShortSettleMs);
+      }
+    } },
     { do: 'call', name: 'checkGameItem', run: function() {
       this.checkGameItem();
     } },
@@ -753,11 +893,98 @@ gPages.subscribe({
 });
 
 gPages.subscribe({
+  id: 'nav.move.titleStart',
+  category: PageCategory.Navigate,
+  order: 40,
+  what: 'Press TAP TO START on the title screen. Recognised by its white frame and the '
+      + 'pill, never by the art, which changes every month and differs between builds.',
+  pages: [PageName.TitleStart],
+  every: true,
+  steps: [
+    { do: 'log', event: Log.App.TapToStart, message: 'Title screen, tapping TAP TO START' },
+    { do: 'tap', anchor: PageAnchor.Next },
+    { do: 'settle', ms: ShortSettleMs }
+  ]
+});
+
+gPages.subscribe({
+  id: 'nav.move.bootWait',
+  category: PageCategory.Navigate,
+  order: 40,
+  what: 'Wait on a startup screen with nothing to press -- the loading title, the logos. '
+      + 'A tap here buys nothing, and the loading text is waiting on the network.',
+  pages: [PageName.TitleWait],
+  every: true,
+  // Blind: the loading text animates its dots, so there is no still frame to
+  // wait for. Only paces the looks; the next one catches TAP TO START.
+  steps: [{ do: 'sleep', ms: 500 }]
+});
+
+gPages.subscribe({
+  id: 'dismiss.addonScreen',
+  // Dismiss, not Navigate: event screens come up over the score tally, where
+  // the score wait looks with no goal and the navigate band is silent.
+  category: PageCategory.Dismiss,
+  what: 'Hand an unrecognised screen to an add-on that claims it (an event\'s own pages), '
+      + 'on every look, ahead of the score wait\'s blind taps, the boot taps, user direction '
+      + 'and the blind escape. Declines at no cost when no add-on registered a screen handler '
+      + '(`GapAddonScreenHandler`, src/addons.ts).',
+  pages: [PageName.Unknown],
+  after: ['record.corpusUnknown'],
+  every: true,
+  acts: function(event) {
+    return gapAddonsClaimScreen(event.ts);
+  },
+  steps: [
+    { do: 'call', name: 'gapAddonsHandleScreen', run: function() {
+      gapAddonsHandleScreen(this);
+    } }
+  ]
+});
+
+gPages.subscribe({
+  id: 'nav.move.bootUnknown',
+  category: PageCategory.Navigate,
+  order: 31,
+  what: 'While the game boots, an unrecognised screen is a startup one -- the splash, '
+      + 'the opening video -- so tap TAP TO START\'s spot, which skips the video, '
+      + 'instead of escaping blind or asking the user. A freshly started game process counts '
+      + 'as booting, whoever restarted it. A native dialog is handled first. '
+      + 'With a director, a screen unknown and still for 20s is left to nav.move.unknown. '
+      + 'Past the boot budget this declines and nav.move.unknown takes over.',
+  pages: [PageName.Unknown],
+  after: ['record.corpusUnknown'],
+  every: true,
+  acts: function(event) {
+    // Not only a boot this script started: a game that restarted on its own
+    // would otherwise ask the user about every splash screen.
+    if (!event.ts.catchUpBoot()) {
+      return false;
+    }
+    // Unknown and still for UnknownDirectBootMs is a popup, not the splash or
+    // video: leave it to nav.move.unknown, which asks the user.
+    return !(userDirectionAvailable() && unknownForMs() >= UnknownDirectBootMs
+      && event.ts.settleScreen(1000, 0));
+  },
+  steps: [
+    { do: 'call', name: 'tapThroughBoot', run: function() {
+      this.tapThroughBoot();
+    } },
+    { do: 'sleep', ms: 500 }
+  ]
+});
+
+gPages.subscribe({
   id: 'nav.move.unknown',
   category: PageCategory.Navigate,
   order: 30,
-  what: 'Blind escape from a screen nothing fingerprinted: look for a native dialog '
-      + 'first, then work through the cancel and close buttons the game reuses.',
+  what: 'Escape from a screen nothing fingerprinted. With a director add-on, ask the '
+      + 'user to direct the device first (`directUnknownPage`); Continue or a stop ends it '
+      + 'there. In the boot phase only once unknown and still for 20s; otherwise once '
+      + 'it has stayed unknown 10s and holds still (or 30s moving): until then it looks '
+      + 'again without tapping. '
+      + 'Otherwise, blind: look for a native dialog first, then work through the '
+      + 'cancel and close buttons the game reuses.',
   pages: [PageName.Unknown],
   // The frame is evidence until this touches it. Both are in the Unknown queue,
   // so this is a real edge rather than a formality -- the band priorities would
@@ -766,7 +993,9 @@ gPages.subscribe({
   every: true,
   steps: [
     { do: 'call', name: 'exitUnknownPage', run: function() {
-      this.exitUnknownPage();
+      if (!this.directUnknownPage()) {
+        this.exitUnknownPage();
+      }
     } }
   ]
 });

@@ -71,9 +71,9 @@
         switching between configurations is something you do *to* the settings,
         not one of them -- the same reason the theme toggle sits here.
 
-        The dropdown's label is not stored anywhere: settings.ts matches the form
-        against every preset on each save, so a value changed by hand afterwards
-        drops it back to "No preset" with nothing to invalidate.
+        The dropdown's label is the preset in use, as the engine's store keeps it
+        (src/presets.ts): a value changed by hand afterwards drops it back to
+        "No preset", and picking No preset brings back the settings from before.
       -->
       <button id="presetSelect" class="preset-select" type="button"
               aria-haspopup="listbox" aria-expanded="false">
@@ -125,7 +125,7 @@
 
     <!--
       The Save panel behind the app bar's save button: one name field and what
-      can be done with it. Static markup rather than a template, because
+      can be done with it (Rename gives the loaded preset the typed name). Static markup rather than a template, because
       renderPage() clears the tab bar and the panels and this is neither -- it is
       chrome, like the footer, and survives a language change with its labels
       rewritten by localiseChrome().
@@ -139,6 +139,7 @@
       <div class="preset-actions">
         <button id="presetSaveNew" class="row-button preset-primary" type="button"></button>
         <button id="presetUpdate" class="row-button" type="button"></button>
+        <button id="presetRename" class="row-button" type="button"></button>
         <button id="presetDelete" class="row-button preset-danger" type="button"></button>
         <button id="presetClose" class="row-button preset-quiet" type="button"></button>
       </div>
@@ -173,6 +174,21 @@
       </fieldset>
       <div class="preset-actions">
         <button id="appearanceClose" class="row-button preset-quiet" type="button"></button>
+      </div>
+    </div>
+
+    <!--
+      Asked when Play is pressed with Auto Set Skill Level on and the Tsum List
+      missing, from before levels were kept, or a week old. Text and buttons are
+      filled by settings.ts (`localiseChrome`, `askAutoSkillLevel`).
+    -->
+    <div id="autoSkillPanel" class="preset-panel auto-skill-panel" role="alertdialog" hidden>
+      <p id="autoSkillTitle" class="auto-skill-title"></p>
+      <p id="autoSkillBody" class="share-status"></p>
+      <div class="preset-actions">
+        <button id="autoSkillExport" class="row-button preset-primary" type="button"></button>
+        <button id="autoSkillAnyway" class="row-button" type="button"></button>
+        <button id="autoSkillCancel" class="row-button preset-quiet" type="button"></button>
       </div>
     </div>
 
