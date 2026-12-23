@@ -554,7 +554,7 @@ var MailList = {
 //
 // Several names have more than one entry in `Page`: they are alternative colour
 // fingerprints (regional variants, emulator/dpi variants) for one screen, and
-// `findPageObject` returns whichever matches. `RootDetection` has eight.
+// `findPageObject` returns whichever matches. `RootDetection` has nine.
 // A `const enum` rather than a union of string literals: it is erased at compile
 // time and every use inlines to exactly the string below, so this costs nothing
 // at runtime while giving each name one definition to jump to, find references
@@ -1936,6 +1936,23 @@ var Page = {
     ],
     back: {x: 932, y: 1059}, // estimated PERMIT position, hint only
     next: {x: 932, y: 1059}
+  },
+  // The same dialog drawn without its "Root Detection" title (seen on MuMu
+  // 540x960, game 12.12.0): a shorter panel, x 74-1003, y 704-1215. Probes sit
+  // just inside and outside its corners, so the titled panel (y 650-1266) fails
+  // the "above" probe and stays with the variants above.
+  RootDetectionNoTitle: {
+    name: PageName.RootDetection,
+    colors: [
+      {x:   90, y:  720, r: 255, g: 255, b: 255, match: true,  threshold: 40}, // panel, top-left inside
+      {x:   90, y:  688, r: 255, g: 255, b: 255, match: false, threshold: 25}, // scrim just above
+      {x:   58, y:  720, r: 255, g: 255, b: 255, match: false, threshold: 25}, // scrim just left
+      {x:  990, y: 1200, r: 255, g: 255, b: 255, match: true,  threshold: 40}, // panel, bottom-right inside
+      {x:  990, y: 1232, r: 255, g: 255, b: 255, match: false, threshold: 25}, // scrim just below
+      {x:  540, y:  300, r: 255, g: 255, b: 255, match: false, threshold: 25}  // scrim far above
+    ],
+    back: {x: 856, y: 1134}, // PERMIT, hint only
+    next: {x: 856, y: 1134}
   },
   MagicalTime: {
     name: PageName.MagicalTime,
