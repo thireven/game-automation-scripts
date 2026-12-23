@@ -50,11 +50,6 @@ release note; they fold back in here when she ships.
 ### Summary
 
 **Fixes**
-- The Root Detection prompt is now answered when the game shows it without its title, instead of the script waiting on it.
-
-### Fixed
-
-- `RootDetectionNoTitle` page variant: the untitled, shorter root warning panel (MuMu 540x960, game 12.12.0).
 
 ## [6.0]
 
