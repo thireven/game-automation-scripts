@@ -45,6 +45,18 @@ long reasoning belong in the design docs (`OBSCURED_BOARD.md`, `LOGGING.md`,
 while she stays off the production build, so her work does not reach the
 release note; they fold back in here when she ships.
 
+## [6.1]
+
+### Summary
+
+**Additions**
+
+*Tsums*
+- The six newest JP tsums are recognised before a round and in the Tsum List: Driver Stitch, Queen Anna, Conductor Mickey+, Minnie+, Daruma Baymax and Winter Ariel.
+
+**Fixes**
+- Laundry Hero Stitch (Change), Master Shape-Shifter Maui, Dug, Raya+ and Jim Hawkins show their English names on the international game instead of their Japanese ones.
+
 ## [6.0]
 
 ### Summary
